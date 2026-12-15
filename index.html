@@ -394,7 +394,7 @@ const viewer = new Cesium.Viewer('globe',{
     maximumLevel:19, credit:'Esri, Maxar, Earthstar Geographics'})),
   baseLayerPicker:false, geocoder:false, homeButton:false, sceneModePicker:false, navigationHelpButton:false,
   animation:false, timeline:false, fullscreenButton:false, infoBox:false, selectionIndicator:false,
-  msaaSamples:4
+  msaaSamples:2
 });
 const scene = viewer.scene, cam = viewer.camera;
 window.MEMV = {viewer, scene, cam};
@@ -409,7 +409,7 @@ if (CONFIG.GOOGLE_KEY){
   Cesium.createGooglePhotorealistic3DTileset().then(ts => {
     scene.primitives.add(ts); scene.globe.show = false; window.__tiles = ts;
     // keep loading full-detail tiles while the camera is moving (idle orbit, chase cams)
-    ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = false; ts.preloadFlightDestinations = true;
+    ts.cullRequestsWhileMovingMultiplier = 12; ts.preloadFlightDestinations = true; ts.maximumScreenSpaceError = 20;
     ts.initialTilesLoaded.addEventListener(() => hideLoader());
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
     ts.customShader = tileShade;
@@ -603,7 +603,7 @@ async function loadOsm(){
         for (let s=carry; s<seg; s+=15){
           const k = Math.round((s-carry)/15);
           const x = x0+ux*s, y = y0+uy*s, lat = KMEM.lat + y/M_LAT, lon2 = KMEM.lon + x/M_LON, el2 = REAL ? (groundAt(lat,lon2)-GEOID)/FT : 0;
-          if (k%2 === 0) light(x,y,el2,COL.grn,2.2);
+          if (k%4 === 0) light(x,y,el2,COL.grn,2.2);
           if (k%3 === 0){ light(x+nx*hwT,y+ny*hwT,el2,COL.blue,2.6); light(x-nx*hwT,y-ny*hwT,el2,COL.blue,2.6); }
         }
         carry = (15 - ((seg-carry) % 15)) % 15;
@@ -639,11 +639,12 @@ function animateLights(){
   if (beacon){ const ph = (t/2) % 1; beacon.show = ph < 0.08 || (ph > 0.5 && ph < 0.58); beacon.color = ph < 0.5 ? COL.flash : COL.grn; }
   if (obstruction) obstruction.show = (t % 1.5) < 1;
   { const on = (t % 1) < 0.07; for (const p of reils) p.show = on; }
-  const cp = cam.positionWC;
+  const cp = cam.positionWC; let camH = null;
   for (const p of papis){
     if (Cesium.Cartesian3.distance(cp,p.cart) > 20000) continue;
-    const c = Cesium.Cartographic.fromCartesian(p.cart, undefined, camCarto);
-    const camH = Cesium.Cartographic.fromCartesian(cp).height;
+    if (p.h == null) p.h = Cesium.Cartographic.fromCartesian(p.cart).height;
+    if (camH == null) camH = cam.positionCartographic.height;
+    const c = {height:p.h};
     const dist = Cesium.Cartesian3.distance(cp,p.cart);
     const dh = camH - c.height, horiz = Math.sqrt(Math.max(dist*dist - dh*dh, 1));
     p.pt.color = (Math.atan2(dh,horiz)/D2R > p.ang) ? COL.flash : COL.red;
@@ -663,7 +664,7 @@ async function snapLights(){
       res.forEach((c, k) => { const p = chunk[k]; if (c && Number.isFinite(c.height)){ const est = groundAt(p._ll[0], p._ll[1]); if (Math.abs(c.height - est) < 30){ p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], c.height + 0.4); p._snapped = true; } } });
     }catch(e){ break; }
   }
-  for (const pp of papis){ if (pp.pt._snapped) pp.cart = pp.pt.position; }
+  for (const pp of papis){ if (pp.pt._snapped){ pp.cart = pp.pt.position; pp.h = null; } }
   snapping = false;
 }
 
@@ -862,7 +863,7 @@ function makeEntity(a){
       showBackground:true, backgroundColor:Cesium.Color.fromCssColorString('rgba(12,14,20,0.82)'), backgroundPadding:new Cesium.Cartesian2(7,4),
       pixelOffset:new Cesium.Cartesian2(0,-30), show:new Cesium.CallbackProperty(()=>a!==selected,false),
       distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,70000), disableDepthTestDistance:Number.POSITIVE_INFINITY},
-    polyline:{positions:new Cesium.CallbackProperty(()=>a.trail.length?a.trail.concat([a.cart]):[],false),
+    polyline:{positions:[],
       width:new Cesium.CallbackProperty(()=>a===selected?3:1.5,false),
       material:new Cesium.ColorMaterialProperty(new Cesium.CallbackProperty(()=>
         a===selected?Cesium.Color.fromCssColorString('#f2c46b'):Cesium.Color.WHITE.withAlpha(0.22),false))}
@@ -952,6 +953,7 @@ function ingest(list){
     }
     a.trail.push(Cesium.Cartesian3.fromDegrees(a.lon,a.lat,(a.ground?groundAt(a.lat,a.lon):Math.max(groundAt(a.lat,a.lon),altToH(a.altFt)))+(a.lift||0)));
     if (a.trail.length > 120) a.trail.shift();
+    if (a.entity && a.entity.show && a.trail.length > 1) a.entity.polyline.positions = a.trail.slice();
     if (/^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
   for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && now - a.last > 45000 && now - a.last < 180000){
@@ -1328,33 +1330,49 @@ async function snapRoads(){ // seat road vertices on the real 3D ground once til
     try{ const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p.lon, p.lat)));
       res.forEach((c, k) => { if (c && Number.isFinite(c.height) && Math.abs(c.height - chunk[k].h) < 40) chunk[k].h = c.height; }); }catch(e){ break; }
   }
+  for (const rd of roads) rd.cart = null;   // rebuild 3D points with the refined heights
 }
 const carTmp = new Cesium.Cartesian3();
 let carFrame = 0, nightNow = false;
 function sunIsDown(){ return sunElevDeg() < -2; }
+function prepRoad(rd){
+  // Earth-fixed points and a 'keep right' sideways vector per segment, so moving a car is just blending two points
+  rd.cart = rd.pts.map(p => Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.h + 1.2));
+  rd.side = []; rd.fwd = [];
+  for (let i = 0; i < rd.pts.length-1; i++){
+    const a = rd.cart[i], b = rd.cart[i+1];
+    const f = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(b, a, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+    const up = Cesium.Cartesian3.normalize(a, new Cesium.Cartesian3());
+    rd.side.push(Cesium.Cartesian3.multiplyByScalar(Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(f, up, new Cesium.Cartesian3()), new Cesium.Cartesian3()), rd.oneway ? 0 : 3.2, new Cesium.Cartesian3()));
+    rd.fwd.push(f);
+  }
+}
+let carSkip = 0, carAcc = 0;
 function updateCars(fdt){
   if (!carList.length) return;
-  if (carFrame++ % 120 === 0) nightNow = sunIsDown();
-  const cp = cam.positionWC, recolor = carFrame % 8 === 0;
+  carAcc += fdt; if ((carSkip++ & 1) === 1) return;              // move cars every other frame
+  const dt = carAcc; carAcc = 0;
+  if (carFrame++ % 60 === 0) nightNow = sunIsDown();
+  const cp = cam.positionWC;
+  if (cam.positionCartographic.height > 40000){ cars.show = false; return; }   // too far out to see them
+  cars.show = true;
+  const recolor = carFrame % 4 === 0;
   for (const c of carList){
-    const rd = c.rd; c.s += c.v*fdt; if (c.s > rd.len){ c.s -= rd.len; c.i = 0; }
+    const rd = c.rd; if (!rd.cart) prepRoad(rd);
+    c.s += c.v*dt; if (c.s > rd.len){ c.s -= rd.len; c.i = 0; }
     const s = c.dir > 0 ? c.s : rd.len - c.s;
     let i = Math.min(c.i, rd.cum.length-2);
     while (i < rd.cum.length-2 && rd.cum[i+1] < s) i++;
     while (i > 0 && rd.cum[i] > s) i--;
     c.i = i;
-    const a = rd.pts[i], b = rd.pts[i+1], f = (s - rd.cum[i]) / Math.max(0.01, rd.cum[i+1]-rd.cum[i]);
-    // keep right: offset 3 m to the right of travel direction (two-way roads only)
-    const dy = (b.lat-a.lat)*111320*c.dir, dx = (b.lon-a.lon)*111320*Math.cos(a.lat*D2R)*c.dir, L = Math.hypot(dx,dy) || 1;
-    const off = rd.oneway ? 0 : 3.2, ox = dy/L*off, oy = -dx/L*off;
-    const lat = a.lat + (b.lat-a.lat)*f + oy/111320, lon = a.lon + (b.lon-a.lon)*f + ox/(111320*Math.cos(a.lat*D2R));
-    c.p.position = Cesium.Cartesian3.fromDegrees(lon, lat, a.h + (b.h-a.h)*f + 1.2, undefined, carTmp);
+    const A = rd.cart[i], B = rd.cart[i+1], f = (s - rd.cum[i]) / Math.max(0.01, rd.cum[i+1]-rd.cum[i]), sd = rd.side[i], g = c.dir;
+    carTmp.x = A.x + (B.x-A.x)*f + sd.x*g; carTmp.y = A.y + (B.y-A.y)*f + sd.y*g; carTmp.z = A.z + (B.z-A.z)*f + sd.z*g;
+    c.p.position = carTmp;
     if (recolor){
-      if (nightNow){ const tx = (cp.x - c.p.position.x), ty = (cp.y - c.p.position.y), tz = (cp.z - c.p.position.z);
-        // rough: compare camera direction with travel direction in local east/north
-        const toward = (dx*( -Math.sin(lon*D2R)*tx + Math.cos(lon*D2R)*ty) + dy*(-Math.sin(lat*D2R)*Math.cos(lon*D2R)*tx - Math.sin(lat*D2R)*Math.sin(lon*D2R)*ty + Math.cos(lat*D2R)*tz)) > 0;
+      if (nightNow){ const fw = rd.fwd[i];
+        const toward = ((cp.x-carTmp.x)*fw.x + (cp.y-carTmp.y)*fw.y + (cp.z-carTmp.z)*fw.z) * g > 0;
         c.p.color = toward ? HEAD : TAIL; c.p.pixelSize = 3.2; }
-      else { c.p.color = c.paint; c.p.pixelSize = 2.6; }
+      else if (c.p.pixelSize !== 2.6){ c.p.color = c.paint; c.p.pixelSize = 2.6; }
     }
   }
 }
