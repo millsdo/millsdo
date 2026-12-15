@@ -279,7 +279,10 @@ const FLEET = [
   {re:/^CRJ/,                  len:36, by:{SKW:'crj9_skw', EDV:'crj9_skw', DAL:'crj9_skw'}, def:'crj9_blank'},
   {re:/^AT[4-7]/,              len:27, by:{FDX:'atr72f_fdx'}, def:'atr72f_fdx'}
 ];
+// Airport operations vehicles broadcast callsigns like MX4: draw them as the yellow airport pickup truck
+const isVehicle = a => /^MX/.test(a.cs || '');
 function realModel(a){
+  if (isVehicle(a)) return {file:'ops_truck', len:5.6};
   const t = (a.type||'').toUpperCase(); const f = FLEET.find(x => x.re.test(t)); if (!f) return null;
   let op = (/^([A-Z]{3})\d/.exec(a.cs)||[])[1] || '';
   if (FEEDER.test(a.cs)) op = 'FDX';
@@ -895,7 +898,7 @@ function makeEntity(a){
     position:new Cesium.CallbackProperty(()=>a.cart,false),
     orientation:new Cesium.CallbackProperty(()=>a.q,false),
     model:{uri:new Cesium.CallbackProperty(()=>a.uri,false), scale:new Cesium.CallbackProperty(()=>a.mscale,false),
-      minimumPixelSize:34, maximumScale:4000,
+      minimumPixelSize: isVehicle(a) ? 12 : 34, maximumScale:4000,
       nodeTransformations:{gear:new Cesium.NodeTransformationProperty({scale:new Cesium.CallbackProperty(()=>a.gearDown ? GEAR_DOWN : GEAR_UP, false)})},
       silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
       silhouetteSize:new Cesium.CallbackProperty(()=>a===selected?2:0,false)},
@@ -1002,7 +1005,7 @@ function ingest(list){
     if (a.entity && a.entity.show && a.trail.length > 1) a.entity.polyline.positions = a.trail.slice();
     if (/^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
-  for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && now - (a.lastFresh || a.last) < 600000){
+  for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && !isVehicle(a) && now - (a.lastFresh || a.last) < 600000){
     const agl = a.altFt - (a.fieldFt ?? KMEM.elevFt), quiet = now - (a.lastFresh || a.last);
     const onGround = a.ground && (a.gs > 3 || quiet < 60000);          // moving, or just landed
     const finalApp = a.ndist < 4 && agl < 400 && a.vs <= 0;
