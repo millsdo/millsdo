@@ -519,7 +519,7 @@ async function loadOsm(){
   for (const url of data ? [] : OVERPASS){
     try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements) && j.elements.length){ data = j; try{ localStorage.setItem(OSM_KEY, JSON.stringify({t:Date.now(), d:j})); }catch(e){} break; } } }catch(e){}
   }
-  if (!data) return;
+  if (!data){ loadOsm.tries = (loadOsm.tries || 0) + 1; if (loadOsm.tries < 8) setTimeout(loadOsm, 15000 * loadOsm.tries); return; }
   const taxiLines = scene.primitives.add(new Cesium.PolylineCollection());
   buildTaxiGraph(data.elements);
   const bldg = [];
