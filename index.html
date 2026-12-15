@@ -995,6 +995,9 @@ scene.preUpdate.addEventListener(()=>{
     hpr.heading = (d.trk-90)*D2R; hpr.pitch = a.pitchS*D2R; hpr.roll = a.rollS*D2R;
     a.q = Cesium.Transforms.headingPitchRollQuaternion(a.cart,hpr,undefined,undefined,a.q);
   }
+  // Cesium's flyTo restores the mouse/touch camera controls when it finishes, after our tower setup ran:
+  // keep them off for as long as the tower view is active (rotate and zoom are handled by our own code)
+  if (towerLook && scene.screenSpaceCameraController.enableInputs) scene.screenSpaceCameraController.enableInputs = false;
   animateLights();
   updateCars(fdt);
   updateOrbit(fdt);
