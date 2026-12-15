@@ -581,6 +581,9 @@ function towerUri(){
   return toGlb(G,{extra:{concrete:'#d6d2c8',glass:'#24425c',roof:'#6f7378',mast:'#b8392b'}},{glass:'#1d3a52'},true);
 }
 function placeTower(lat,lon){
+  // With the real 3D city we already know where the Memphis ATC tower is. Map data also lists other
+  // towers (FedEx ramp towers), which used to move the tower camera around.
+  if (CONFIG.GOOGLE_KEY && placeTower.done) return; placeTower.done = true;
   TOWER.lat = lat; TOWER.lon = lon;
   const g = groundAt(lat, lon);
   if (!CONFIG.GOOGLE_KEY){
@@ -1204,14 +1207,15 @@ function fieldView(ap){
 }
 const towerCart = () => {
   if (!APT.big && !APT.all){ const v = fieldView(APT); return Cesium.Cartesian3.fromDegrees(v.lon, v.lat, v.h); }
-  return Cesium.Cartesian3.fromDegrees(TOWER.lon,TOWER.lat,(towerTop ?? groundAt(TOWER.lat)+102)+6);
+  // eye ~10 ft above the cab roof (162.8 m measured top of the KMEM tower in the 3D city)
+  return Cesium.Cartesian3.fromDegrees(TOWER.lon,TOWER.lat, Math.max(towerTop ?? 0, CONFIG.GOOGLE_KEY ? 162.8 : groundAt(TOWER.lat)+102) + 3);
 };
 // Free look from the tower cab: drag to turn 360 and look up/down, wheel to zoom, arrow keys too
 let towerLook = null;
 function applyTower(){ if (!towerLook) return; cam.setView({destination:towerCart(), orientation:{heading:towerLook.h*D2R, pitch:towerLook.p*D2R, roll:0}}); }
 const TOWER_PITCH = -7;   // tower view: fixed eye height and tilt, turn in place only
-function enterTowerLook(h,p){ viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); towerLook = {h:(h+360)%360, p:TOWER_PITCH}; scene.screenSpaceCameraController.enableInputs = false; applyTower(); }
-function exitTowerLook(){ scene.screenSpaceCameraController.enableInputs = true; if (!towerLook) return; towerLook = null; scene.screenSpaceCameraController.enableInputs = true; cam.frustum.fov = Cesium.Math.PI_OVER_THREE; }
+function enterTowerLook(h,p){ viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); towerLook = {h:(h+360)%360, p:TOWER_PITCH}; scene.screenSpaceCameraController.enableInputs = false; cam.frustum.near = 18; applyTower(); }
+function exitTowerLook(){ scene.screenSpaceCameraController.enableInputs = true; cam.frustum.near = 1; if (!towerLook) return; towerLook = null; scene.screenSpaceCameraController.enableInputs = true; cam.frustum.fov = Cesium.Math.PI_OVER_THREE; }
 {
   const cv = scene.canvas; let drag = null; const pts = new Map(); let pinch = null;
   const zoomTo = f => { cam.frustum.fov = Math.max(0.08, Math.min(1.4, f)); };
@@ -1254,7 +1258,7 @@ function updateCamera(){
     cam.setView({destination:Cesium.Cartesian3.fromDegrees(lon,lat,a.h+1.2*s), orientation:{heading:d.trk*D2R, pitch:(a.pitchS-4)*D2R, roll:-a.rollS*D2R}});
   } else if (camMode === 'tower'){
     if (towerLook) return;
-    cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
+    cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.near = 18;
     const from = towerCart();
     const dir = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(a.cart,from,new Cesium.Cartesian3()),new Cesium.Cartesian3());
     const up0 = Cesium.Cartesian3.normalize(from,new Cesium.Cartesian3());
