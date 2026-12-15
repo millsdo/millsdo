@@ -86,7 +86,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 </head>
 <body>
 <div id="globe"></div>
-<div id="loader" aria-live="polite"><img id="ldImg" alt=""><div class="lt"><b id="ldName">KMEM</b><span id="ldTxt">Loading live 3D view…</span></div><div class="bar" id="ldBar"></div></div>
+<div id="loader" aria-live="polite"><img id="ldImg" alt="" src="loading-kmem.jpg"><div class="lt"><b id="ldName">KMEM</b><span id="ldTxt">Loading live 3D view…</span></div><div class="bar" id="ldBar"></div></div>
 
 <div id="top">
   <div id="brand">
@@ -1304,7 +1304,7 @@ function overheadUrl(ap){
 }
 let loaderShown = true;
 function showLoader(ap){
-  $('ldImg').src = overheadUrl(ap); $('ldName').textContent = ap.all ? 'Shelby County' : ap.id;
+  $('ldImg').src = (ap.id === 'KMEM' && !ap.all) ? 'loading-kmem.jpg' : overheadUrl(ap); $('ldName').textContent = ap.all ? 'Shelby County' : ap.id;
   $('ldTxt').textContent = `${ap.all ? 'KMEM · KNQA · 2M8 · M01' : ap.name} · loading live 3D view…`;
   $('loader').classList.remove('done'); loaderShown = true; $('ldBar').style.width = '15%';
   updateLoader();
