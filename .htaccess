@@ -1,0 +1,20 @@
+# MEM Approach on Hostinger (Apache / LiteSpeed)
+RewriteEngine On
+RewriteRule ^api/(adsb|adsbfi|wx|iem)/(.*)$ api.php?svc=$1&path=$2 [QSA,L]
+RewriteRule ^api/osm$ api.php?svc=osm [QSA,L]
+
+# Keep tools and notes off the public site
+RewriteRule ^(tools/|README\.md|_redirects|_headers) - [F,L]
+
+AddType model/gltf-binary .glb
+<IfModule mod_headers.c>
+  <FilesMatch "\.glb$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html application/javascript text/css application/json model/gltf-binary
+</IfModule>
