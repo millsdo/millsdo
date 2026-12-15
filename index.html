@@ -683,6 +683,17 @@ async function snapLights(){
 // Resolves once the 3D city for the current view has finished loading (checked twice a second, gives up after 20 s)
 async function viewIdle(){ for (let w = 0; w < 40; w++){ const t = window.__tiles; if (!t || t.tilesLoaded) break; await new Promise(r => setTimeout(r, 500)); } await new Promise(r => setTimeout(r, 120)); }
 
+function onFinalFor(a){
+  for (const r of AIRPORTS.KMEM.rwys) for (const [t, o] of [[r.a, r.b], [r.b, r.a]]){
+    const hdg = brgTo(t.lat, t.lon, o);                                // landing direction
+    if (Math.abs(angDiff(a.track, hdg)) > 15) continue;
+    const toThr = brgTo(a.lat, a.lon, t), dNm = distTo(a.lat, a.lon, t);
+    const off = Math.abs(Math.sin(angDiff(toThr, hdg)*D2R)) * dNm * 1852;   // meters off the centerline
+    if (off < 700 && (Math.abs(angDiff(toThr, hdg)) < 60 || dNm < 0.6)) return true;
+  }
+  return false;
+}
+
 /* ===================== PAVEMENT HEIGHTS ===================== */
 // Real 3D-ground height at every taxiway/runway node, measured once in the background, kept in a coarse grid
 const PAVE = new Map(); let paving = false;
@@ -874,7 +885,7 @@ function memOf(a){
 }
 /* Predicted state at time t (dead reckoning with turn rate) */
 function predict(a,t){
-  const dt = Math.min(Math.max((t-a.t0)/1000,0),20);
+  const dt = Math.min(Math.max((t-a.t0)/1000,0), a.landing ? 150 : 20);
   const tr = a.trackRate || 0;
   const trk = a.track + tr*dt;
   const mid = (a.track + tr*dt/2)*D2R;
@@ -983,6 +994,7 @@ function ingest(list){
     if (a && age > 8 && a.lastFresh && now - a.lastFresh > 4000){ if (!a.sim) a.last = Math.max(a.last, now - age*1000); continue; }
     seen.add(hex);
     if (a && !a.sim && a.t0 && now - age*1000 <= a.t0 + 200) continue;   // same or older position than we have
+    if (a) a.landing = false;
     if (a && a.sim){ endTaxi(a); a.disp = predict(a, now); }
     if (isNew){ a = {hex, trail:[]}; ac.set(hex,a); }
     const oldDisp = a.disp, oldType = a.type, oldCs = a.cs;
@@ -1011,16 +1023,29 @@ function ingest(list){
     if (a.entity && a.entity.show && a.trail.length > 1) a.entity.polyline.positions = a.trail.slice();
     if (/^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
+  // A plane on final that drops off the feed keeps flying its approach until touchdown, then rolls out and taxis
+  for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && !a.ground && !isVehicle(a) && a.near && a.near.id === 'KMEM'){
+    const agl = a.altFt - (a.fieldFt ?? KMEM.elevFt), quiet = now - (a.lastFresh || a.last);
+    if (quiet < 6000 || !(a.vs < -100 && agl < 2500 && a.ndist < 9 && onFinalFor(a))) continue;
+    a.landing = true;
+    const tTD = agl / (-a.vs/60) * 1000;                               // ms after the last report
+    if (now - a.t0 >= tTD){
+      const p = predict(a, a.t0 + tTD);
+      Object.assign(a, {lat:p.lat, lon:p.lon, track:p.trk, ground:true, altFt:a.fieldFt ?? KMEM.elevFt, vs:0, t0:now, landing:false, lastFresh:now});
+      a.disp = {lat:p.lat, lon:p.lon, alt:a.altFt, trk:p.trk};
+      startTaxi(a, now);
+    }
+  }
   for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && !isVehicle(a) && now - (a.lastFresh || a.last) < 600000){
     const agl = a.altFt - (a.fieldFt ?? KMEM.elevFt), quiet = now - (a.lastFresh || a.last);
     const onGround = a.ground && (a.gs > 3 || quiet < 60000);          // moving, or just landed
-    const finalApp = a.ndist < 4 && agl < 400 && a.vs <= 0;
+    const finalApp = !a.landing && a.ndist < 4 && agl < 400 && a.vs <= 0;
     if (!(onGround && quiet > 8000) && !(finalApp && quiet > 12000)) continue;
     const landing = true;
     if (a.ground){ const dt = Math.min((now - a.t0)/1000, 20); a.gs = Math.max(Math.min(a.gs, 15), a.gs - 1.6*dt/KT); }   // speed it has braked to by now
     if (landing && a.near && a.near.id === 'KMEM') startTaxi(a, now);
   }
-  for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > ((a.ground || a.sim) ? 900000 : 60000)){
+  for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > ((a.ground || a.sim || a.landing) ? 900000 : 60000)){
     endTaxi(a);
     viewer.entities.remove(a.entity); ac.delete(hex); if (selected === a) deselect();
   }
