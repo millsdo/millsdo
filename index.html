@@ -963,17 +963,15 @@ function makeEntity(a){
       minimumPixelSize: isVehicle(a) ? 12 : 34, maximumScale:4000,
       nodeTransformations:{gear:new Cesium.NodeTransformationProperty({scale:new Cesium.CallbackProperty(()=>a.gearDown ? GEAR_DOWN : GEAR_UP, false)})},
       silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
-      silhouetteSize:new Cesium.CallbackProperty(()=>a===selected?2:0,false)},
+      silhouetteSize:0},   // no outline: it drew a dark halo when zoomed in from the tower and cost an extra render pass
     label:{text:new Cesium.CallbackProperty(()=>tagText(a),false), font: LOW_POWER ? '700 9px "JetBrains Mono", monospace' : '700 14px "JetBrains Mono", monospace',
       fillColor:Cesium.Color.WHITE, style:Cesium.LabelStyle.FILL,
       showBackground:true, backgroundColor:Cesium.Color.fromCssColorString('rgba(12,14,20,0.82)'), backgroundPadding: LOW_POWER ? new Cesium.Cartesian2(3,1) : new Cesium.Cartesian2(7,4),
       scaleByDistance: LOW_POWER ? new Cesium.NearFarScalar(800, 1, 25000, 0.7) : new Cesium.NearFarScalar(1500, 1, 40000, 0.8),
       pixelOffset:new Cesium.Cartesian2(0, LOW_POWER ? -20 : -30), show:new Cesium.CallbackProperty(()=>a!==selected,false),
       distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,70000), disableDepthTestDistance:Number.POSITIVE_INFINITY},
-    polyline:{positions:[], show:new Cesium.CallbackProperty(()=>a===selected,false),   // trail only for the clicked plane
-      width:new Cesium.CallbackProperty(()=>a===selected?3:1.5,false),
-      material:new Cesium.ColorMaterialProperty(new Cesium.CallbackProperty(()=>
-        a===selected?Cesium.Color.fromCssColorString('#f2c46b'):Cesium.Color.WHITE.withAlpha(0.22),false))}
+    // trail only for the clicked plane; plain (non-callback) values so Cesium doesn't rebuild every trail every frame
+    polyline:{positions:[], show:false, width:3, material:Cesium.Color.fromCssColorString('#f2c46b')}
   });
 }
 function refreshLook(a){
@@ -1189,13 +1187,15 @@ function drawCallout(){
   k3.append(ph, ` · ${fmtAlt(a)} · ${Math.round(a.gs)} KT`);
 }
 function select(a){
-  selected = a; if (a.entity && a.trail.length > 1) a.entity.polyline.positions = a.trail.slice(); $('sel').style.display = 'flex';
+  if (selected && selected !== a && selected.entity) selected.entity.polyline.show = false;
+  selected = a; if (a.entity){ if (a.trail.length > 1) a.entity.polyline.positions = a.trail.slice(); a.entity.polyline.show = true; } $('sel').style.display = 'flex';
   $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`;
   if (innerWidth < 820) $('panel').classList.add('hide');
   setCam($('cam').value);
   renderList();
 }
 function deselect(){
+  if (selected && selected.entity) selected.entity.polyline.show = false;
   exitTowerLook(); selected = null; $('sel').style.display = 'none';
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
   renderList();
