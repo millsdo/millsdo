@@ -459,7 +459,8 @@ if (CONFIG.GOOGLE_KEY){
     scene.primitives.add(ts); scene.globe.show = false; window.__tiles = ts;
     // keep loading full-detail tiles while the camera is moving (idle orbit, chase cams)
     // keep full detail loading while the camera moves (chase cam, orbit): skipping it left the city blurry
-    ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = false; ts.preloadFlightDestinations = true;
+    // load the middle of the screen first while moving (smoother), but never skip loading detail entirely (blurry)
+    ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = true; ts.foveatedTimeDelay = 0.4; ts.preloadFlightDestinations = true;
     ts.maximumScreenSpaceError = LOW_POWER ? 26 : 16; if (LOW_POWER){ ts.cacheBytes = 160*1024*1024; ts.maximumCacheOverflowBytes = 96*1024*1024; }
     ts.initialTilesLoaded.addEventListener(() => loadStep('tiles'));
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
