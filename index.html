@@ -411,12 +411,37 @@ if (CONFIG.GOOGLE_KEY){
     // keep loading full-detail tiles while the camera is moving (idle orbit, chase cams)
     ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = false; ts.preloadFlightDestinations = true;
     ts.initialTilesLoaded.addEventListener(() => hideLoader());
+    // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
+    ts.customShader = tileShade;
     setTimeout(() => { tilesReady = true; snapLights(); }, 6000);
   }).catch(e => console.warn('Google 3D tiles unavailable', e));
 } else if (CONFIG.ION_TOKEN){
   scene.setTerrain(Cesium.Terrain.fromWorldTerrain());
   Cesium.createOsmBuildingsAsync().then(ts => scene.primitives.add(ts)).catch(e => console.warn('OSM buildings unavailable', e));
 }
+// Day/night shading for the photoreal 3D tiles, driven by the sun's elevation at Memphis
+const tileShade = new Cesium.CustomShader({
+  uniforms:{u_light:{type:Cesium.UniformType.FLOAT, value:1.0}},
+  fragmentShaderText:`void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material){
+    vec3 night = vec3(0.50, 0.60, 1.00);                       // moonlit blue cast
+    vec3 dusk  = vec3(1.00, 0.78, 0.60);                       // warm low sun
+    float l = u_light;
+    vec3 tint = l < 0.55 ? mix(night, dusk, smoothstep(0.12, 0.55, l)) : mix(dusk, vec3(1.0), smoothstep(0.55, 1.0, l));
+    material.diffuse *= l * tint;
+  }`});
+function sunElevDeg(){
+  try{ const t = viewer.clock.currentTime;
+    const m = Cesium.Transforms.computeIcrfToFixedMatrix(t) || Cesium.Transforms.computeTemeToPseudoFixedMatrix(t);
+    const sun = Cesium.Matrix3.multiplyByVector(m, Cesium.Simon1994PlanetaryPositions.computeSunPositionInEarthInertialFrame(t), new Cesium.Cartesian3());
+    const p = Cesium.Cartesian3.fromDegrees(KMEM.lon, KMEM.lat), up = Cesium.Cartesian3.normalize(p, new Cesium.Cartesian3());
+    const d = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(sun, p, sun), sun);
+    return Math.asin(Cesium.Cartesian3.dot(d, up)) / D2R; }catch(e){ return 30; }
+}
+function updateDaylight(){
+  const e = sunElevDeg(), k = Math.min(1, Math.max(0, (e + 9) / 17));   // -9 deg (dark) .. +8 deg (full day)
+  tileShade.setUniform('u_light', 0.14 + 0.86 * k*k*(3-2*k));
+}
+updateDaylight(); setInterval(updateDaylight, 5000);
 // Darken daytime imagery at night and fade in real city lights (NASA Black Marble)
 viewer.imageryLayers.get(0).nightAlpha = 0.3;
 {
@@ -1097,6 +1122,7 @@ function setLight(v){
   const n = new Date(), Y=n.getUTCFullYear(), M=n.getUTCMonth(), D=n.getUTCDate();
   const at = {dusk:Date.UTC(Y,M,D,22,40), night:Date.UTC(Y,M,D,4,0), noon:Date.UTC(Y,M,D,18,0)}[v];
   viewer.clock.currentTime = Cesium.JulianDate.fromDate(at ? new Date(at) : n);
+  updateDaylight(); nightNow = sunIsDown();
 }
 
 viewer.screenSpaceEventHandler.setInputAction(c=>{
@@ -1280,13 +1306,7 @@ async function snapRoads(){ // seat road vertices on the real 3D ground once til
 }
 const carTmp = new Cesium.Cartesian3();
 let carFrame = 0, nightNow = false;
-function sunIsDown(){
-  try{ const t = viewer.clock.currentTime;
-    const m = Cesium.Transforms.computeIcrfToFixedMatrix(t) || Cesium.Transforms.computeTemeToPseudoFixedMatrix(t);
-    const sun = Cesium.Matrix3.multiplyByVector(m, Cesium.Simon1994PlanetaryPositions.computeSunPositionInEarthInertialFrame(t), new Cesium.Cartesian3());
-    const up = Cesium.Cartesian3.normalize(Cesium.Cartesian3.fromDegrees(KMEM.lon, KMEM.lat), new Cesium.Cartesian3());
-    return Cesium.Cartesian3.dot(Cesium.Cartesian3.normalize(sun, sun), up) < 0.03; }catch(e){ return false; }
-}
+function sunIsDown(){ return sunElevDeg() < -2; }
 function updateCars(fdt){
   if (!carList.length) return;
   if (carFrame++ % 120 === 0) nightNow = sunIsDown();
