@@ -8,3 +8,7 @@ are in the tools/ folder of https://github.com/millsdo/millsdo (branch mem-appro
 A320 family and Embraer 175 models: converted from FlightGear's A320-family and E-jet-family
 (GPL). The American Airlines / American Eagle paint is a simplified livery painted for this
 site by tools/paint_aal.py on the FlightGear blank textures.
+
+Boeing 717 (FGMEMBERS/717), Cessna 172P (c172p-team/c172p via FGMEMBERS), Cessna 182S,
+Piper PA-28-161, Piper PA-32 and Cirrus SR22 (FGMEMBERS): FlightGear models, GPL.
+The Delta 717 paint is a simplified livery painted for this site by tools/paint_dal717.py.

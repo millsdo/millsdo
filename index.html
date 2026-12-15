@@ -312,6 +312,13 @@ const FLEET = [
   {re:/^A319|^A19N/,           len:34, sc:0.90, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual'}, def:'a320_blank'},
   {re:/^A320|^A20N/,           len:38, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual'}, def:'a320_blank'},
   {re:/^A321|^A21N/,           len:45, sc:1.18, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual'}, def:'a320_blank'},
+  {re:/^B712/,                 len:38, by:{DAL:'b712_dal'}, def:'b712_dal'},
+  // General aviation singles (FlightGear models)
+  {re:/^(C15\d|C17\d)/,                               len:8.2, by:{}, def:'c172'},
+  {re:/^(C18|C20|C21|P210)/,                           len:8.5, by:{}, def:'c182'},
+  {re:/^(PA32|P32|PA34|PA46|P46|BE5|BE55|BE58)/,       len:8.4, by:{}, def:'pa32'},
+  {re:/^(P28|PA28|PA44|BE33|BE35|BE36|M20|DA40|AA5)/,  len:7.2, by:{}, def:'pa28'},
+  {re:/^(SR2|S22T)/,                                   len:7.9, by:{}, def:'sr22'},
   // Embraer 170/175 regional jets: Envoy flies as American Eagle, Mesa as United Express
   {re:/^E17|^E75|^E70/,        len:31, by:{ENY:'e175_aal', AAL:'e175_aal', ASH:'e175_ual', UAL:'e175_ual', DAL:'e175_dal'}, def:'e175_blank'}
 ];
@@ -1433,7 +1440,8 @@ function showLoader(ap){
 const LOAD = {tiles:!CONFIG.GOOGLE_KEY, models:0, map:false, roads:false, flights:false};
 const MODEL_FILES = ['md11f_fdx','md11f_ups','b777f_fdx','b763_fdx','b752_fdx','atr72f_fdx','b763_white','b763_dal','b763_ual','b763_aal',
   'b752_white','b752_ual','b738_dal','b738_aal','b738_ual','b738_blank','b737_swa','b737_dal','crj9_skw','crj9_blank',
-  'a320_aal','a320_dal','a320_ual','a320_blank','e175_aal','e175_dal','e175_ual','e175_blank'];
+  'a320_aal','a320_dal','a320_ual','a320_blank','e175_aal','e175_dal','e175_ual','e175_blank',
+  'b712_dal','c172','c182','pa28','pa32','sr22'];
 function loadStep(k, v = true){ LOAD[k] = v; updateLoader(); }
 function updateLoader(){
   const parts = [LOAD.tiles, LOAD.models/MODEL_FILES.length, LOAD.map, LOAD.roads, LOAD.flights].map(Number);
