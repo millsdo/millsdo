@@ -671,7 +671,36 @@ async function snapLights(){
     }catch(e){ break; }
   }
   for (const pp of papis){ if (pp.pt._snapped){ pp.cart = pp.pt.position; pp.h = null; } }
+  snapPavement();
   snapping = false;
+}
+
+/* ===================== PAVEMENT HEIGHTS ===================== */
+// Real 3D-ground height at every taxiway/runway node, measured once in the background, kept in a coarse grid
+const PAVE = new Map(); let paving = false;
+const paveKey = (la, lo) => Math.round(la*400) + ',' + Math.round(lo*400);
+async function snapPavement(){
+  if (paving || PAVE.size || !TG.pos.size || !REAL || !CONFIG.GOOGLE_KEY) return; paving = true;
+  const nodes = [...TG.pos.values()];
+  for (let i = 0; i < nodes.length; i += 400){
+    const chunk = nodes.slice(i, i+400);
+    try{ const res = await scene.sampleHeightMostDetailed(chunk.map(q => Cesium.Cartographic.fromDegrees(q.lon, q.lat)));
+      res.forEach((c, k) => { const q = chunk[k];
+        if (c && Number.isFinite(c.height) && Math.abs(c.height - groundAt(q.lat, q.lon)) < 30){
+          const key = paveKey(q.lat, q.lon); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([q.lat, q.lon, c.height]); } });
+    }catch(e){ break; }
+    await new Promise(r => setTimeout(r, 30));
+  }
+  paving = false;
+}
+function paveHeight(lat, lon){
+  if (!PAVE.size) return null;
+  const ki = Math.round(lat*400), kj = Math.round(lon*400); let best = null, bd = 120*120;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++){
+    const cell = PAVE.get((ki+i) + ',' + (kj+j)); if (!cell) continue;
+    for (const [la, lo, h] of cell){ const dy = (la-lat)*111320, dx = (lo-lon)*92000, dd = dx*dx + dy*dy; if (dd < bd){ bd = dd; best = h; } }
+  }
+  return best;
 }
 
 /* ===================== TAXI SIMULATION ===================== */
@@ -897,10 +926,9 @@ scene.preUpdate.addEventListener(()=>{
     const d = a.disp = {lat:p.lat+a.off.lat*k, lon:p.lon+a.off.lon*k, alt:p.alt+a.off.alt*k, trk:p.trk+a.off.trk*k};
     const lift = a.lift || 0;
     { const agl = d.alt - (a.fieldFt ?? KMEM.elevFt); a.gearDown = a.ground || !!a.sim || agl < 250 || (a.vs < -150 && agl < 1600 && nearThr(d.lat, d.lon) < 4.3); }
-    if ((a.ground || a.sim) && REAL && CONFIG.GOOGLE_KEY && (!a.ghT || now - a.ghT > 500)){
-      a.ghT = now;
-      try{ const h = scene.sampleHeight(Cesium.Cartographic.fromDegrees(d.lon, d.lat), a.entity ? [a.entity] : undefined);
-        if (Number.isFinite(h) && Math.abs(h - groundAt(d.lat, d.lon)) < 30) a.ghT2 = h; }catch(e){}
+    if ((a.ground || a.sim) && (!a.ghT || now - a.ghT > 250)){
+      // pavement height from a table measured once (scene.sampleHeight re-rendered the scene for every taxiing plane: very slow up close)
+      a.ghT = now; const h = paveHeight(d.lat, d.lon); if (h != null) a.ghT2 = h;
     }
     if (a.ghT2 != null) a.gh = a.gh == null ? a.ghT2 : a.gh + (a.ghT2 - a.gh)*Math.min(1, fdt*3);
     const gH = ((a.ground || a.sim) && a.gh != null) ? a.gh : groundAt(d.lat, d.lon);
