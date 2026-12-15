@@ -1217,7 +1217,7 @@ const towerCart = () => {
 // Free look from the tower cab: drag to turn 360 and look up/down, wheel to zoom, arrow keys too
 let towerLook = null;
 function applyTower(){ if (!towerLook) return; cam.setView({destination:towerCart(), orientation:{heading:towerLook.h*D2R, pitch:towerLook.p*D2R, roll:0}}); }
-const TOWER_PITCH = -7;   // tower view: fixed eye height and tilt, turn in place only
+const TOWER_PITCH = -7, TOWER_PMIN = -35, TOWER_PMAX = 6;   // tower view: fixed eye, turn 360 and tilt a little
 function enterTowerLook(h,p){ viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); towerLook = {h:(h+360)%360, p:TOWER_PITCH}; scene.screenSpaceCameraController.enableInputs = false; cam.frustum.near = 18; applyTower(); }
 function exitTowerLook(){ scene.screenSpaceCameraController.enableInputs = true; cam.frustum.near = 1; if (!towerLook) return; towerLook = null; scene.screenSpaceCameraController.enableInputs = true; cam.frustum.fov = Cesium.Math.PI_OVER_THREE; }
 {
@@ -1240,6 +1240,7 @@ function exitTowerLook(){ scene.screenSpaceCameraController.enableInputs = true;
     if (!drag || !towerLook) return;
     const k = 0.2 * cam.frustum.fov / Cesium.Math.PI_OVER_THREE;
     towerLook.h = (towerLook.h - (e.clientX-drag.x)*k + 360) % 360;
+    towerLook.p = Math.max(TOWER_PMIN, Math.min(TOWER_PMAX, towerLook.p + (e.clientY-drag.y)*k));   // small tilt only
     drag = {x:e.clientX, y:e.clientY}; applyTower();
   });
   const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; drag = null; };
@@ -1319,7 +1320,7 @@ document.addEventListener('keydown', e => {
   if ((e.key==='v'||e.key==='V') && selected){ const m = order[(order.indexOf(camMode)+1)%order.length]; $('cam').value=m; setCam(m); }
   if (e.key==='Escape') deselect();
   if (e.key==='t'||e.key==='T') towerView();
-  if (towerLook && e.key.startsWith('Arrow')){ e.preventDefault(); const st = 3*cam.frustum.fov/Cesium.Math.PI_OVER_THREE; if (e.key==='ArrowLeft') towerLook.h=(towerLook.h-st+360)%360; if (e.key==='ArrowRight') towerLook.h=(towerLook.h+st)%360; applyTower(); }
+  if (towerLook && e.key.startsWith('Arrow')){ e.preventDefault(); const st = 3*cam.frustum.fov/Cesium.Math.PI_OVER_THREE; if (e.key==='ArrowLeft') towerLook.h=(towerLook.h-st+360)%360; if (e.key==='ArrowRight') towerLook.h=(towerLook.h+st)%360; if (e.key==='ArrowUp') towerLook.p=Math.min(TOWER_PMAX,towerLook.p+st); if (e.key==='ArrowDown') towerLook.p=Math.max(TOWER_PMIN,towerLook.p-st); applyTower(); }
 });
 setInterval(()=>{ $('clock').firstChild.textContent = new Date().toISOString().slice(11,19)+' '; },1000);
 if (innerWidth < 820) $('panel').classList.add('hide');
