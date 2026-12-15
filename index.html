@@ -1198,7 +1198,8 @@ function setCam(mode){
 let towerTop = null; // measured from the 3D tiles when available
 async function measureTower(){
   try{ const [c] = await scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(TOWER.lon,TOWER.lat)]);
-    if (c && Number.isFinite(c.height) && c.height > groundAt(TOWER.lat)+40) towerTop = c.height; }catch(e){}
+    // a plane passing overhead can be hit instead of the tower: only accept a sane cab height
+    if (c && Number.isFinite(c.height) && c.height > 150 && c.height < 185) towerTop = c.height; }catch(e){}
 }
 function fieldView(ap){
   const m = rwyMid(ap), h = (m.hdg+90)*D2R, off = ap.w > 30 ? 450 : 220;
