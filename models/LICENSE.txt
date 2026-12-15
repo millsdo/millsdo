@@ -3,4 +3,4 @@ Aircraft models in this folder were converted from FlightGear aircraft
 CRJ700-family, ATR72) and are licensed under the GNU General Public License
 (GPL v2 or later), the same as the originals. Original authors are credited in
 each FlightGear aircraft repository. The conversion tools (ac2glb.py, compose.py)
-are available on request.
+are in the tools/ folder of https://github.com/millsdo/millsdo (branch mem-approach-site).
