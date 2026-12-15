@@ -1221,7 +1221,7 @@ function showLoader(ap){
   setTimeout(() => { $('ldBar').style.width = '60%'; }, 1500);
   setTimeout(hideLoader, CONFIG.GOOGLE_KEY ? 15000 : 3500);
 }
-function hideLoader(){ if (!loaderShown) return; loaderShown = false; orbitNow = Date.now() - lastInput > 3000; $('ldBar').style.width = '100%'; setTimeout(() => $('loader').classList.add('done'), 400); }
+function hideLoader(){ if (!loaderShown) return; loaderShown = false; orbitNow = true; $('ldBar').style.width = '100%'; setTimeout(() => $('loader').classList.add('done'), 400); }
 
 /* ===================== ROAD TRAFFIC ===================== */
 // Cars on the real highways and main roads around the selected airport (OpenStreetMap), at road-appropriate speeds.
@@ -1318,7 +1318,7 @@ for (const ev of ['pointerdown','wheel','keydown','touchstart'])
   window.addEventListener(ev, () => { lastInput = Date.now(); if (orbit){ orbit = null; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); } }, {passive:true});
 function updateOrbit(fdt){
   if (!orbit){
-    if (selected || towerLook || loaderShown || document.hidden || Date.now() < orbitAt || (Date.now() - lastInput < 30000 && !orbitNow)) return;
+    if (selected || towerLook || loaderShown || document.hidden || Date.now() < orbitAt || (Date.now() - lastInput < 20000 && !orbitNow)) return;
     orbitNow = false;
     const c = APT.all ? {lat:35.20, lon:-89.95} : APT.big ? KMEM : rwyMid(APT);
     orbit = {center:Cesium.Cartesian3.fromDegrees(c.lon, c.lat, groundAt(c.lat, c.lon)), h:cam.heading, p:-24*D2R, r:APT.all ? 60000 : APT.big ? 9000 : 3800, k:0};
