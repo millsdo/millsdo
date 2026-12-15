@@ -1,4 +1,5 @@
 /api/adsb/*  https://api.adsb.lol/:splat  200
+/api/adsbfi/*  https://opendata.adsb.fi/:splat  200
 /api/wx/*  https://aviationweather.gov/api/data/:splat  200
 /api/iem/*  https://mesonet.agron.iastate.edu/:splat  200
 /api/osm  https://maps.mail.ru/osm/tools/overpass/api/interpreter  200
