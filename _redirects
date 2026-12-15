@@ -1,1 +1,2 @@
 /api/adsb/*  https://api.adsb.lol/:splat  200
+/api/wx/*  https://aviationweather.gov/api/data/:splat  200
