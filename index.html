@@ -398,6 +398,7 @@ if (CONFIG.GOOGLE_KEY){
   Cesium.GoogleMaps.defaultApiKey = CONFIG.GOOGLE_KEY;
   Cesium.createGooglePhotorealistic3DTileset().then(ts => {
     scene.primitives.add(ts); scene.globe.show = false;
+    setTimeout(() => { tilesReady = true; snapLights(); }, 6000);
   }).catch(e => console.warn('Google 3D tiles unavailable', e));
 } else if (CONFIG.ION_TOKEN){
   scene.setTerrain(Cesium.Terrain.fromWorldTerrain());
@@ -423,8 +424,9 @@ const lights = scene.primitives.add(new Cesium.PointPrimitiveCollection());
 const LSCALE = new Cesium.NearFarScalar(250, 1.7, 40000, 0.35), LFADE = new Cesium.NearFarScalar(35000, 1, 110000, 0);
 function light(x,y,el,color,size=3.5){
   const [lat,lon] = toLL(x,y);
-  return lights.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,hEl(el)+0.6), color, pixelSize:size,
+  const p = lights.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,hEl(el)+0.6), color, pixelSize:size,
     scaleByDistance:LSCALE, translucencyByDistance:LFADE, disableDepthTestDistance:2500});
+  p._ll = [lat, lon]; return p;
 }
 const flashers = [], papis = [], reils = [];
 function buildRunways(){
@@ -512,6 +514,7 @@ for (const [name,lat,lon] of LANDMARKS){
 const OVERPASS = ['/api/osm','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const OSM_KEY = 'memOsm_v2';
 async function loadOsm(){
+  await new Promise(r => setTimeout(r, 0)); // let the rest of the script (taxi graph) initialise first
   const bb = '35.015,-90.075,35.375,-89.855';
   const q = `[out:json][timeout:30];(way["aeroway"~"^(taxiway|taxilane)$"](${bb});${REAL ? '' : `way["building"](${bb});`}way["aeroway"~"^(terminal|hangar)$"](${bb});node["man_made"="tower"]["tower:type"="observation"](${bb});node["aeroway"~"^(gate|parking_position)$"](${bb});way["aeroway"="runway"](${bb});node["aeroway"="control_tower"](${bb});way["aeroway"="control_tower"](${bb});way["man_made"="tower"]["service"="aircraft_control"](${bb}););out geom;`;
   let data = null;
@@ -522,6 +525,7 @@ async function loadOsm(){
   if (!data){ loadOsm.tries = (loadOsm.tries || 0) + 1; if (loadOsm.tries < 8) setTimeout(loadOsm, 15000 * loadOsm.tries); return; }
   const taxiLines = scene.primitives.add(new Cesium.PolylineCollection());
   buildTaxiGraph(data.elements);
+  setTimeout(() => { osmReady = true; snapLights(); }, 1500);
   const bldg = [];
   for (const el of data.elements){
     const t = el.tags || {};
@@ -536,7 +540,8 @@ async function loadOsm(){
       taxiLines.add({positions:el.geometry.map(p=>Cesium.Cartesian3.fromDegrees(p.lon,p.lat,groundAt(p.lat,p.lon)+0.35)), width:1.6,
         material:Cesium.Material.fromType('Color',{color:C('#f2c94c').withAlpha(0.75)})});
       if (t.aeroway === 'taxilane') continue;
-      // Blue edge lights every 150 ft, green centerline every 100 ft
+      // Blue edge lights every 150 ft, green centerline every 100 ft; edges at the mapped width (default 75 ft)
+      const hwT = (parseFloat(t.width) || 23) / 2 + 0.7;
       let carry = 0;
       for (let i=0; i<pts.length-1; i++){
         const [x0,y0] = pts[i], [x1,y1] = pts[i+1], seg = Math.hypot(x1-x0,y1-y0); if (seg < 1) continue;
@@ -545,7 +550,7 @@ async function loadOsm(){
           const k = Math.round((s-carry)/15);
           const x = x0+ux*s, y = y0+uy*s, lat = KMEM.lat + y/M_LAT, lon2 = KMEM.lon + x/M_LON, el2 = REAL ? (groundAt(lat,lon2)-GEOID)/FT : 0;
           if (k%2 === 0) light(x,y,el2,COL.grn,2.2);
-          if (k%3 === 0){ light(x+nx*12,y+ny*12,el2,COL.blue,2.6); light(x-nx*12,y-ny*12,el2,COL.blue,2.6); }
+          if (k%3 === 0){ light(x+nx*hwT,y+ny*hwT,el2,COL.blue,2.6); light(x-nx*hwT,y-ny*hwT,el2,COL.blue,2.6); }
         }
         carry = (15 - ((seg-carry) % 15)) % 15;
       }
@@ -589,6 +594,23 @@ function animateLights(){
     const dh = camH - c.height, horiz = Math.sqrt(Math.max(dist*dist - dh*dh, 1));
     p.pt.color = (Math.atan2(dh,horiz)/D2R > p.ang) ? COL.flash : COL.red;
   }
+}
+
+/* ===================== SEAT LIGHTS ON THE REAL 3D GROUND ===================== */
+let tilesReady = false, osmReady = false, snapping = false;
+async function snapLights(){
+  if (!REAL || !CONFIG.GOOGLE_KEY || !tilesReady || snapping) return;
+  snapping = true;
+  const all = []; for (let i = 0; i < lights.length; i++){ const p = lights.get(i); if (p._ll && !p._snapped) all.push(p); }
+  for (let i = 0; i < all.length; i += 300){
+    const chunk = all.slice(i, i + 300);
+    try{
+      const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p._ll[1], p._ll[0])));
+      res.forEach((c, k) => { const p = chunk[k]; if (c && Number.isFinite(c.height)){ const est = groundAt(p._ll[0], p._ll[1]); if (Math.abs(c.height - est) < 30){ p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], c.height + 0.4); p._snapped = true; } } });
+    }catch(e){ break; }
+  }
+  for (const pp of papis){ if (pp.pt._snapped) pp.cart = pp.pt.position; }
+  snapping = false;
 }
 
 /* ===================== TAXI SIMULATION ===================== */
@@ -799,7 +821,12 @@ scene.preUpdate.addEventListener(()=>{
     const d = a.disp = {lat:p.lat+a.off.lat*k, lon:p.lon+a.off.lon*k, alt:p.alt+a.off.alt*k, trk:p.trk+a.off.trk*k};
     const lift = a.lift || 0;
     { const agl = d.alt - (a.fieldFt ?? KMEM.elevFt); a.gearDown = a.ground || !!a.sim || agl < 250 || (a.vs < -150 && agl < 1600 && nearThr(d.lat, d.lon) < 4.3); }
-    const gH = groundAt(d.lat, d.lon);
+    if ((a.ground || a.sim) && REAL && CONFIG.GOOGLE_KEY && (!a.ghT || now - a.ghT > 500)){
+      a.ghT = now;
+      try{ const h = scene.sampleHeight(Cesium.Cartographic.fromDegrees(d.lon, d.lat), a.entity ? [a.entity] : undefined);
+        if (Number.isFinite(h) && Math.abs(h - groundAt(d.lat, d.lon)) < 30) a.gh = h; }catch(e){}
+    }
+    const gH = ((a.ground || a.sim) && a.gh != null) ? a.gh : groundAt(d.lat, d.lon);
     a.h = (a.ground ? gH : Math.max(gH, altToH(d.alt))) + lift;
     a.cart = Cesium.Cartesian3.fromDegrees(d.lon,d.lat,a.h,undefined,a.cart);
     const v = Math.max(a.gs*KT,30);
