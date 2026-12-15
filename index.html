@@ -594,7 +594,7 @@ function animateLights(){
 /* ===================== TAXI SIMULATION ===================== */
 // When a landing aircraft drops off the ADS-B feed (no receiver hears the ramp), it is moved
 // along the real OSM taxiway network to a real gate or parking spot and labeled as estimated.
-const TG = {pos:new Map(), adj:new Map(), gates:[]};
+const TG = {pos:new Map(), adj:new Map(), gates:[], rwy:new Set()};
 function mDist(a,b){ const dy=(a.lat-b.lat)*111320, dx=(a.lon-b.lon)*111320*Math.cos(a.lat*D2R); return Math.hypot(dx,dy); }
 function buildTaxiGraph(els){
   for (const el of els){
@@ -604,14 +604,14 @@ function buildTaxiGraph(els){
     if (!/^(taxiway|taxilane|runway)$/.test(t.aeroway || '')) continue;
     const rwy = t.aeroway === 'runway';
     for (let i = 0; i < el.nodes.length; i++){
-      TG.pos.set(el.nodes[i], el.geometry[i]);
+      TG.pos.set(el.nodes[i], el.geometry[i]); if (rwy) TG.rwy.add(el.nodes[i]);
       if (i){ const a = el.nodes[i-1], b = el.nodes[i], d = mDist(el.geometry[i-1], el.geometry[i]) * (rwy ? 1.5 : 1);
         if (!TG.adj.has(a)) TG.adj.set(a, []); if (!TG.adj.has(b)) TG.adj.set(b, []);
         TG.adj.get(a).push([b,d]); TG.adj.get(b).push([a,d]); }
     }
   }
 }
-function nearestNode(p, maxM = 400){ let best = null, bd = maxM; for (const [id,q] of TG.pos){ if (!TG.adj.has(id)) continue; const d = mDist(p,q); if (d < bd){ bd = d; best = id; } } return best; }
+function nearestNode(p, maxM = 400, only = null){ let best = null, bd = maxM; for (const [id,q] of TG.pos){ if (!TG.adj.has(id) || (only && !only.has(id))) continue; const d = mDist(p,q); if (d < bd){ bd = d; best = id; } } return best; }
 function route(from, to){
   const dist = new Map([[from,0]]), prev = new Map(), heap = [[0,from]], done = new Set();
   while (heap.length){
@@ -647,9 +647,19 @@ function startTaxi(a, now){
   const roll = a.ground && a.gs < 40 ? 0 : 1400;               // landing rollout distance (m)
   const rp = {lat: a.lat + roll*Math.cos(trk)/111320, lon: a.lon + roll*Math.sin(trk)/(111320*Math.cos(a.lat*D2R))};
   const g = pickGate(a); if (!g) return false;
-  const n0 = nearestNode(rp, 500), n1 = nearestNode(g, 500); if (!n0 || !n1) return false;
+  // Start on the runway the aircraft landed on: nearest runway node ahead of the rollout point
+  let n0 = null;
+  if (roll){ // runway node just ahead of the aircraft, on the runway it is landing on
+    let bd = 2500; const here = {lat:a.lat, lon:a.lon};
+    for (const id of TG.rwy){ const q = TG.pos.get(id), d = mDist(here, q); if (d < 30 || d > bd) continue;
+      if (Math.abs(angDiff(brgTo(here.lat, here.lon, q), a.track)) < 12){ bd = d; n0 = id; } }
+  }
+  if (!n0) n0 = nearestNode({lat:a.lat, lon:a.lon}, 300) || nearestNode(rp, 500);
+  const n1 = nearestNode(g, 500); if (!n0 || !n1) return false;
   const path = route(n0, n1); if (!path || path.length < 2) return false;
-  const pts = [{lat:a.lat, lon:a.lon}, ...(roll ? [rp] : []), ...path, {lat:g.lat, lon:g.lon}];
+  // project the current position onto the runway line toward n0 so the rollout stays on the centerline
+  const p0 = {lat:a.lat, lon:a.lon};
+  const pts = [p0, ...path, {lat:g.lat, lon:g.lon}];
   const seg = []; let L = 0;
   for (let i = 1; i < pts.length; i++){ const d = mDist(pts[i-1], pts[i]); seg.push({a:pts[i-1], b:pts[i], s:L, d}); L += d; }
   takenGates.add(g.lat+','+g.lon);
