@@ -970,7 +970,7 @@ function ingest(list){
 function tagText(a){
   const r = routes.get(a.cs);
   if (!r) return a.cs;
-  return a.cs + '\n' + (r.cities || r.txt);
+  return a.cs + '\n' + (r.icao || r.txt.replace(/ → /g,'-'));
 }
 /* Route lookup (best effort; shows "LIKELY" when the route is plausible) */
 const routeQueue = new Set();
@@ -986,7 +986,8 @@ async function routeTick(){
       if (!fr || !fr.origin || !fr.destination) continue;
       const code = ap => ap.iata_code || ap.icao_code || '';
       const city = ap => String(ap.municipality || ap.name || code(ap)).split(',')[0].split('/')[0].trim();
-      routes.set(c, {txt:`${code(fr.origin)} → ${code(fr.destination)}`, cities:`${city(fr.origin)} → ${city(fr.destination)}`, likely:true});
+      const icao = ap => ap.icao_code || code(ap);
+      routes.set(c, {txt:`${code(fr.origin)} → ${code(fr.destination)}`, icao:`${icao(fr.origin)}-${icao(fr.destination)}`, cities:`${city(fr.origin)} → ${city(fr.destination)}`, likely:true});
     }catch(e){ /* routes are optional */ }
   }
   setTimeout(routeTick, batch.length ? 2500 : 8000);
@@ -1032,7 +1033,7 @@ function drawCallout(){
   box.style.left = win.x+'px'; box.style.top = (win.y-14)+'px';
   $('k1').textContent = `${a.cs} · ${a.type||'----'}`;
   const r = routes.get(a.cs);
-  const k2 = $('k2'); k2.textContent = r ? (r.cities ? `${r.cities} (${r.txt.replace(/ → /g,'-')})` : r.txt) : (a.livery.name || a.reg || ' ');
+  const k2 = $('k2'); k2.textContent = r ? (r.icao ? `${r.icao} · ${r.cities}` : r.txt) : (a.livery.name || a.reg || ' ');
   if (a.sim && a.sim.gate) k2.textContent += /ramp/.test(a.sim.gate) ? ` · ${a.sim.gate.toUpperCase()}` : ` · GATE ${a.sim.gate}`;
   if (r){ const t=document.createElement('span'); t.className='tag'; t.textContent = r.likely ? 'LIKELY' : 'UNVERIFIED'; k2.append(t); }
   const k3 = $('k3'); k3.textContent = '';
