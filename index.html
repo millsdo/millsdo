@@ -417,7 +417,7 @@ if (CONFIG.GOOGLE_KEY){
     // keep loading full-detail tiles while the camera is moving (idle orbit, chase cams)
     // keep full detail loading while the camera moves (chase cam, orbit): skipping it left the city blurry
     ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = false; ts.preloadFlightDestinations = true;
-    ts.maximumScreenSpaceError = LOW_POWER ? 32 : 16; if (LOW_POWER){ ts.cacheBytes = 160*1024*1024; ts.maximumCacheOverflowBytes = 96*1024*1024; }
+    ts.maximumScreenSpaceError = LOW_POWER ? 26 : 16; if (LOW_POWER){ ts.cacheBytes = 160*1024*1024; ts.maximumCacheOverflowBytes = 96*1024*1024; }
     ts.initialTilesLoaded.addEventListener(() => loadStep('tiles'));
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
     ts.customShader = tileShade;
@@ -667,6 +667,7 @@ async function snapLights(){
   snapping = true;
   const all = []; for (let i = 0; i < lights.length; i++){ const p = lights.get(i); if (p._ll && !p._snapped) all.push(p); }
   for (let i = 0; i < all.length; i += 300){
+    if (!loaderShown) await viewIdle();
     const chunk = all.slice(i, i + 300);
     try{
       const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p._ll[1], p._ll[0])));
@@ -678,6 +679,9 @@ async function snapLights(){
   snapping = false;
 }
 
+// Resolves once the 3D city for the current view has finished loading (checked twice a second, gives up after 20 s)
+async function viewIdle(){ for (let w = 0; w < 40; w++){ const t = window.__tiles; if (!t || t.tilesLoaded) break; await new Promise(r => setTimeout(r, 500)); } await new Promise(r => setTimeout(r, 120)); }
+
 /* ===================== PAVEMENT HEIGHTS ===================== */
 // Real 3D-ground height at every taxiway/runway node, measured once in the background, kept in a coarse grid
 const PAVE = new Map(); let paving = false;
@@ -685,14 +689,15 @@ const paveKey = (la, lo) => Math.round(la*400) + ',' + Math.round(lo*400);
 async function snapPavement(){
   if (paving || PAVE.size || !TG.pos.size || !REAL || !CONFIG.GOOGLE_KEY) return; paving = true;
   const nodes = [...TG.pos.values()];
-  for (let i = 0; i < nodes.length; i += 400){
-    const chunk = nodes.slice(i, i+400);
+  for (let i = 0; i < nodes.length; i += 150){
+    await viewIdle();
+    const chunk = nodes.slice(i, i+150);
     try{ const res = await scene.sampleHeightMostDetailed(chunk.map(q => Cesium.Cartographic.fromDegrees(q.lon, q.lat)));
       res.forEach((c, k) => { const q = chunk[k];
         if (c && Number.isFinite(c.height) && Math.abs(c.height - groundAt(q.lat, q.lon)) < 30){
           const key = paveKey(q.lat, q.lon); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([q.lat, q.lon, c.height]); } });
     }catch(e){ break; }
-    await new Promise(r => setTimeout(r, 30));
+    await viewIdle();
   }
   paving = false;
 }
@@ -1420,9 +1425,12 @@ async function loadRoads(ap){
 async function snapRoads(){ // seat road vertices on the real 3D ground once tiles are up
   if (!REAL || !CONFIG.GOOGLE_KEY) return;
   for (let w = 0; w < 40 && !tilesReady; w++) await new Promise(r => setTimeout(r, 1000));
-  const verts = []; for (const rd of roads) for (const p of rd.pts) verts.push(p);
-  for (let i = 0; i < verts.length && i < 6000; i += 400){
-    const chunk = verts.slice(i, i+400);
+  const mine = roadsFor, verts = []; for (const rd of roads) for (const p of rd.pts) verts.push(p);
+  for (let i = 0; i < verts.length && i < 6000; i += 60){
+    // background work only: wait until the view on screen has finished loading, so road
+    // measurements never compete with the 3D city you are looking at
+    await viewIdle(); if (roadsFor !== mine) return;
+    const chunk = verts.slice(i, i+60);
     try{ const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p.lon, p.lat)));
       res.forEach((c, k) => { if (c && Number.isFinite(c.height) && Math.abs(c.height - chunk[k].h) < 40) chunk[k].h = c.height; }); }catch(e){ break; }
   }
