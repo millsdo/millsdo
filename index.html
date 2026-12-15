@@ -307,7 +307,13 @@ const FLEET = [
   {re:/^(B73[0-7]|B37M)/,      len:34, by:{SWA:'b737_swa', DAL:'b737_dal', AAL:'b738_aal', UAL:'b738_ual'}, def:'b738_blank'},
   {re:/^(B73[89]|B3[89]M|B3XM)/, len:40, by:{DAL:'b738_dal', AAL:'b738_aal', UAL:'b738_ual', SWA:'b737_swa'}, def:'b738_blank'},
   {re:/^CRJ/,                  len:36, by:{SKW:'crj9_skw', EDV:'crj9_skw', DAL:'crj9_skw'}, def:'crj9_blank'},
-  {re:/^AT[4-7]/,              len:27, by:{FDX:'atr72f_fdx'}, def:'atr72f_fdx'}
+  {re:/^AT[4-7]/,              len:27, by:{FDX:'atr72f_fdx'}, def:'atr72f_fdx'},
+  // Airbus A319/A320/A321 (one A320 model, stretched or shrunk to each length)
+  {re:/^A319|^A19N/,           len:34, sc:0.90, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual'}, def:'a320_blank'},
+  {re:/^A320|^A20N/,           len:38, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual'}, def:'a320_blank'},
+  {re:/^A321|^A21N/,           len:45, sc:1.18, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual'}, def:'a320_blank'},
+  // Embraer 170/175 regional jets: Envoy flies as American Eagle, Mesa as United Express
+  {re:/^E17|^E75|^E70/,        len:31, by:{ENY:'e175_aal', AAL:'e175_aal', ASH:'e175_ual', UAL:'e175_ual', DAL:'e175_dal'}, def:'e175_blank'}
 ];
 // Airport operations vehicles broadcast callsigns like MX4 or OPS1: draw them as the yellow airport pickup truck
 const isVehicle = a => /^(MX|OPS)/.test(a.cs || '');   // airport ops / maintenance trucks
@@ -316,7 +322,7 @@ function realModel(a){
   const t = (a.type||'').toUpperCase(); const f = FLEET.find(x => x.re.test(t)); if (!f) return null;
   let op = (/^([A-Z]{3})\d/.exec(a.cs)||[])[1] || '';
   if (FEEDER.test(a.cs)) op = 'FDX';
-  return {file:f.by[op] || f.def, len:f.len};
+  return {file:f.by[op] || f.def, len:f.len, sc:f.sc || 1};
 }
 
 /* ===================== glTF BUILDER ===================== */
@@ -966,7 +972,7 @@ function makeEntity(a){
 function refreshLook(a){
   const sh = shapeFor(a.type), lv = liveryFor(a), rm = realModel(a);
   a.livery = lv;
-  if (rm){ a.uri = 'models/' + rm.file + '.glb?v=' + MODEL_VER; a.mscale = 1; a.scale = rm.len/40; a.lift = 0; }
+  if (rm){ a.uri = 'models/' + rm.file + '.glb?v=' + MODEL_VER; a.mscale = rm.sc || 1; a.scale = rm.len/40; a.lift = 0; }
   else { a.uri = modelUri(sh.v, lv); a.mscale = sh.s; a.scale = sh.s; a.lift = 3.3*sh.s; }
 }
 
@@ -1426,7 +1432,8 @@ function showLoader(ap){
 // Everything is loaded before the scene is shown: 3D city, every aircraft model, taxiways and roads, first live data
 const LOAD = {tiles:!CONFIG.GOOGLE_KEY, models:0, map:false, roads:false, flights:false};
 const MODEL_FILES = ['md11f_fdx','md11f_ups','b777f_fdx','b763_fdx','b752_fdx','atr72f_fdx','b763_white','b763_dal','b763_ual','b763_aal',
-  'b752_white','b752_ual','b738_dal','b738_aal','b738_ual','b738_blank','b737_swa','b737_dal','crj9_skw','crj9_blank'];
+  'b752_white','b752_ual','b738_dal','b738_aal','b738_ual','b738_blank','b737_swa','b737_dal','crj9_skw','crj9_blank',
+  'a320_aal','a320_dal','a320_ual','a320_blank','e175_aal','e175_dal','e175_ual','e175_blank'];
 function loadStep(k, v = true){ LOAD[k] = v; updateLoader(); }
 function updateLoader(){
   const parts = [LOAD.tiles, LOAD.models/MODEL_FILES.length, LOAD.map, LOAD.roads, LOAD.flights].map(Number);

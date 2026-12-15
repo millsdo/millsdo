@@ -4,3 +4,7 @@ CRJ700-family, ATR72) and are licensed under the GNU General Public License
 (GPL v2 or later), the same as the originals. Original authors are credited in
 each FlightGear aircraft repository. The conversion tools (ac2glb.py, compose.py)
 are in the tools/ folder of https://github.com/millsdo/millsdo (branch mem-approach-site).
+
+A320 family and Embraer 175 models: converted from FlightGear's A320-family and E-jet-family
+(GPL). The American Airlines / American Eagle paint is a simplified livery painted for this
+site by tools/paint_aal.py on the FlightGear blank textures.

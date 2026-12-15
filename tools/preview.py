@@ -30,6 +30,7 @@ def load(path):
 def render(prims, view, W=900, H=420):
     # view: 'side' (looking from +X i.e. left side), 'top', 'front', 'q' (3/4)
     R = {'side': np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]]),    # screen x = -z? we want nose to the left
+         'side2': np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]]),
          'top': np.array([[0, 0, -1], [-1, 0, 0], [0, 1, 0]]),
          'front': np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]])}.get(view)
     if view == 'q':
