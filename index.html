@@ -388,18 +388,18 @@ function modelUri(v,lv){
 
 /* ===================== GLOBE ===================== */
 Cesium.Ion.defaultAccessToken = CONFIG.ION_TOKEN || '';
+// Phones and tablets have far less graphics memory (iOS Safari reloads the page if it runs out): lighter everything
+const LOW_POWER = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
 const viewer = new Cesium.Viewer('globe',{
   baseLayer:new Cesium.ImageryLayer(new Cesium.UrlTemplateImageryProvider({
     url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     maximumLevel:19, credit:'Esri, Maxar, Earthstar Geographics'})),
   baseLayerPicker:false, geocoder:false, homeButton:false, sceneModePicker:false, navigationHelpButton:false,
   animation:false, timeline:false, fullscreenButton:false, infoBox:false, selectionIndicator:false,
-  msaaSamples:2
+  msaaSamples: LOW_POWER ? 1 : 2
 });
 const scene = viewer.scene, cam = viewer.camera;
-// Phones and tablets: lighter settings so the 3D city streams smoothly
-const LOW_POWER = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
-if (LOW_POWER){ scene.msaaSamples = 1; scene.postProcessStages.fxaa.enabled = true; viewer.resolutionScale = 0.85; }
+if (LOW_POWER){ scene.postProcessStages.fxaa.enabled = true; viewer.resolutionScale = 0.8; }
 window.MEMV = {viewer, scene, cam};
 scene.globe.enableLighting = true;
 scene.globe.depthTestAgainstTerrain = false;
@@ -414,7 +414,7 @@ if (CONFIG.GOOGLE_KEY){
     // keep loading full-detail tiles while the camera is moving (idle orbit, chase cams)
     // keep full detail loading while the camera moves (chase cam, orbit): skipping it left the city blurry
     ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = false; ts.preloadFlightDestinations = true;
-    ts.maximumScreenSpaceError = LOW_POWER ? 24 : 16; if (LOW_POWER) ts.cacheBytes = 384*1024*1024;
+    ts.maximumScreenSpaceError = LOW_POWER ? 32 : 16; if (LOW_POWER){ ts.cacheBytes = 160*1024*1024; ts.maximumCacheOverflowBytes = 96*1024*1024; }
     ts.initialTilesLoaded.addEventListener(() => loadStep('tiles'));
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
     ts.customShader = tileShade;
@@ -610,7 +610,7 @@ async function loadOsm(){
           const k = Math.round((s-carry)/15);
           const x = x0+ux*s, y = y0+uy*s, lat = KMEM.lat + y/M_LAT, lon2 = KMEM.lon + x/M_LON, el2 = REAL ? (groundAt(lat,lon2)-GEOID)/FT : 0;
           if (k%4 === 0) light(x,y,el2,COL.grn,2.2);
-          if (k%3 === 0){ light(x+nx*hwT,y+ny*hwT,el2,COL.blue,2.6); light(x-nx*hwT,y-ny*hwT,el2,COL.blue,2.6); }
+          if (k%(LOW_POWER ? 6 : 3) === 0){ light(x+nx*hwT,y+ny*hwT,el2,COL.blue,2.6); light(x-nx*hwT,y-ny*hwT,el2,COL.blue,2.6); }
         }
         carry = (15 - ((seg-carry) % 15)) % 15;
       }
@@ -1357,6 +1357,7 @@ function updateLoader(){
 // textures instead of stalling the frame while a new model is parsed
 const warmModels = [];
 async function preloadModels(){
+  if (LOW_POWER){ loadStep('models', MODEL_FILES.length); return; }
   const at = Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(KMEM.lon, KMEM.lat, -2000));
   let next = 0;
   const one = async () => { while (next < MODEL_FILES.length){ const f = MODEL_FILES[next++];
@@ -1400,7 +1401,7 @@ async function loadRoads(ap){
     const oneway = cls[2] || el.tags.oneway === 'yes';
     roads.push({pts, cum, len, v: mphTag(el.tags) || cls[0], gap: cls[1], oneway});
   }
-  let total = 0; const MAX = LOW_POWER ? 350 : 900;
+  let total = 0; const MAX = LOW_POWER ? 200 : 900;
   for (const rd of roads){
     for (const dir of rd.oneway ? [1] : [1,-1]){
       const n = Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8)));
