@@ -709,10 +709,27 @@ function animateLights(){
 
 /* ===================== SEAT LIGHTS ON THE REAL 3D GROUND ===================== */
 let tilesReady = false, osmReady = false, snapping = false;
+// Ground heights of every light, taxiway node and road point at Memphis, measured once against the 3D city
+// and stored in heights-kmem.json. Measuring live forced the browser to download the most detailed 3D tiles
+// all over the airport for minutes after loading, which is what made everything stutter.
+const BAKED = new Map(); let bakedReady = null;
+const bkKey = (la, lo) => Math.round(la*1e5) + ',' + Math.round(lo*1e5);
+function loadBaked(){
+  if (!bakedReady) bakedReady = fetch('heights-kmem.json').then(r => r.ok ? r.json() : null).then(j => {
+    if (j) for (const [a, b, h] of j.p) BAKED.set(a + ',' + b, h/10);
+  }).catch(() => {});
+  return bakedReady;
+}
+const baked = (la, lo) => BAKED.get(bkKey(la, lo));
+loadBaked();
 async function snapLights(){
   if (!REAL || !CONFIG.GOOGLE_KEY || !tilesReady || snapping) return;
-  snapping = true;
-  const all = []; for (let i = 0; i < lights.length; i++){ const p = lights.get(i); if (p._ll && !p._snapped) all.push(p); }
+  snapping = true; await loadBaked();
+  const all = [];
+  for (let i = 0; i < lights.length; i++){ const p = lights.get(i); if (!p._ll || p._snapped) continue;
+    const h = baked(p._ll[0], p._ll[1]);
+    if (h != null && Math.abs(h - groundAt(p._ll[0], p._ll[1])) < 30){ p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], h + 0.4); p._snapped = true; }
+    else if (!BAKED.size || APT.id !== 'KMEM') all.push(p); }   // anything not in the table (other airports) is measured live
   for (let i = 0; i < all.length; i += 300){
     if (!loaderShown) await viewIdle();
     const chunk = all.slice(i, i + 300);
@@ -746,7 +763,11 @@ const PAVE = new Map(); let paving = false;
 const paveKey = (la, lo) => Math.round(la*400) + ',' + Math.round(lo*400);
 async function snapPavement(){
   if (paving || PAVE.size || !TG.pos.size || !REAL || !CONFIG.GOOGLE_KEY) return; paving = true;
-  const nodes = [...TG.pos.values()];
+  await loadBaked();
+  const nodes = [];
+  for (const q of TG.pos.values()){ const h = baked(q.lat, q.lon);
+    if (h != null){ const key = paveKey(q.lat, q.lon); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([q.lat, q.lon, h]); }
+    else if (!BAKED.size) nodes.push(q); }
   for (let i = 0; i < nodes.length; i += 150){
     await viewIdle();
     const chunk = nodes.slice(i, i+150);
@@ -1517,7 +1538,10 @@ async function loadRoads(ap){
 async function snapRoads(){ // seat road vertices on the real 3D ground once tiles are up
   if (!REAL || !CONFIG.GOOGLE_KEY) return;
   for (let w = 0; w < 40 && !tilesReady; w++) await new Promise(r => setTimeout(r, 1000));
-  const mine = roadsFor, verts = []; for (const rd of roads) for (const p of rd.pts) verts.push(p);
+  await loadBaked();
+  const mine = roadsFor, verts = [];
+  for (const rd of roads) for (const p of rd.pts){ const h = baked(p.lat, p.lon); if (h != null && Math.abs(h - p.h) < 40) p.h = h; else if (!BAKED.size) verts.push(p); }
+  for (const rd of roads) rd.cart = null;
   for (let i = 0; i < verts.length && i < 6000; i += 60){
     // background work only: wait until the view on screen has finished loading, so road
     // measurements never compete with the 3D city you are looking at
