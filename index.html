@@ -759,8 +759,8 @@ function startTaxi(a, now){
 function simPos(a, now){
   const S = a.sim, t = (now - S.t0)/1000, taxi = 7.7;           // ~15 kt taxi
   let s;
-  if (S.roll){ const v0 = S.v0, dec = (v0*v0 - taxi*taxi)/(2*S.roll), tr = (v0 - taxi)/Math.max(dec,0.1);
-    s = t < tr ? v0*t - dec*t*t/2 : S.roll + taxi*(t - tr); a.gs = (t < tr ? v0 - dec*t : taxi)/KT; }
+  if (S.roll){ const v0 = S.v0, dec = Math.max((v0*v0 - taxi*taxi)/(2*S.roll), 1.3), tr = (v0 - taxi)/dec, db = (v0*v0 - taxi*taxi)/(2*dec);
+    s = t < tr ? v0*t - dec*t*t/2 : db + taxi*(t - tr); a.gs = (t < tr ? v0 - dec*t : taxi)/KT; }
   else { s = taxi*t; a.gs = taxi/KT; }
   if (s >= S.L){ s = S.L; a.gs = 0; a.phase = 'PARKED'; } else a.phase = s < S.roll ? 'ROLL' : 'TAXI';
   let g = S.seg[S.seg.length-1];
@@ -987,9 +987,7 @@ function ingest(list){
 
 // Flight tag: callsign, then where it's from and where it's going (city names when known)
 function tagText(a){
-  const r = routes.get(a.cs);
-  if (!r) return a.cs;
-  return a.cs + '\n' + (r.icao || r.txt.replace(/ → /g,'-'));
+  return a.cs;   // route shows in the side panel and when the plane is clicked
 }
 /* Route lookup (best effort; shows "LIKELY" when the route is plausible) */
 const routeQueue = new Set();
@@ -1032,7 +1030,8 @@ function renderList(){
     const cs = document.createElement('span'); cs.className='cs'; cs.textContent = a.cs;
     const ph = document.createElement('span'); ph.className='ph '+a.phase; ph.textContent = a.phase;
     const sub = document.createElement('span'); sub.className='sub';
-    sub.textContent = `${APT.all ? a.mem+' · ' : ''}${a.type||'----'} · ${a.ground?'GND':Math.round(a.altFt).toLocaleString()+' FT'} · ${Math.round(a.gs)} KT · ${a.adist.toFixed(1)} NM`;
+    const rr = routes.get(a.cs);
+    sub.textContent = `${APT.all ? a.mem+' · ' : ''}${rr ? (rr.icao || rr.txt) + ' · ' : ''}${a.type||'----'} · ${a.ground?'GND':Math.round(a.altFt).toLocaleString()+' FT'} · ${Math.round(a.gs)} KT · ${a.adist.toFixed(1)} NM`;
     li.append(chip,cs,ph,sub); li.onclick = () => select(a);
     ul.append(li);
   }
