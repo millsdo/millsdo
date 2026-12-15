@@ -403,7 +403,7 @@ const viewer = new Cesium.Viewer('globe',{
   msaaSamples: LOW_POWER ? 1 : 2
 });
 const scene = viewer.scene, cam = viewer.camera;
-if (LOW_POWER){ scene.postProcessStages.fxaa.enabled = true; viewer.resolutionScale = 0.8; }
+if (LOW_POWER){ scene.postProcessStages.fxaa.enabled = true; }   // full resolution keeps tags sharp
 window.MEMV = {viewer, scene, cam};
 scene.globe.enableLighting = true;
 scene.globe.depthTestAgainstTerrain = false;
@@ -568,7 +568,7 @@ placeTower(TOWER.lat,TOWER.lon);
 for (const [name,lat,lon] of LANDMARKS){
   viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,groundAt(35.04)+60),
     point:{pixelSize:5,color:C('#f2c46b'),disableDepthTestDistance:Number.POSITIVE_INFINITY},
-    label:{text:name.toUpperCase(),font:'600 12px "JetBrains Mono", monospace',fillColor:C('#f2c46b'),outlineColor:Cesium.Color.BLACK,outlineWidth:3,
+    label:{text:name.toUpperCase(),font: LOW_POWER ? '600 10px "JetBrains Mono", monospace' : '600 12px "JetBrains Mono", monospace',fillColor:C('#f2c46b'),outlineColor:Cesium.Color.BLACK,outlineWidth:3,
       style:Cesium.LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cesium.Cartesian2(0,-14),
       distanceDisplayCondition:new Cesium.DistanceDisplayCondition(3000,140000),disableDepthTestDistance:Number.POSITIVE_INFINITY}});
 }
@@ -908,9 +908,9 @@ function makeEntity(a){
       nodeTransformations:{gear:new Cesium.NodeTransformationProperty({scale:new Cesium.CallbackProperty(()=>a.gearDown ? GEAR_DOWN : GEAR_UP, false)})},
       silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
       silhouetteSize:new Cesium.CallbackProperty(()=>a===selected?2:0,false)},
-    label:{text:new Cesium.CallbackProperty(()=>tagText(a),false), font:'700 14px "JetBrains Mono", monospace',
+    label:{text:new Cesium.CallbackProperty(()=>tagText(a),false), font: LOW_POWER ? '700 11px "JetBrains Mono", monospace' : '700 14px "JetBrains Mono", monospace',
       fillColor:Cesium.Color.WHITE, style:Cesium.LabelStyle.FILL,
-      showBackground:true, backgroundColor:Cesium.Color.fromCssColorString('rgba(12,14,20,0.82)'), backgroundPadding:new Cesium.Cartesian2(7,4),
+      showBackground:true, backgroundColor:Cesium.Color.fromCssColorString('rgba(12,14,20,0.82)'), backgroundPadding: LOW_POWER ? new Cesium.Cartesian2(4,2) : new Cesium.Cartesian2(7,4),
       pixelOffset:new Cesium.Cartesian2(0,-30), show:new Cesium.CallbackProperty(()=>a!==selected,false),
       distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,70000), disableDepthTestDistance:Number.POSITIVE_INFINITY},
     polyline:{positions:[],
