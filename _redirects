@@ -1,2 +1,3 @@
 /api/adsb/*  https://api.adsb.lol/:splat  200
 /api/wx/*  https://aviationweather.gov/api/data/:splat  200
+/api/iem/*  https://mesonet.agron.iastate.edu/:splat  200

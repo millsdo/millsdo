@@ -95,7 +95,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   <button id="bList">Flights</button>
 </div>
 
-<div id="wx" hidden tabindex="0" role="button" aria-expanded="false" title="Tap for raw METAR and TAF"><div class="top" id="wxTop"></div><div class="more"><h4 id="wxMh">METAR</h4><pre id="wxRaw"></pre><h4 id="wxTh">TAF</h4><pre id="wxTaf"></pre><div class="note">Source: aviationweather.gov. Not for flight planning.</div></div></div>
+<div id="wx" hidden tabindex="0" role="button" aria-expanded="false" title="Tap for raw METAR and TAF"><div class="top" id="wxTop"></div><div class="more"><h4 id="wxMh">METAR</h4><pre id="wxRaw"></pre><h4 id="wxTh">TAF</h4><pre id="wxTaf"></pre><div class="note">Sources: aviationweather.gov (KMEM, KNQA, TAF) and Iowa Environmental Mesonet (2M8, M01 AWOS). Not for flight planning.</div></div></div>
 
 <aside id="panel">
   <div class="tools">
@@ -658,6 +658,7 @@ function predict(a,t){
 
 /* ===================== ENTITIES ===================== */
 const hpr = new Cesium.HeadingPitchRoll();
+const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(0.001,0.001,0.001);
 function makeEntity(a){
   a.disp = predict(a,Date.now()); a.off = {lat:0,lon:0,alt:0,trk:0}; a.offT = Date.now();
   a.pitchS = 0; a.rollS = 0;
@@ -669,6 +670,7 @@ function makeEntity(a){
     orientation:new Cesium.CallbackProperty(()=>a.q,false),
     model:{uri:new Cesium.CallbackProperty(()=>a.uri,false), scale:new Cesium.CallbackProperty(()=>a.mscale,false),
       minimumPixelSize:34, maximumScale:4000,
+      nodeTransformations:{gear:new Cesium.NodeTransformationProperty({scale:new Cesium.CallbackProperty(()=>a.gearDown ? GEAR_DOWN : GEAR_UP, false)})},
       silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
       silhouetteSize:new Cesium.CallbackProperty(()=>a===selected?2:0,false)},
     label:{text:new Cesium.CallbackProperty(()=>a.cs,false), font:'600 12px "JetBrains Mono", monospace',
@@ -696,6 +698,7 @@ scene.preUpdate.addEventListener(()=>{
     const p = predict(a,now), k = Math.exp(-(now-a.offT)/1500);
     const d = a.disp = {lat:p.lat+a.off.lat*k, lon:p.lon+a.off.lon*k, alt:p.alt+a.off.alt*k, trk:p.trk+a.off.trk*k};
     const lift = a.lift || 0;
+    { const agl = d.alt - (a.fieldFt ?? KMEM.elevFt); a.gearDown = a.ground || agl < 600 || (agl < 2000 && a.vs <= 300); }
     const gH = groundAt(d.lat, d.lon);
     a.h = (a.ground ? gH : Math.max(gH, altToH(d.alt))) + lift;
     a.cart = Cesium.Cartesian3.fromDegrees(d.lon,d.lat,a.h,undefined,a.cart);
@@ -760,7 +763,7 @@ function ingest(list){
     if (a.trail.length > 120) a.trail.shift();
     if (!a.ground && /^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
-  for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > 60000){
+  for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > (a.ground ? 900000 : 60000)){
     viewer.entities.remove(a.entity); ac.delete(hex); if (selected === a) deselect();
   }
   renderList();
@@ -966,57 +969,81 @@ document.addEventListener('keydown', e => {
 setInterval(()=>{ $('clock').firstChild.textContent = new Date().toISOString().slice(11,19)+' '; },1000);
 if (innerWidth < 820) $('panel').classList.add('hide');
 /* ===================== WEATHER (METAR / TAF) ===================== */
-const WX_STATIONS = ['KMEM','KNQA'];          // fields with a METAR
-const TAF_STATIONS = ['KMEM'];                 // fields with a TAF
+// KMEM/KNQA from aviationweather.gov; the AWOS at 2M8 and M01 via Iowa State's mesonet.
+const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem'};
+const TAF_STATIONS = ['KMEM'];
 const wxCache = {};
-async function wxGet(kind, id){
-  const k = kind+id, c = wxCache[k];
-  if (c && Date.now()-c.t < 4*60000) return c.v;
-  const r = await fetch(`/api/wx/${kind}?ids=${id}&format=json`, {cache:'no-store'});
-  if (!r.ok) throw new Error('HTTP '+r.status);
-  const v = (await r.json())[0] || null; wxCache[k] = {t:Date.now(), v}; return v;
+async function cached(k, fn){ const c = wxCache[k]; if (c && Date.now()-c.t < 4*60000) return c.v; const v = await fn(); wxCache[k] = {t:Date.now(), v}; return v; }
+function findRaw(o){ // first METAR-looking string anywhere in a JSON document
+  if (typeof o === 'string') return /^(METAR |SPECI )?K?[A-Z0-9]{3,4} \d{6}Z/.test(o) ? o : null;
+  if (o && typeof o === 'object') for (const v of Object.values(o)){ const r = findRaw(v); if (r) return r; }
+  return null;
 }
-function wxStation(){
-  if (APT.all) return {id:'KMEM', note:''};
-  if (WX_STATIONS.includes(APT.id)) return {id:APT.id, note:''};
-  let best = null, bd = 1e9;
-  for (const id of WX_STATIONS){ const d = distTo(APT.lat, APT.lon, AIRPORTS[id]); if (d < bd){ bd = d; best = id; } }
-  return {id:best, note:`No weather reporting at ${APT.id} · nearest ${best} (${Math.round(bd)} nm)`};
+async function getMetar(id){
+  return cached('m'+id, async () => {
+    if (WX_SRC[id] === 'iem'){
+      const r = await fetch(`/api/iem/json/current.py?station=${encodeURIComponent(id)}&network=TN_ASOS`, {cache:'no-store'});
+      if (!r.ok) throw new Error('HTTP '+r.status); return findRaw(await r.json());
+    }
+    const r = await fetch(`/api/wx/metar?ids=${id}&format=json`, {cache:'no-store'});
+    if (!r.ok) throw new Error('HTTP '+r.status); const j = (await r.json())[0]; return j ? j.rawOb : null;
+  });
 }
-function fmtTaf(raw){ return String(raw||'').replace(/\s+(FM\d{6}|TEMPO|BECMG|PROB\d{2}(?: TEMPO)?)/g, '\n  $1').trim(); }
-function wxSummary(m){
-  const out = [];
-  const z = String(m.rawOb||'').split(' ')[2] || '';
-  if (z) out.push(z);
-  if (m.wspd != null){
-    const dir = m.wdir === 'VRB' || m.wdir == null ? 'VRB' : String(m.wdir).padStart(3,'0')+'°';
-    out.push(+m.wspd === 0 ? 'Calm' : `${dir} ${m.wspd}${m.wgst ? 'G'+m.wgst : ''} kt`);
+async function getTaf(id){
+  return cached('t'+id, async () => { const r = await fetch(`/api/wx/taf?ids=${id}&format=json`, {cache:'no-store'}); if (!r.ok) return null; const j = (await r.json())[0]; return j ? j.rawTAF : null; });
+}
+function parseMetar(raw){
+  const body = String(raw).split(' RMK')[0], t = body.split(/\s+/), o = {clouds:[]};
+  for (let i = 0; i < t.length; i++){
+    const w = t[i]; let m;
+    if (!o.time && (m = /^(\d{2})(\d{2})(\d{2})Z$/.exec(w))) o.time = `${m[2]}${m[3]}Z`;
+    else if ((m = /^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT$/.exec(w))){ o.wdir = m[1]; o.wspd = +m[2]; o.wgst = m[3] ? +m[3] : null; }
+    else if ((m = /^([MP])?(\d+)?(?:(\d)\/(\d+))?SM$/.exec(w)) && (m[2] || m[3])){
+      let v = (m[3] ? +m[3]/+m[4] : 0) + (m[2] && !m[3] ? +m[2] : 0);
+      if (m[2] && m[3]) v = +m[3]/+m[4];
+      if (/^\d+$/.test(t[i-1]||'') && m[3]) v += +t[i-1];
+      o.visib = v; o.visTxt = (/^\d+$/.test(t[i-1]||'') && m[3] ? t[i-1]+' ' : '') + w.replace('SM','');
+    }
+    else if ((m = /^(FEW|SCT|BKN|OVC|VV)(\d{3})/.exec(w))) o.clouds.push({cover:m[1], base:+m[2]*100});
+    else if (/^(CLR|SKC|NCD)$/.test(w)) o.clear = true;
+    else if ((m = /^(M?\d{2})\/(M?\d{2})?$/.exec(w))){ o.temp = +m[1].replace('M','-'); o.dewp = m[2] ? +m[2].replace('M','-') : null; }
+    else if ((m = /^A(\d{4})$/.exec(w))) o.altim = +m[1]/100;
+    else if (/^(\+|-|VC)?(TS|SH|FZ)?(RA|SN|DZ|BR|FG|HZ|PL|GR|GS|UP)+$/.test(w)) o.wx = (o.wx ? o.wx+' ' : '') + w;
   }
-  if (m.visib != null) out.push(`${m.visib} SM`);
-  const cl = (m.clouds||[]).filter(c => c && c.cover);
-  const ceil = cl.find(c => /BKN|OVC|OVX|VV/.test(c.cover));
-  out.push(ceil ? `Ceiling ${ceil.cover} ${Number(ceil.base).toLocaleString()} ft` : (cl.length ? cl.map(c=>c.cover+(c.base!=null?' '+c.base:'')).join(' ') : 'Sky clear'));
-  if (m.temp != null) out.push(`${Math.round(m.temp)}/${m.dewp != null ? Math.round(m.dewp) : '--'} °C`);
-  if (m.altim != null) out.push(`A${(m.altim*0.0295300).toFixed(2)}`);
+  const ceil = o.clouds.find(c => /BKN|OVC|VV/.test(c.cover));
+  o.ceiling = ceil || null;
+  const cig = ceil ? ceil.base : 1e9, vis = o.visib ?? 10;
+  o.cat = (cig < 500 || vis < 1) ? 'LIFR' : (cig < 1000 || vis < 3) ? 'IFR' : (cig <= 3000 || vis <= 5) ? 'MVFR' : 'VFR';
+  return o;
+}
+function wxSummary(o){
+  const out = [];
+  if (o.time) out.push(o.time);
+  if (o.wspd != null) out.push(o.wspd === 0 ? 'Calm' : `${o.wdir === 'VRB' ? 'VRB' : o.wdir+'°'} ${o.wspd}${o.wgst ? 'G'+o.wgst : ''} kt`);
+  if (o.visTxt) out.push(`${o.visTxt} SM`);
+  if (o.wx) out.push(o.wx);
+  out.push(o.ceiling ? `Ceiling ${o.ceiling.cover} ${o.ceiling.base.toLocaleString()} ft` : o.clouds.length ? o.clouds.map(c => `${c.cover} ${c.base.toLocaleString()}`).join(' ') : 'Sky clear');
+  if (o.temp != null) out.push(`${o.temp}/${o.dewp ?? '--'} °C`);
+  if (o.altim != null) out.push(`A${o.altim.toFixed(2)}`);
   return out.join(' · ');
 }
+function fmtTaf(raw){ return String(raw||'').replace(/\s+(FM\d{6}|TEMPO|BECMG|PROB\d{2}(?: TEMPO)?)/g, '\n  $1').trim(); }
 async function updateWx(){
-  const box = $('wx'), st = wxStation();
+  const box = $('wx'), id = APT.all ? 'KMEM' : APT.id;
   try{
-    const m = await wxGet('metar', st.id);
-    if (!m){ box.hidden = true; return; }
-    const top = $('wxTop'); top.textContent = '';
-    const cat = document.createElement('span'); cat.className = 'cat ' + (m.fltCat || ''); cat.textContent = m.fltCat || 'WX';
-    const id = document.createElement('b'); id.textContent = m.icaoId || st.id;
-    const sum = document.createElement('span'); sum.textContent = wxSummary(m);
-    top.append(cat, id, sum);
-    if (st.note){ const n = document.createElement('div'); n.className = 'note'; n.style.flexBasis = '100%'; n.textContent = st.note; top.append(n); }
-    $('wxMh').textContent = `METAR ${m.icaoId || st.id}`;
-    $('wxRaw').textContent = m.rawOb || '';
-    const tafId = (!APT.all && TAF_STATIONS.includes(APT.id)) ? APT.id : 'KMEM';
-    const t = await wxGet('taf', tafId).catch(() => null);
-    $('wxTh').textContent = `TAF ${tafId}${tafId !== (APT.all ? 'KMEM' : APT.id) ? ' (nearest TAF)' : ''}`;
-    $('wxTaf').textContent = t ? fmtTaf(t.rawTAF) : 'TAF unavailable';
+    const raw = await getMetar(id);
+    if (!raw){ box.hidden = true; return; }
+    const o = parseMetar(raw), top = $('wxTop'); top.textContent = '';
+    const cat = document.createElement('span'); cat.className = 'cat ' + o.cat; cat.textContent = o.cat;
+    const b = document.createElement('b'); b.textContent = id;
+    const sum = document.createElement('span'); sum.textContent = wxSummary(o);
+    top.append(cat, b, sum);
+    if (/ AUTO /.test(raw) && WX_SRC[id] === 'iem'){ const n = document.createElement('span'); n.className = 'note'; n.textContent = 'AWOS'; top.append(n); }
+    $('wxMh').textContent = `METAR ${id}`; $('wxRaw').textContent = raw;
+    const tafId = TAF_STATIONS.includes(id) ? id : 'KMEM';
+    const taf = await getTaf(tafId).catch(() => null);
+    $('wxTh').textContent = `TAF ${tafId}${tafId !== id ? ' (nearest TAF)' : ''}`;
+    $('wxTaf').textContent = taf ? fmtTaf(taf) : 'TAF unavailable';
     box.hidden = false;
   }catch(e){ box.hidden = true; }
 }
