@@ -989,6 +989,18 @@ function ingest(list){
   renderList();
 }
 
+// The route database stores one leg per flight number. A multi-stop flight (FDX82 Tokyo-Anchorage-Memphis)
+// can come back as a different leg: if the plane is here, show the leg that touches this airport.
+const APT_CITY = {KMEM:'Memphis', KNQA:'Millington', '2M8':'Millington', M01:'Memphis'};
+function legFor(a){
+  const r = routes.get(a.cs); if (!r || !r.icao) return r ? {icao:r.txt.replace(/ → /g,'-'), cities:''} : null;
+  const here = a.mem || (a.near && a.ndist < 15 ? a.near.id : null);
+  const [o, d] = r.icao.split('-'), [oc, dc] = (r.cities || ' → ').split(' → ');
+  if (!here || o === here || d === here) return {icao:r.icao, cities:r.cities};
+  const city = APT_CITY[here] || here;
+  if (a.phase === 'CLIMB') return {icao:`${here}-${o}`, cities:`${city} → ${oc}`};   // next leg starts here
+  return {icao:`${d}-${here}`, cities:`${dc} → ${city}`};                            // arriving from the previous leg's end
+}
 // Flight tag: callsign, then where it's from and where it's going (city names when known)
 function tagText(a){
   return a.cs;   // route shows in the side panel and when the plane is clicked
@@ -1034,8 +1046,8 @@ function renderList(){
     const cs = document.createElement('span'); cs.className='cs'; cs.textContent = a.cs;
     const ph = document.createElement('span'); ph.className='ph '+a.phase; ph.textContent = a.phase;
     const sub = document.createElement('span'); sub.className='sub';
-    const rr = routes.get(a.cs);
-    sub.textContent = `${APT.all ? a.mem+' · ' : ''}${rr ? (rr.icao || rr.txt) + ' · ' : ''}${a.type||'----'} · ${a.ground?'GND':Math.round(a.altFt).toLocaleString()+' FT'} · ${Math.round(a.gs)} KT · ${a.adist.toFixed(1)} NM`;
+    const rr = legFor(a);
+    sub.textContent = `${APT.all ? a.mem+' · ' : ''}${rr ? rr.icao + ' · ' : ''}${a.type||'----'} · ${a.ground?'GND':Math.round(a.altFt).toLocaleString()+' FT'} · ${Math.round(a.gs)} KT · ${a.adist.toFixed(1)} NM`;
     li.append(chip,cs,ph,sub); li.onclick = () => select(a);
     ul.append(li);
   }
@@ -1055,7 +1067,8 @@ function drawCallout(){
   box.style.left = win.x+'px'; box.style.top = (win.y-14)+'px';
   $('k1').textContent = `${a.cs} · ${a.type||'----'}`;
   const r = routes.get(a.cs);
-  const k2 = $('k2'); k2.textContent = r ? (r.icao ? `${r.icao} · ${r.cities}` : r.txt) : (a.livery.name || a.reg || ' ');
+  const lg = legFor(a);
+  const k2 = $('k2'); k2.textContent = lg ? (lg.cities ? `${lg.icao} · ${lg.cities}` : lg.icao) : (a.livery.name || a.reg || ' ');
   if (a.sim && a.sim.gate) k2.textContent += /ramp/.test(a.sim.gate) ? ` · ${a.sim.gate.toUpperCase()}` : ` · GATE ${a.sim.gate}`;
   if (r){ const t=document.createElement('span'); t.className='tag'; t.textContent = r.likely ? 'LIKELY' : 'UNVERIFIED'; k2.append(t); }
   const k3 = $('k3'); k3.textContent = '';
