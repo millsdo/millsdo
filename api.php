@@ -6,8 +6,11 @@ $UP = [
   'adsbfi' => ['https://opendata.adsb.fi/', 3],
   'wx'     => ['https://aviationweather.gov/api/data/', 300],
   'iem'    => ['https://mesonet.agron.iastate.edu/', 300],
-  'osm'    => ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 0],
+  'osm'    => ['https://overpass-api.de/api/interpreter', 0],
 ];
+// map data has several public mirrors; try each until one answers
+$OSM_MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
+                'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 $svc = $_GET['svc'] ?? '';
 if (!isset($UP[$svc])) { http_response_code(404); exit('unknown service'); }
 [$base, $ttl] = $UP[$svc];
@@ -29,21 +32,31 @@ if ($ttl > 0 && is_file($key) && time() - filemtime($key) < $ttl) {
   header('Content-Type: ' . $ctype); header('X-Relay-Cache: hit'); echo $data; exit;
 }
 
-$ch = curl_init($url);
-curl_setopt_array($ch, [
-  CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 30,
-  CURLOPT_ENCODING => '', CURLOPT_USERAGENT => 'MEM-Approach/1.0 (live Memphis flight map)',
-]);
-if ($post) {
-  curl_setopt($ch, CURLOPT_POST, true);
-  curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-  curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/x-www-form-urlencoded']);
+function relay($url, $post, $body){
+  $ch = curl_init($url);
+  curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40,
+    CURLOPT_ENCODING => '', CURLOPT_USERAGENT => 'MEM-Approach/1.0 (live Memphis flight map; memapproach.com)',
+  ]);
+  if ($post) {
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/x-www-form-urlencoded']);
+  }
+  $data = curl_exec($ch);
+  $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE) ?: 502;
+  $ctype = curl_getinfo($ch, CURLINFO_CONTENT_TYPE) ?: 'application/json';
+  curl_close($ch);
+  return [$data, $code, $ctype];
 }
-$data = curl_exec($ch);
-$code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE) ?: 502;
-$ctype = curl_getinfo($ch, CURLINFO_CONTENT_TYPE) ?: 'application/json';
-curl_close($ch);
-
+if ($svc === 'osm') {
+  // map data rarely changes: cache a day
+  $ttl = 86400;
+  if (is_file($key) && time() - filemtime($key) < $ttl) { [$ctype, $data] = explode("\n", file_get_contents($key), 2); header('Content-Type: '.$ctype); echo $data; exit; }
+  foreach ($OSM_MIRRORS as $m) { [$data, $code, $ctype] = relay($m, $post, $body); if ($data !== false && $code === 200 && strpos($ctype, 'json') !== false) break; }
+} else {
+  [$data, $code, $ctype] = relay($url, $post, $body);
+}
 if ($data === false) { http_response_code(502); exit('upstream unreachable'); }
 http_response_code($code);
 header('Content-Type: ' . $ctype);
