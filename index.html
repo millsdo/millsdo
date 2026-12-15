@@ -447,7 +447,8 @@ function dimLights(f){
   let L; try{ L = lights; COL; }catch(e){ return; }        // airport lights not built yet
   if (Math.abs(f - lightDim) < 0.02 && L.length === lightN) return;
   lightDim = f; lightN = L.length;
-  const size = 0.78 + 0.22 * (f - 0.62) / 0.38, alpha = Math.min(1, f + 0.1);
+  const t = (f - 0.62) / 0.38;                      // 0 = full night, 1 = day
+  const size = 0.55 + 0.45 * t, alpha = 0.5 + 0.5 * t;   // night: another 30% dimmer than before
   for (const k in COL) COL[k].alpha = alpha;
   for (let i = 0; i < lights.length; i++){
     const p = lights.get(i);
