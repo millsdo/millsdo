@@ -726,6 +726,7 @@ function pickGate(a){
 }
 function startTaxi(a, now){
   if (!TG.pos.size) return false;
+  if (a.disp){ a.lat = a.disp.lat; a.lon = a.disp.lon; a.track = a.disp.trk; }
   const trk = a.track*D2R;
   const roll = a.ground && a.gs < 40 ? 0 : 1400;               // landing rollout distance (m)
   const rp = {lat: a.lat + roll*Math.cos(trk)/111320, lon: a.lon + roll*Math.sin(trk)/(111320*Math.cos(a.lat*D2R))};
@@ -836,7 +837,12 @@ function predict(a,t){
   const tr = a.trackRate || 0;
   const trk = a.track + tr*dt;
   const mid = (a.track + tr*dt/2)*D2R;
-  const d = (a.ground && a.gs < 3) ? 0 : a.gs*KT*dt;
+  let d;
+  if (a.ground){
+    const v0 = a.gs*KT, vt = Math.min(v0, 8), dec = 1.6;          // brake ~1.6 m/s² down to taxi speed
+    const tb = Math.max(0, (v0 - vt)/dec), t1 = Math.min(dt, tb);
+    d = a.gs < 3 ? 0 : v0*t1 - dec*t1*t1/2 + vt*Math.max(0, dt - tb);
+  } else d = a.gs*KT*dt;
   const lat = a.lat + d*Math.cos(mid)/111320;
   const lon = a.lon + d*Math.sin(mid)/(111320*Math.cos(a.lat*D2R));
   const fe = a.fieldFt ?? KMEM.elevFt;
@@ -929,8 +935,12 @@ function ingest(list){
   for (const s of list){
     if (s.lat == null || s.lon == null) continue;
     const hex = String(s.hex||'').toLowerCase().replace(/^~/,''); if (!hex) continue;
-    seen.add(hex);
+    const age = Number(s.seen_pos) || 0;
     let a = ac.get(hex), isNew = !a;
+    // A feed keeps listing a plane for up to a minute after its last real position. Don't treat those
+    // repeats as live: they freeze a landed plane on the runway.
+    if (a && age > 8 && a.lastFresh && now - a.lastFresh > 4000){ if (!a.sim) a.last = Math.max(a.last, now - age*1000); continue; }
+    seen.add(hex);
     if (a && a.sim){ endTaxi(a); a.disp = predict(a, now); }
     if (isNew){ a = {hex, trail:[]}; ac.set(hex,a); }
     const oldDisp = a.disp, oldType = a.type, oldCs = a.cs;
@@ -945,7 +955,7 @@ function ingest(list){
     a.roll = Number.isFinite(+s.roll) ? +s.roll : null;
     a.vs = a.ground ? 0 : Number(s.baro_rate ?? s.geom_rate ?? 0);
     a.sq = s.squawk || ''; a.lat = s.lat; a.lon = s.lon; a.t0 = now - (Number(s.seen_pos)||0)*1000;
-    a.dist = distNm(a.lat,a.lon); a.phase = phaseOf(a); a.last = now;
+    a.dist = distNm(a.lat,a.lon); a.phase = phaseOf(a); a.last = now; if (age <= 8) a.lastFresh = now - age*1000;
     if (isNew){ refreshLook(a); makeEntity(a); }
     else {
       if (oldType !== a.type || oldCs !== a.cs) refreshLook(a);
@@ -959,9 +969,13 @@ function ingest(list){
     if (a.entity && a.entity.show && a.trail.length > 1) a.entity.polyline.positions = a.trail.slice();
     if (/^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
-  for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && now - a.last > 45000 && now - a.last < 180000){
-    const agl = a.altFt - (a.fieldFt ?? KMEM.elevFt);
-    const landing = a.ground || (a.ndist < 4 && agl < 400 && a.vs <= 0);
+  for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && now - (a.lastFresh || a.last) < 600000){
+    const agl = a.altFt - (a.fieldFt ?? KMEM.elevFt), quiet = now - (a.lastFresh || a.last);
+    const onGround = a.ground && (a.gs > 3 || quiet < 60000);          // moving, or just landed
+    const finalApp = a.ndist < 4 && agl < 400 && a.vs <= 0;
+    if (!(onGround && quiet > 8000) && !(finalApp && quiet > 12000)) continue;
+    const landing = true;
+    if (a.ground){ const dt = Math.min((now - a.t0)/1000, 20); a.gs = Math.max(Math.min(a.gs, 15), a.gs - 1.6*dt/KT); }   // speed it has braked to by now
     if (landing && a.near && a.near.id === 'KMEM') startTaxi(a, now);
   }
   for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > ((a.ground || a.sim) ? 900000 : 60000)){
