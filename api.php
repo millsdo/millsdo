@@ -41,7 +41,7 @@ function relay($url, $post, $body){
   if ($post) {
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/x-www-form-urlencoded']);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: ' . ($_SERVER['CONTENT_TYPE'] ?? 'application/x-www-form-urlencoded'), 'Accept: application/json']);
   }
   $data = curl_exec($ch);
   $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE) ?: 502;

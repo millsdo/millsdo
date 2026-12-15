@@ -857,7 +857,7 @@ function makeEntity(a){
       nodeTransformations:{gear:new Cesium.NodeTransformationProperty({scale:new Cesium.CallbackProperty(()=>a.gearDown ? GEAR_DOWN : GEAR_UP, false)})},
       silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
       silhouetteSize:new Cesium.CallbackProperty(()=>a===selected?2:0,false)},
-    label:{text:new Cesium.CallbackProperty(()=>a.cs,false), font:'700 14px "JetBrains Mono", monospace',
+    label:{text:new Cesium.CallbackProperty(()=>tagText(a),false), font:'700 14px "JetBrains Mono", monospace',
       fillColor:Cesium.Color.WHITE, style:Cesium.LabelStyle.FILL,
       showBackground:true, backgroundColor:Cesium.Color.fromCssColorString('rgba(12,14,20,0.82)'), backgroundPadding:new Cesium.Cartesian2(7,4),
       pixelOffset:new Cesium.Cartesian2(0,-30), show:new Cesium.CallbackProperty(()=>a!==selected,false),
@@ -952,7 +952,7 @@ function ingest(list){
     }
     a.trail.push(Cesium.Cartesian3.fromDegrees(a.lon,a.lat,(a.ground?groundAt(a.lat,a.lon):Math.max(groundAt(a.lat,a.lon),altToH(a.altFt)))+(a.lift||0)));
     if (a.trail.length > 120) a.trail.shift();
-    if (!a.ground && /^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
+    if (/^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
   for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && now - a.last > 45000 && now - a.last < 180000){
     const agl = a.altFt - (a.fieldFt ?? KMEM.elevFt);
@@ -966,6 +966,12 @@ function ingest(list){
   renderList();
 }
 
+// Flight tag: callsign, then where it's from and where it's going (city names when known)
+function tagText(a){
+  const r = routes.get(a.cs);
+  if (!r) return a.cs;
+  return a.cs + '\n' + (r.cities || r.txt);
+}
 /* Route lookup (best effort; shows "LIKELY" when the route is plausible) */
 const routeQueue = new Set();
 async function routeTick(){
@@ -978,7 +984,12 @@ async function routeTick(){
       if (r.ok){
         for (const x of await r.json()){
           const codes = x._airport_codes_iata || '';
-          if (x.callsign && codes && codes !== 'unknown') routes.set(String(x.callsign).toUpperCase(), {txt:codes.split('-').join(' → '), likely:!!x.plausible});
+          if (x.callsign && codes && codes !== 'unknown'){
+            const aps = Array.isArray(x._airports) ? x._airports : [];
+            const city = ap => String(ap.location || ap.name || ap.iata || '').replace(/\s*\(.*?\)/g,'').replace(/ (International|Regional|Municipal) Airport$| Airport$/,'').split(',')[0].trim();
+            const cities = aps.length >= 2 ? aps.map(city).filter(Boolean) : [];
+            routes.set(String(x.callsign).toUpperCase(), {txt:codes.split('-').join(' → '), cities: cities.length >= 2 ? cities.join(' → ') : '', likely:!!x.plausible});
+          }
         }
       }
     }catch(e){ /* routes are optional */ }
@@ -1026,7 +1037,7 @@ function drawCallout(){
   box.style.left = win.x+'px'; box.style.top = (win.y-14)+'px';
   $('k1').textContent = `${a.cs} · ${a.type||'----'}`;
   const r = routes.get(a.cs);
-  const k2 = $('k2'); k2.textContent = r ? r.txt : (a.livery.name || a.reg || ' ');
+  const k2 = $('k2'); k2.textContent = r ? (r.cities ? `${r.cities} (${r.txt.replace(/ → /g,'-')})` : r.txt) : (a.livery.name || a.reg || ' ');
   if (a.sim && a.sim.gate) k2.textContent += /ramp/.test(a.sim.gate) ? ` · ${a.sim.gate.toUpperCase()}` : ` · GATE ${a.sim.gate}`;
   if (r){ const t=document.createElement('span'); t.className='tag'; t.textContent = r.likely ? 'LIKELY' : 'UNVERIFIED'; k2.append(t); }
   const k3 = $('k3'); k3.textContent = '';
