@@ -309,8 +309,8 @@ const FLEET = [
   {re:/^CRJ/,                  len:36, by:{SKW:'crj9_skw', EDV:'crj9_skw', DAL:'crj9_skw'}, def:'crj9_blank'},
   {re:/^AT[4-7]/,              len:27, by:{FDX:'atr72f_fdx'}, def:'atr72f_fdx'}
 ];
-// Airport operations vehicles broadcast callsigns like MX4: draw them as the yellow airport pickup truck
-const isVehicle = a => /^MX/.test(a.cs || '');
+// Airport operations vehicles broadcast callsigns like MX4 or OPS1: draw them as the yellow airport pickup truck
+const isVehicle = a => /^(MX|OPS)/.test(a.cs || '');   // airport ops / maintenance trucks
 function realModel(a){
   if (isVehicle(a)) return {file:'ops_truck', len:5.6};
   const t = (a.type||'').toUpperCase(); const f = FLEET.find(x => x.re.test(t)); if (!f) return null;
