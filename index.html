@@ -412,7 +412,9 @@ if (CONFIG.GOOGLE_KEY){
   Cesium.createGooglePhotorealistic3DTileset().then(ts => {
     scene.primitives.add(ts); scene.globe.show = false; window.__tiles = ts;
     // keep loading full-detail tiles while the camera is moving (idle orbit, chase cams)
-    ts.cullRequestsWhileMovingMultiplier = 12; ts.preloadFlightDestinations = true; ts.maximumScreenSpaceError = LOW_POWER ? 30 : 20; if (LOW_POWER) ts.cacheBytes = 384*1024*1024;
+    // keep full detail loading while the camera moves (chase cam, orbit): skipping it left the city blurry
+    ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = false; ts.preloadFlightDestinations = true;
+    ts.maximumScreenSpaceError = LOW_POWER ? 24 : 16; if (LOW_POWER) ts.cacheBytes = 384*1024*1024;
     ts.initialTilesLoaded.addEventListener(() => hideLoader());
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
     ts.customShader = tileShade;
