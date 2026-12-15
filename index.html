@@ -201,7 +201,7 @@ const FEEDS = [
   `/api/adsb/v2/point/${KMEM.lat}/${KMEM.lon}/${CONFIG.RADIUS_NM}`,
   `/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/${CONFIG.RADIUS_NM}`,
 ];
-const ROUTE_API = '/api/adsb/api/0/routeset';
+const ROUTE_API = '/api/routes/v0/callsign';
 const FT = 0.3048, KT = 0.514444, D2R = Math.PI/180;
 const $ = id => document.getElementById(id);
 
@@ -802,7 +802,7 @@ function distTo(lat,lon,ap){
 function inApt(a, ap){
   const d = distTo(a.lat,a.lon,ap), agl = a.altFt - ap.elevFt;
   const r = routes.get(a.cs);
-  if (r) return ap.iata ? new RegExp('\\b'+ap.iata+'\\b').test(r.txt) : false;
+  if (r && ap.iata && new RegExp('\\b'+ap.iata+'\\b').test(r.txt)) return true;   // route database can be stale: otherwise judge by position
   if (a.ground) return d < (ap.big ? 4 : 1.5);
   const off = Math.abs(angDiff(a.track, brgTo(a.lat,a.lon,ap)));
   if (ap.big){
@@ -975,26 +975,21 @@ function tagText(a){
 /* Route lookup (best effort; shows "LIKELY" when the route is plausible) */
 const routeQueue = new Set();
 async function routeTick(){
-  const batch = [...routeQueue].slice(0,20);
-  if (batch.length){
-    batch.forEach(c => { routeQueue.delete(c); routes.set(c,null); });
+  // adsbdb.com route database (free): origin and destination with city names, cached on our server
+  const batch = [...routeQueue].slice(0,6);
+  for (const c of batch){
+    routeQueue.delete(c); routes.set(c, null);
     try{
-      const planes = batch.map(c => { const a=[...ac.values()].find(x=>x.cs===c); return {callsign:c, lat:a?a.lat:KMEM.lat, lng:a?a.lon:KMEM.lon}; });
-      const r = await fetch(ROUTE_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planes})});
-      if (r.ok){
-        for (const x of await r.json()){
-          const codes = x._airport_codes_iata || '';
-          if (x.callsign && codes && codes !== 'unknown'){
-            const aps = Array.isArray(x._airports) ? x._airports : [];
-            const city = ap => String(ap.location || ap.name || ap.iata || '').replace(/\s*\(.*?\)/g,'').replace(/ (International|Regional|Municipal) Airport$| Airport$/,'').split(',')[0].trim();
-            const cities = aps.length >= 2 ? aps.map(city).filter(Boolean) : [];
-            routes.set(String(x.callsign).toUpperCase(), {txt:codes.split('-').join(' → '), cities: cities.length >= 2 ? cities.join(' → ') : '', likely:!!x.plausible});
-          }
-        }
-      }
+      const r = await fetch(`${ROUTE_API}/${encodeURIComponent(c)}`);
+      if (!r.ok) continue;
+      const fr = (await r.json())?.response?.flightroute;
+      if (!fr || !fr.origin || !fr.destination) continue;
+      const code = ap => ap.iata_code || ap.icao_code || '';
+      const city = ap => String(ap.municipality || ap.name || code(ap)).split(',')[0].split('/')[0].trim();
+      routes.set(c, {txt:`${code(fr.origin)} → ${code(fr.destination)}`, cities:`${city(fr.origin)} → ${city(fr.destination)}`, likely:true});
     }catch(e){ /* routes are optional */ }
   }
-  setTimeout(routeTick, 8000);
+  setTimeout(routeTick, batch.length ? 2500 : 8000);
 }
 
 /* ===================== UI ===================== */

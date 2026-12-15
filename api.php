@@ -6,6 +6,7 @@ $UP = [
   'adsbfi' => ['https://opendata.adsb.fi/', 3],
   'wx'     => ['https://aviationweather.gov/api/data/', 300],
   'iem'    => ['https://mesonet.agron.iastate.edu/', 300],
+  'routes' => ['https://api.adsbdb.com/', 21600],
   'osm'    => ['https://overpass-api.de/api/interpreter', 0],
 ];
 // map data has several public mirrors; try each until one answers
