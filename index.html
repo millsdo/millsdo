@@ -627,7 +627,7 @@ function buildTaxiGraph(els){
     const rwy = t.aeroway === 'runway';
     for (let i = 0; i < el.nodes.length; i++){
       TG.pos.set(el.nodes[i], el.geometry[i]); if (rwy) TG.rwy.add(el.nodes[i]);
-      if (i){ const a = el.nodes[i-1], b = el.nodes[i], d = mDist(el.geometry[i-1], el.geometry[i]) * (rwy ? 1.5 : 1);
+      if (i){ const a = el.nodes[i-1], b = el.nodes[i], d = mDist(el.geometry[i-1], el.geometry[i]) * (rwy ? 4 : 1);
         if (!TG.adj.has(a)) TG.adj.set(a, []); if (!TG.adj.has(b)) TG.adj.set(b, []);
         TG.adj.get(a).push([b,d]); TG.adj.get(b).push([a,d]); }
     }
@@ -671,10 +671,14 @@ function startTaxi(a, now){
   const g = pickGate(a); if (!g) return false;
   // Start on the runway the aircraft landed on: nearest runway node ahead of the rollout point
   let n0 = null;
-  if (roll){ // runway node just ahead of the aircraft, on the runway it is landing on
-    let bd = 2500; const here = {lat:a.lat, lon:a.lon};
-    for (const id of TG.rwy){ const q = TG.pos.get(id), d = mDist(here, q); if (d < 30 || d > bd) continue;
-      if (Math.abs(angDiff(brgTo(here.lat, here.lon, q), a.track)) < 12){ bd = d; n0 = id; } }
+  if (roll){ // roll out ~1,500 m down the landing runway, then exit at the runway/taxiway node nearest that point
+    const here = {lat:a.lat, lon:a.lon}, ahead = [];
+    for (const id of TG.rwy){ const q = TG.pos.get(id), d = mDist(here, q);
+      if (d > 30 && d < 6000 && Math.abs(angDiff(brgTo(here.lat, here.lon, q), a.track)) < 8 && (TG.adj.get(id) || []).length > 2) ahead.push([d, id]); }
+    if (ahead.length){
+      const thr = Math.min(...ahead.map(x => x[0])), want = Math.max(thr, 0) + (a.altFt - (a.fieldFt ?? 340) > 50 ? 1500 : 900);
+      ahead.sort((x, y) => Math.abs(x[0] - want) - Math.abs(y[0] - want)); n0 = ahead[0][1];
+    }
   }
   if (!n0) n0 = nearestNode({lat:a.lat, lon:a.lon}, 300) || nearestNode(rp, 500);
   const n1 = nearestNode(g, 500); if (!n0 || !n1) return false;
@@ -685,7 +689,8 @@ function startTaxi(a, now){
   const seg = []; let L = 0;
   for (let i = 1; i < pts.length; i++){ const d = mDist(pts[i-1], pts[i]); seg.push({a:pts[i-1], b:pts[i], s:L, d}); L += d; }
   takenGates.add(g.lat+','+g.lon);
-  a.sim = {t0:now, seg, L, roll, gate:g.ref, gateKey:g.lat+','+g.lon, v0: Math.max(a.gs*KT, 30)};
+  const rollM = roll && seg.length ? seg[0].d : 0;
+  a.sim = {t0:now, seg, L, roll:rollM, gate:g.ref, gateKey:g.lat+','+g.lon, v0: Math.max(a.gs*KT, 30)};
   a.ground = true; a.vs = 0; a.phase = 'TAXI';
   return true;
 }
