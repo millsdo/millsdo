@@ -1,0 +1,6 @@
+Aircraft models in this folder were converted from FlightGear aircraft
+(https://github.com/FGMEMBERS: MD-11, 777, 767-300, 757-200, 737-800, 737NG,
+CRJ700-family, ATR72) and are licensed under the GNU General Public License
+(GPL v2 or later), the same as the originals. Original authors are credited in
+each FlightGear aircraft repository. The conversion tools (ac2glb.py, compose.py)
+are available on request.

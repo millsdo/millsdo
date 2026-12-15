@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MEM Approach | Live Memphis flights in 3D</title>
+<meta name="description" content="Watch real flights at Memphis International Airport (KMEM) live in 3D. Follow FedEx heavies and airliners from final approach to the ramp, in their airline colors.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Widgets/widgets.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f1ede6;--dim:#a49e94;--amb:#f2c46b;--bar:rgba(22,22,26,.82);--line:rgba(255,255,255,.12);--clb:#7be08a;--dsc:#58c4ff;--fin:#ff8a5c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#16161a;color:var(--ink);font:14px/1.4 "JetBrains Mono",ui-monospace,monospace;overflow:hidden}
+#globe{position:fixed;inset:0}
+.cesium-viewer-bottom{display:none}
+button,select,input{font:inherit;color:var(--ink)}
+button,select{background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:40px}
+button:hover{background:rgba(60,60,66,.9)}
+button.on{background:var(--amb);color:#16161a;border-color:var(--amb);font-weight:800}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+#top{position:fixed;top:12px;left:12px;right:12px;z-index:6;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+#top>*{pointer-events:auto}
+#brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.06em;text-shadow:0 1px 6px #000;margin-right:auto}
+#brand svg{width:34px;height:22px}
+#apt{font-weight:800;font-size:18px;letter-spacing:.06em;background:transparent;border:0;padding:0 20px 0 0;min-height:auto;appearance:none;text-shadow:0 1px 6px #000;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 7px) 55%,calc(100% - 1px) 55%;background-size:6px 6px;background-repeat:no-repeat}
+#apt option{background:#222;font-size:15px}
+.seg{display:flex;background:var(--bar);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{border:0;background:transparent;border-radius:9px;min-height:34px;padding:4px 12px}
+.seg button.on{background:var(--amb);color:#16161a}
+#panel{position:fixed;top:70px;right:12px;bottom:84px;width:330px;z-index:5;background:var(--bar);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;backdrop-filter:blur(8px)}
+#panel.hide{display:none}
+#panel .tools{padding:10px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+#q{flex:1 1 100%;font-size:16px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.06)}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+#list li{padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center}
+#list li:hover{background:rgba(255,255,255,.05)}#list li.sel{background:rgba(242,196,107,.16)}
+.chip{width:10px;height:28px;border-radius:3px;grid-row:span 2}
+.cs{font-weight:800}
+.ph{font-size:12px;font-weight:600;text-align:right}
+.sub{grid-column:2/-1;color:var(--dim);font-size:12px}
+.CLIMB{color:var(--clb)}.DESCENT{color:var(--dsc)}.FINAL{color:var(--fin)}.CRUISE,.LEVEL{color:var(--ink)}.TAXI,.PARKED,.ROLL{color:var(--dim)}
+#count{padding:7px 12px;color:var(--dim);font-size:11px;border-top:1px solid var(--line)}
+#callout{position:fixed;z-index:4;display:none;pointer-events:none;transform:translate(-14px,-100%)}
+#callout .box{background:rgba(22,22,26,.78);border-left:4px solid #fff;padding:10px 14px;white-space:nowrap;backdrop-filter:blur(4px)}
+#callout .l1{font-size:20px;font-weight:800}
+#callout .l2,#callout .l3{font-size:14px;margin-top:3px}
+#callout .tag{color:var(--amb);font-size:12px;margin-left:6px}
+#callout .stem{width:2px;background:#fff;margin-left:14px}
+#bottom{position:fixed;left:12px;right:12px;bottom:12px;z-index:6;display:flex;align-items:flex-end;gap:10px;pointer-events:none}
+#bottom>*{pointer-events:auto}
+#sel{display:none;align-items:center;gap:10px}
+#selTxt{border-left:4px solid var(--amb);padding:2px 0 2px 12px;text-shadow:0 1px 6px #000}
+#selTxt b{display:block;font-size:13px;color:var(--amb)}
+#cam{font-weight:800;font-size:17px;background:transparent;border:0;padding:0 18px 0 0;min-height:auto;appearance:none;text-shadow:0 1px 6px #000;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 6px) 55%,100% 55%;background-size:6px 6px;background-repeat:no-repeat}
+#cam option{background:#222}
+#live{margin-left:auto;text-align:right;text-shadow:0 1px 6px #000}
+#live .s{color:var(--amb);font-weight:800}
+#live .s i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#3ddc6a;margin-right:6px}
+#live .s i.err{background:#ff4d4d}
+#clock{font-size:22px;font-weight:600}
+#credit{font-size:10px;color:var(--dim);margin-top:4px}
+#credit a{color:var(--dim)}
+@media (max-width:820px){#panel{top:auto;left:8px;right:8px;width:auto;height:42vh;bottom:96px}#brand{font-size:15px}#top{left:8px;right:8px}#clock{font-size:17px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="globe"></div>
+
+<div id="top">
+  <div id="brand">
+    <svg viewBox="0 0 34 22" aria-hidden="true"><path d="M2 20 L14 4 L17 8 L9 20Z" fill="#f1ede6"/><path d="M13 20 L22 7 L32 20Z" fill="#f1ede6" opacity=".55"/><circle cx="26" cy="5" r="4" fill="#f2c46b"/></svg>
+    <select id="apt" aria-label="Airport"><option value="KMEM">KMEM</option><option value="KNQA">KNQA</option><option value="2M8">2M8</option><option value="M01">M01</option><option value="ALL">All Shelby</option></select>
+  </div>
+  <div class="seg"><button id="b2d">2D</button><button id="b3d" class="on">3D</button></div>
+  <button id="bTower" title="View from the tower">Tower</button>
+  <select id="light" title="Lighting" aria-label="Lighting">
+    <option value="live">Light: live</option>
+    <option value="dusk">Light: golden hour</option>
+    <option value="night">Light: night</option>
+    <option value="noon">Light: midday</option>
+  </select>
+  <button id="bList">Flights</button>
+</div>
+
+<aside id="panel">
+  <div class="tools">
+    <input id="q" placeholder="Callsign, type, tail, airline" autocomplete="off" aria-label="Search flights">
+    <button id="fFdx">FedEx</button>
+    <button id="fArr">Arrivals</button>
+    <button id="fDep">Departures</button>
+    <button id="bOver">Overview</button>
+  </div>
+  <ul id="list"></ul>
+  <div id="count"></div>
+</aside>
+
+<div id="callout"><div class="box"><div class="l1" id="k1"></div><div class="l2" id="k2"></div><div class="l3" id="k3"></div></div><div class="stem" id="stem"></div></div>
+
+<div id="bottom">
+  <div id="sel">
+    <div id="selTxt">
+      <select id="cam" aria-label="Camera">
+        <option value="orbit">Orbit</option>
+        <option value="chase">Chase</option>
+        <option value="wing">Wingman</option>
+        <option value="cockpit">Cockpit</option>
+        <option value="tower">Tower</option>
+      </select>
+      <b id="selName"></b>
+    </div>
+    <button id="bClose" aria-label="Stop following">✕</button>
+  </div>
+  <div id="live">
+    <div class="s"><i id="dot"></i><span id="stxt">Connecting</span></div>
+    <div id="clock">--:--:-- <small>UTC</small></div>
+    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>
+<script>
+{
+/* ===================== SETTINGS ===================== */
+const CONFIG = {
+  // Optional: a Google Maps Platform key with "Map Tiles API" enabled gives photorealistic 3D buildings.
+  // Restrict it to your domain in Google Cloud console. Leave blank to use satellite imagery.
+  GOOGLE_KEY: 'AIzaSyD5qKlxLQUMRnxm19YIJqMDV3T2P71zrys',
+  // Optional alternative: a free Cesium ion token adds real terrain plus 3D buildings for all of Memphis.
+  ION_TOKEN: '',
+  RADIUS_NM: 40,
+  POLL_MS: 5000
+};
+const KMEM = {lat:35.042411, lon:-89.976679, elevFt:340};
+// Tower base position (approximate; adjust if needed). 336 ft tall, cab eye height about 90 m.
+const TOWER = {lat:35.0447, lon:-89.9812, agl:90};
+// Airports and runways from FAA data (lat, lon, elevation ft). Per end: app = 'ALSF2' | 'MALSR' | null,
+// reil = runway end identifier lights, papi = number of PAPI boxes, gs = PAPI glide path (deg).
+const AIRPORTS = {
+  KMEM:{id:'KMEM', name:'Memphis Intl', iata:'MEM', lat:35.042411, lon:-89.976679, elevFt:340, big:true, edge:'HIRL', cl:true, w:46,
+    rwys:[
+      {a:{id:'18C',lat:35.0545948,lon:-89.9761710,el:270.6,app:'ALSF2',papi:4,gs:3},b:{id:'36C',lat:35.0240501,lon:-89.9755271,el:340.9,app:'ALSF2',papi:4,gs:3},tdz:true},
+      {a:{id:'18R',lat:35.0494858,lon:-89.9874420,el:288.4,app:'ALSF2',papi:4,gs:3},b:{id:'36L',lat:35.0238848,lon:-89.9868923,el:320.8,app:'ALSF2',papi:4,gs:3},tdz:true},
+      {a:{id:'18L',lat:35.0488167,lon:-89.9729508,el:277.6,app:'ALSF2',papi:4,gs:3},b:{id:'36R',lat:35.0240938,lon:-89.9724318,el:334.3,app:'ALSF2',papi:4,gs:3},tdz:true},
+      {a:{id:'9', lat:35.0586239,lon:-89.9857371,el:253.2,app:'MALSR',papi:4,gs:3},b:{id:'27', lat:35.0577813,lon:-89.9558560,el:292.0,app:'MALSR',papi:4,gs:3},tdz:false}
+    ]},
+  KNQA:{id:'KNQA', name:'Millington-Memphis', iata:'NQA', lat:35.3566389, lon:-89.8704300, elevFt:322, big:false, edge:'HIRL', cl:false, w:46,
+    rwys:[{a:{id:'4',lat:35.348086,lon:-89.878852,el:277.4,app:null,reil:true,papi:4,gs:3},b:{id:'22',lat:35.365192,lon:-89.862006,el:322.3,app:'MALSR',papi:4,gs:3},tdz:false}]},
+  '2M8':{id:'2M8', name:'Charles W. Baker', iata:null, lat:35.2784804, lon:-89.9329966, elevFt:247, big:false, edge:'MIRL', cl:false, w:23,
+    rwys:[{a:{id:'18',lat:35.28383,lon:-89.93097,el:246.8,app:null,papi:2,gs:4},b:{id:'36',lat:35.27425,lon:-89.93187,el:242.3,app:null,papi:2,gs:4},tdz:false}]},
+  M01:{id:'M01', name:'General DeWitt Spain', iata:null, lat:35.2006925, lon:-90.0539753, elevFt:225, big:false, edge:'MIRL', cl:false, w:23,
+    rwys:[{a:{id:'17',lat:35.205769,lon:-90.055453,el:224.8,app:null,reil:true,papi:2,gs:4},b:{id:'35',lat:35.195617,lon:-90.052498,el:224.8,app:null,reil:true,papi:2,gs:4},tdz:false}]}
+};
+const APT_LIST = Object.values(AIRPORTS);
+const SHELBY = {id:'ALL', name:'All Shelby County', lat:35.20, lon:-89.95, all:true};
+let APT = AIRPORTS.KMEM;
+const LANDMARKS = [
+  ['Graceland',35.0476,-90.0260],['FedExForum',35.1382,-90.0506],['Bass Pro Pyramid',35.1556,-90.0517],
+  ['Downtown Memphis',35.1460,-90.0490],['Mississippi River',35.1200,-90.0900],['Liberty Stadium',35.1213,-89.9772],
+  ['Memphis Zoo',35.1494,-89.9932],['Charles Baker Airport (2M8)',35.2786,-89.9315],['NSA Mid-South (KNQA)',35.3567,-89.8703],
+  ['Olive Branch (KOLV)',34.9787,-89.7869],['FedEx World Hub',35.0560,-89.9640]
+];
+const REAL = !!(CONFIG.GOOGLE_KEY || CONFIG.ION_TOKEN); // true = real-world terrain heights
+const GEOID = -29.6; // local geoid offset, meters
+// Ground height (ellipsoid meters) at a point, from the nearest airport's field elevation.
+function nearestApt(lat,lon){ let best=null, bd=1e9; for (const p of APT_LIST){ const d=Math.hypot((lat-p.lat)*60,(lon-p.lon)*60*Math.cos(lat*D2R)); if (d<bd){bd=d;best=p;} } return [best,bd]; }
+function groundAt(lat, lon = -89.976679){
+  if (!REAL) return 0;
+  const [p,d] = nearestApt(lat,lon);
+  if (p.id === 'KMEM' || d > 6){
+    const f = Math.max(250, Math.min(341, 338 - (lat-35.024)/0.0306*66)); // KMEM slopes down to the north
+    return (p.id === 'KMEM' ? f : 300)*FT + GEOID;
+  }
+  return p.elevFt*FT + GEOID;
+}
+const altToH = ft => REAL ? ft*FT + GEOID : (ft - KMEM.elevFt)*FT;
+const FEEDS = [
+  `/api/adsb/v2/point/${KMEM.lat}/${KMEM.lon}/${CONFIG.RADIUS_NM}`,
+];
+const ROUTE_API = '/api/adsb/api/0/routeset';
+const FT = 0.3048, KT = 0.514444, D2R = Math.PI/180;
+const $ = id => document.getElementById(id);
+
+/* ===================== LIVERIES ===================== */
+// body, belly, tail, engines, name
+const L = (body,belly,tail,eng,name) => ({body,belly,tail,eng,name});
+const LIVERY = {
+  FDX:L('#ffffff','#a7acb2','#4d148c','#4d148c','FedEx Express'),
+  UPS:L('#3b2318','#3b2318','#3b2318','#ffb500','UPS Airlines'),
+  DAL:L('#ffffff','#0b2343','#c8102e','#0b2343','Delta'),
+  EDV:L('#ffffff','#0b2343','#c8102e','#0b2343','Delta Connection'),
+  SKW:L('#ffffff','#0b2343','#1b3f8b','#d0d3d6','SkyWest'),
+  AAL:L('#c9ced3','#c9ced3','#0078d2','#9ea4aa','American'),
+  ENY:L('#c9ced3','#c9ced3','#0078d2','#9ea4aa','American Eagle'),
+  PDT:L('#c9ced3','#c9ced3','#0078d2','#9ea4aa','American Eagle'),
+  JIA:L('#c9ced3','#c9ced3','#0078d2','#9ea4aa','American Eagle'),
+  RPA:L('#ffffff','#c9ced3','#0078d2','#9ea4aa','Republic'),
+  UAL:L('#ffffff','#0033a0','#0033a0','#0033a0','United'),
+  ASH:L('#ffffff','#0033a0','#0033a0','#0033a0','United Express'),
+  GJS:L('#ffffff','#0033a0','#0033a0','#0033a0','United Express'),
+  SWA:L('#304cb2','#c8102e','#304cb2','#304cb2','Southwest'),
+  ASA:L('#ffffff','#ffffff','#01426a','#01426a','Alaska'),
+  JBU:L('#ffffff','#0e2b5c','#0033a0','#0e2b5c','JetBlue'),
+  NKS:L('#ffe600','#ffe600','#ffe600','#1a1a1a','Spirit'),
+  FFT:L('#ffffff','#ffffff','#00843d','#00843d','Frontier'),
+  AAY:L('#ffffff','#ffffff','#f5a800','#1d4f91','Allegiant'),
+  GTI:L('#ffffff','#ffffff','#1c2c5b','#d0d3d6','Atlas Air'),
+  CKS:L('#ffffff','#ffffff','#c8102e','#c8102e','Kalitta Air'),
+  ABX:L('#ffffff','#ffffff','#e2231a','#d0d3d6','ABX Air'),
+  ATN:L('#ffffff','#ffffff','#003e7e','#d0d3d6','ATI'),
+  MXY:L('#ffffff','#ffffff','#00a3e0','#d0d3d6','Breeze'),
+  EJA:L('#ffffff','#ffffff','#ffffff','#9ea4aa','NetJets'),
+  LXJ:L('#ffffff','#ffffff','#1a1a1a','#9ea4aa','Flexjet'),
+  RCH:L('#6b7277','#6b7277','#6b7277','#5a6066','USAF Air Mobility'),
+  DHL:L('#ffcc00','#ffcc00','#ffcc00','#d40511','DHL'),
+  AMX:L('#ffffff','#0b2343','#0b2343','#0b2343','Aeromexico')
+};
+function liveryFor(a){
+  const m = /^([A-Z]{3})\d/.exec(a.cs);
+  if (m && LIVERY[m[1]]) return {...LIVERY[m[1]], key:m[1]};
+  // Unknown operator: white with a tail color derived from the hex code
+  let h = 0; for (const c of a.hex) h = (h*31 + c.charCodeAt(0)) >>> 0;
+  const tail = `hsl(${h%360},45%,42%)`;
+  return {body:'#f4f4f2', belly:'#b9bdc2', tail, eng:'#c9ccd0', name:'', key:'x'+(h%360)};
+}
+
+/* ===================== MODEL SHAPE & SCALE ===================== */
+function shapeFor(t){
+  t = (t||'').toUpperCase();
+  if (/^(MD11|DC10|L101)/.test(t)) return {v:'tri', s:1.55};
+  if (/^(B74|A38|A34|C5M?$|B52)/.test(t)) return {v:'quad', s:/^A38/.test(t)?1.95:1.8};
+  if (/^(B77|A35)/.test(t)) return {v:'twin', s:1.7};
+  if (/^(B78|A33|C17$)/.test(t)) return {v:/^C17$/.test(t)?'quad':'twin', s:1.5};
+  if (/^(B76|A30|A310)/.test(t)) return {v:'twin', s:1.35};
+  if (/^B75/.test(t)) return {v:'twin', s:1.15};
+  if (/^(B73|B3|A31|A32|A2|A22|BCS|C130|B72|MD8|MD9|B71)/.test(t)) return {v:/^(B72)/.test(t)?'tri':(/^(MD8|MD9|B71)/.test(t)?'rear':'twin'), s:/^C130/.test(t)?0.9:1.0};
+  if (/^(CRJ|E13|E14|E45|CL6|GL|GLF|G[0-9]|F2TH|F900|FA|C25|C5[0-9]|C68|C70|LJ|E55|E50|PRM|HDJT|E35)/.test(t)) return {v:'rear', s:/^(CRJ|E14|E45|E13)/.test(t)?0.75:0.5};
+  if (/^(E17|E19|E75|E29|E1)/.test(t)) return {v:'twin', s:0.85};
+  if (/^(AT[4-7]|DH8|SF34|SW4|BE20|B350|BE9|PC12|C208|PAY|TBM|P46|PC24)/.test(t)) return {v:'prop', s:/^(AT|DH8|SF34)/.test(t)?0.6:0.35};
+  if (/^(C1|C2|C3|C4|P28|PA|SR2|BE|M20|DA4|DA2|R44|R22|EC|AS|B06|H|RV|G1|CH)/.test(t)) return {v:'prop', s:0.25};
+  return {v:'twin', s:t ? 0.9 : 0.8};
+}
+
+/* ===================== REAL MODELS (FlightGear, GPL) ===================== */
+// Real aircraft models converted from FlightGear (https://github.com/FGMEMBERS), GPL licensed.
+const FEEDER = /^(MTN|CFS|WIG|CPT|MAL)\d/; // FedEx Feeder operators fly in FedEx colors
+const FLEET = [
+  {re:/^MD11/,                 len:61, by:{FDX:'md11f_fdx', UPS:'md11f_ups'}, def:'md11f_fdx'},
+  {re:/^B77/,                  len:64, by:{FDX:'b777f_fdx'}, def:'b777f_fdx'},
+  {re:/^B76/,                  len:55, by:{DAL:'b763_dal', UAL:'b763_ual', AAL:'b763_aal'}, def:'b763_white'},
+  {re:/^B75/,                  len:47, by:{UAL:'b752_ual'}, def:'b752_white'},
+  {re:/^(B73[0-7]|B37M)/,      len:34, by:{SWA:'b737_swa', DAL:'b737_dal', AAL:'b738_aal', UAL:'b738_ual'}, def:'b738_blank'},
+  {re:/^(B73[89]|B3[89]M|B3XM)/, len:40, by:{DAL:'b738_dal', AAL:'b738_aal', UAL:'b738_ual', SWA:'b737_swa'}, def:'b738_blank'},
+  {re:/^CRJ/,                  len:36, by:{SKW:'crj9_skw', EDV:'crj9_skw', DAL:'crj9_skw'}, def:'crj9_blank'},
+  {re:/^AT[4-7]/,              len:27, by:{FDX:'atr72f_fdx'}, def:'atr72f_fdx'}
+];
+function realModel(a){
+  const t = (a.type||'').toUpperCase(); const f = FLEET.find(x => x.re.test(t)); if (!f) return null;
+  let op = (/^([A-Z]{3})\d/.exec(a.cs)||[])[1] || '';
+  if (FEEDER.test(a.cs)) op = 'FDX';
+  return {file:f.by[op] || f.def, len:f.len};
+}
+
+/* ===================== glTF BUILDER ===================== */
+const V = {sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], cr:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]};
+function nrm(v){const l=Math.hypot(v[0],v[1],v[2]);return l<1e-9?[0,1,0]:[v[0]/l,v[1]/l,v[2]/l];}
+function geoNew(){return {};}
+function quad(G,m,a,b,c,d){
+  const g = G[m] || (G[m] = {p:[],n:[],i:[]});
+  const n = nrm(V.cr(V.sub(c,a), V.sub(d,b)));
+  const base = g.p.length/3;
+  for (const v of [a,b,c,d]){ g.p.push(v[0],v[1],v[2]); g.n.push(n[0],n[1],n[2]); }
+  g.i.push(base,base+1,base+2, base,base+2,base+3);
+}
+function slab(G,m,t,b){ // t,b: 4 points each, same order
+  quad(G,m,t[0],t[1],t[2],t[3]); quad(G,m,b[3],b[2],b[1],b[0]);
+  for (let k=0;k<4;k++){const j=(k+1)%4; quad(G,m,t[k],t[j],b[j],b[k]);}
+}
+function lathe(G,st,segs,matFn,cx=0,cy=0){
+  for (let i=0;i<st.length-1;i++) for (let s=0;s<segs;s++){
+    const a0=s/segs*2*Math.PI, a1=(s+1)/segs*2*Math.PI;
+    const P=(k,a)=>[cx+st[k].r*Math.cos(a), cy+(st[k].y||0)+st[k].r*Math.sin(a), st[k].z];
+    quad(G, matFn(Math.sin((a0+a1)/2)), P(i,a0),P(i+1,a0),P(i+1,a1),P(i,a1));
+  }
+}
+function wingPair(G,m,root,tip,yr,yt,thR,thT,flipY=false){
+  // root/tip: {x, zl, zt}
+  for (const s of [1,-1]){
+    const top=[[s*root.x,yr+thR,root.zl],[s*tip.x,yt+thT,tip.zl],[s*tip.x,yt+thT,tip.zt],[s*root.x,yr+thR,root.zt]];
+    const bot=top.map((p,i)=>[p[0],p[1]-2*(i===0||i===3?thR:thT),p[2]]);
+    slab(G,m,top,bot);
+  }
+}
+function engine(G,cx,cy,zf,zb,r){
+  lathe(G,[{z:zf,r:r*0.86},{z:zf-0.25,r:r},{z:zb+0.6,r:r*0.92},{z:zb,r:r*0.55}],14,()=> 'eng',cx,cy);
+  lathe(G,[{z:zf-0.2,r:0},{z:zf-0.2,r:r*0.84}],14,()=> 'fan',cx,cy);
+}
+function buildShape(v){
+  const G = geoNew();
+  const body = sn => sn < -0.3 ? 'belly' : 'body';
+  if (v === 'prop'){
+    lathe(G,[{z:20,r:0.5},{z:19,r:1.7},{z:14,r:2.3,y:0.2},{z:5,r:2.3,y:0.3},{z:-8,r:1.1,y:0.9},{z:-20,r:0.45,y:1.3}],14,body);
+    wingPair(G,'body',{x:1.5,zl:10,zt:3.5},{x:26,zl:9.5,zt:5},2.1,2.4,0.35,0.2);
+    wingPair(G,'tail',{x:0.8,zl:-15,zt:-19.5},{x:9,zl:-17,zt:-20},1.2,1.3,0.15,0.1);
+    slab(G,'tail',[[0.25,1.6,-12],[0.12,8,-17.5],[0.12,8,-20.2],[0.25,1.6,-19.8]],[[-0.25,1.6,-12],[-0.12,8,-17.5],[-0.12,8,-20.2],[-0.25,1.6,-19.8]]);
+    lathe(G,[{z:20.4,r:0},{z:20.4,r:4.2}],18,()=> 'fan');
+    return G;
+  }
+  // Airliner fuselage, 40 m long, nose toward +Z, up +Y
+  lathe(G,[{z:20,r:0,y:0.3},{z:19.4,r:0.7,y:0.25},{z:18.4,r:1.35,y:0.15},{z:17,r:1.8,y:0.05},{z:15,r:2},{z:-9,r:2},{z:-13,r:1.75,y:0.25},{z:-16.5,r:1.2,y:0.7},{z:-19,r:0.55,y:1.15},{z:-20,r:0.15,y:1.35}],18,body);
+  // Wings (swept, dihedral)
+  wingPair(G,'wing',{x:1.6,zl:5,zt:-3},{x:17,zl:-6,zt:-8.2},-0.9,0.3,0.28,0.08);
+  // Vertical fin
+  const fin = (top) => slab(G,'tail',[[0.25,1.6,-11.5],[0.1,top,-17.6],[0.1,top,-20.2],[0.25,1.6,-19.2]],[[-0.25,1.6,-11.5],[-0.1,top,-17.6],[-0.1,top,-20.2],[-0.25,1.6,-19.2]]);
+  fin(8.5);
+  // Horizontal stabilizer (T-tail for rear-engine jets)
+  if (v === 'rear') wingPair(G,'tail',{x:0.2,zl:-17.4,zt:-19.6},{x:5.8,zl:-19.6,zt:-20.8},8.3,8.6,0.14,0.08);
+  else wingPair(G,'tail',{x:1.0,zl:-14.5,zt:-18.6},{x:6.8,zl:-18.2,zt:-19.8},0.9,1.3,0.15,0.08);
+  // Engines
+  if (v === 'twin' || v === 'tri'){ engine(G,6.2,-2.0,3.2,-1.4,1.1); engine(G,-6.2,-2.0,3.2,-1.4,1.1); }
+  if (v === 'quad'){ engine(G,5.5,-1.9,3.6,-1.0,1.0); engine(G,-5.5,-1.9,3.6,-1.0,1.0); engine(G,10.5,-1.4,-0.2,-4.4,0.9); engine(G,-10.5,-1.4,-0.2,-4.4,0.9); }
+  if (v === 'tri') engine(G,0,2.7,-12.2,-18.4,1.0);
+  if (v === 'rear'){ engine(G,2.7,1.0,-8.6,-13.4,0.8); engine(G,-2.7,1.0,-8.6,-13.4,0.8); }
+  return G;
+}
+function lin(hex){
+  const c = document.createElement('canvas').getContext('2d'); c.fillStyle = hex; const s = c.fillStyle; // normalizes hsl() to #rrggbb
+  const n = parseInt(s.slice(1),16); return [n>>16&255,n>>8&255,n&255].map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;});
+}
+function toGlb(G,lv,emis={},zUp=false){
+  const colors = {body:lv.body,belly:lv.belly,tail:lv.tail,eng:lv.eng,wing:'#c3c7cc',fan:'#26262a',...(lv.extra||{})};
+  const views=[],accs=[],mats=[],prims=[],chunks=[]; let off=0;
+  const addView=(arr,target)=>{const u=new Uint8Array(arr.buffer);const pad=(4-u.length%4)%4;chunks.push(u);if(pad)chunks.push(new Uint8Array(pad));views.push({buffer:0,byteOffset:off,byteLength:u.length,target});off+=u.length+pad;return views.length-1;};
+  for (const m of Object.keys(G)){
+    const g=G[m]; const P=new Float32Array(g.p), N=new Float32Array(g.n), I=new Uint16Array(g.i);
+    const mn=[1e9,1e9,1e9], mx=[-1e9,-1e9,-1e9];
+    for (let i=0;i<P.length;i+=3) for (let k=0;k<3;k++){mn[k]=Math.min(mn[k],P[i+k]);mx[k]=Math.max(mx[k],P[i+k]);}
+    accs.push({bufferView:addView(P,34962),componentType:5126,count:P.length/3,type:'VEC3',min:mn,max:mx});
+    accs.push({bufferView:addView(N,34962),componentType:5126,count:N.length/3,type:'VEC3'});
+    accs.push({bufferView:addView(I,34963),componentType:5123,count:I.length,type:'SCALAR'});
+    const mat = {name:m,doubleSided:true,pbrMetallicRoughness:{baseColorFactor:[...lin(colors[m]),1],metallicFactor:m==='fan'||m==='wing'||m==='glass'?0.5:0.1,roughnessFactor:m==='glass'?0.15:0.45}};
+    if (emis[m]) mat.emissiveFactor = lin(emis[m]);
+    mats.push(mat);
+    prims.push({attributes:{POSITION:accs.length-3,NORMAL:accs.length-2},indices:accs.length-1,material:mats.length-1});
+  }
+  const json={asset:{version:'2.0',generator:'MEM Approach'},scene:0,scenes:[{nodes:[0]}],nodes:[zUp?{mesh:0,rotation:[-Math.SQRT1_2,0,0,Math.SQRT1_2]}:{mesh:0}],meshes:[{primitives:prims}],materials:mats,accessors:accs,bufferViews:views,buffers:[{byteLength:off}]};
+  let js=new TextEncoder().encode(JSON.stringify(json)); const jp=(4-js.length%4)%4;
+  const jsb=new Uint8Array(js.length+jp); jsb.set(js); jsb.fill(0x20,js.length);
+  const total=12+8+jsb.length+8+off; const out=new Uint8Array(total); const dv=new DataView(out.buffer);
+  dv.setUint32(0,0x46546C67,true); dv.setUint32(4,2,true); dv.setUint32(8,total,true);
+  dv.setUint32(12,jsb.length,true); dv.setUint32(16,0x4E4F534A,true); out.set(jsb,20);
+  let p=20+jsb.length; dv.setUint32(p,off,true); dv.setUint32(p+4,0x004E4942,true); p+=8;
+  for (const c of chunks){ out.set(c,p); p+=c.length; }
+  let bin=''; for (let i=0;i<out.length;i+=0x8000) bin+=String.fromCharCode.apply(null,out.subarray(i,i+0x8000));
+  return 'data:model/gltf-binary;base64,'+btoa(bin);
+}
+const shapeCache={}, modelCache={};
+function modelUri(v,lv){
+  const k=v+'|'+lv.key; if (modelCache[k]) return modelCache[k];
+  const G = shapeCache[v] || (shapeCache[v]=buildShape(v));
+  return modelCache[k]=toGlb(G,lv);
+}
+
+/* ===================== GLOBE ===================== */
+Cesium.Ion.defaultAccessToken = CONFIG.ION_TOKEN || '';
+const viewer = new Cesium.Viewer('globe',{
+  baseLayer:new Cesium.ImageryLayer(new Cesium.UrlTemplateImageryProvider({
+    url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    maximumLevel:19, credit:'Esri, Maxar, Earthstar Geographics'})),
+  baseLayerPicker:false, geocoder:false, homeButton:false, sceneModePicker:false, navigationHelpButton:false,
+  animation:false, timeline:false, fullscreenButton:false, infoBox:false, selectionIndicator:false,
+  msaaSamples:4
+});
+const scene = viewer.scene, cam = viewer.camera;
+window.MEMV = {viewer, scene, cam};
+scene.globe.enableLighting = true;
+scene.globe.depthTestAgainstTerrain = false;
+scene.highDynamicRange = false;
+scene.postProcessStages.fxaa.enabled = true;
+viewer.clock.shouldAnimate = true;
+
+if (CONFIG.GOOGLE_KEY){
+  Cesium.GoogleMaps.defaultApiKey = CONFIG.GOOGLE_KEY;
+  Cesium.createGooglePhotorealistic3DTileset().then(ts => {
+    scene.primitives.add(ts); scene.globe.show = false;
+  }).catch(e => console.warn('Google 3D tiles unavailable', e));
+} else if (CONFIG.ION_TOKEN){
+  scene.setTerrain(Cesium.Terrain.fromWorldTerrain());
+  Cesium.createOsmBuildingsAsync().then(ts => scene.primitives.add(ts)).catch(e => console.warn('OSM buildings unavailable', e));
+}
+// Darken daytime imagery at night and fade in real city lights (NASA Black Marble)
+viewer.imageryLayers.get(0).nightAlpha = 0.3;
+{
+  const night = viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({
+    url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
+    maximumLevel:8, credit:'NASA Black Marble'}));
+  night.dayAlpha = 0; night.nightAlpha = 0.85; night.brightness = 1.6;
+}
+
+/* ===================== AIRPORT MODEL & LIGHTING ===================== */
+const M_LAT = 111320, M_LON = 111320*Math.cos(KMEM.lat*D2R);
+const toXY = (lat,lon) => [(lon-KMEM.lon)*M_LON, (lat-KMEM.lat)*M_LAT];
+const toLL = (x,y) => [KMEM.lat + y/M_LAT, KMEM.lon + x/M_LON];
+const hEl = el => REAL ? el*FT + GEOID : 0;
+const C = s => Cesium.Color.fromCssColorString(s);
+const COL = {edge:C('#fff1cf'), cl:C('#ffffff'), red:C('#ff3b2f'), grn:C('#35ff7a'), blue:C('#3d6bff'), amber:C('#ffc04a'), flash:C('#f4fbff')};
+const lights = scene.primitives.add(new Cesium.PointPrimitiveCollection());
+const LSCALE = new Cesium.NearFarScalar(250, 1.7, 40000, 0.35), LFADE = new Cesium.NearFarScalar(35000, 1, 110000, 0);
+function light(x,y,el,color,size=3.5){
+  const [lat,lon] = toLL(x,y);
+  return lights.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,hEl(el)+0.6), color, pixelSize:size,
+    scaleByDistance:LSCALE, translucencyByDistance:LFADE, disableDepthTestDistance:2500});
+}
+const flashers = [], papis = [], reils = [];
+function buildRunways(){
+  for (const ap of APT_LIST) for (const r of ap.rwys){
+    const A = toXY(r.a.lat,r.a.lon), B = toXY(r.b.lat,r.b.lon);
+    const L = Math.hypot(B[0]-A[0],B[1]-A[1]), u = [(B[0]-A[0])/L,(B[1]-A[1])/L], n = [-u[1],u[0]];
+    const at = (s,lat) => { const t=s/L; return [A[0]+u[0]*s+n[0]*lat, A[1]+u[1]*s+n[1]*lat, r.a.el+(r.b.el-r.a.el)*t]; };
+    const put = (s,lat,c,z) => { const p=at(s,lat); return light(p[0],p[1],p[2],c,z); };
+    const hw = ap.w/2 + 1, hi = ap.edge === 'HIRL';
+    // Edge lights every 200 ft; high-intensity instrument runways show amber in the last 2,000 ft
+    for (let s=0; s<=L+0.1; s+=61){ const c = (hi && (s>L-610 || s<610)) ? COL.amber : COL.edge; put(s,hw,c,hi?3.4:2.6); put(s,-hw,c,hi?3.4:2.6); }
+    // Centerline lights (KMEM): white, alternating red/white in the last 3,000 ft, red in the last 1,000 ft
+    if (ap.cl){ let i = 0; for (let s=15; s<L; s+=30, i++){ const e = Math.min(s, L-s); put(s,0, e<305 ? COL.red : (e<915 && i%2) ? COL.red : COL.cl, 2.6); } }
+    // Threshold (green) and runway end (red) bars at both ends
+    const tstep = hi ? 3.25 : 3;
+    for (let w=-hw; w<=hw+0.01; w+=tstep){ put(0,w,COL.grn,hi?3.4:2.8); put(L,w,COL.grn,hi?3.4:2.8); put(3,w,COL.red,2.4); put(L-3,w,COL.red,2.4); }
+    // Touchdown zone lights, first 3,000 ft
+    if (r.tdz) for (let s=30; s<=915; s+=30) for (const w of [10.7,12.2,13.7]) for (const sg of [1,-1]){ put(s,sg*w,COL.cl,2.2); put(L-s,sg*w,COL.cl,2.2); }
+    for (const end of [{s:0,dir:-1,e:r.a},{s:L,dir:1,e:r.b}]){
+      const app = end.e.app;
+      // Approach lights: ALSF-2 bars every 100 ft to 2,400 ft; MALSR bars every 200 ft to 1,400 ft, then sequenced flashers (RAIL) to 2,400 ft
+      if (app){
+        const seq = [];
+        for (let d=30.5; d<=732; d+=30.5){
+          const s = end.s + end.dir*d;
+          const steady = app === 'ALSF2' ? true : (d <= 427 && Math.round(d/30.5) % 2 === 0);
+          if (steady) for (let w=-2; w<=2; w++) put(s,w,COL.cl,3.6);
+          if (Math.abs(d-305)<1) for (let w=-15; w<=15; w+=1.5) put(s,w,COL.cl,3.6);
+          if (app==='ALSF2' && Math.abs(d-152.5)<1) for (const w of [6,7,8,9,10]) { put(s,w,COL.cl,3.4); put(s,-w,COL.cl,3.4); }
+          if (app==='ALSF2' && d<=305) for (const w of [10.5,11.5,12.5]) { put(s,w,COL.red,3); put(s,-w,COL.red,3); }
+          if (d >= (app==='ALSF2' ? 335 : 457)) seq.push(put(s,0,COL.flash,8));
+        }
+        seq.reverse(); seq.forEach(p => p.show = false); flashers.push(seq);
+      }
+      // REIL: a pair of synchronized strobes beside the threshold
+      if (end.e.reil) for (const sg of [1,-1]) { const p = put(end.s, sg*(hw+12), COL.flash, 7); p.show = false; reils.push(p); }
+      // PAPI on the left of the landing direction; 2- or 4-box, set around the published glide path
+      const into = -end.dir, side = into > 0 ? 1 : -1, nb = end.e.papi || 0, gs = end.e.gs || 3;
+      const ang = nb === 4 ? [gs+0.5, gs+1/6, gs-1/6, gs-0.5] : [gs+0.25, gs-0.25];
+      const dist = ap.big || ap.edge==='HIRL' ? 305 : 200;
+      for (let k=0; k<nb; k++){
+        const s = end.s + into*dist, w = side*(hw+15+k*9);
+        const p = at(s,w); const [lat,lon] = toLL(p[0],p[1]);
+        papis.push({pt:put(s,w,COL.red,hi?4.5:3.8), cart:Cesium.Cartesian3.fromDegrees(lon,lat,hEl(p[2])+1), ang:ang[k]});
+      }
+    }
+  }
+}
+buildRunways();
+
+// Control tower model (skipped with Google 3D tiles, which already show the real one)
+let beacon = null, obstruction = null;
+function towerUri(){
+  const G = geoNew();
+  lathe(G,[{z:0,r:7.5},{z:55,r:5},{z:76,r:5.2},{z:80,r:8.5},{z:84,r:9}],16,()=>'concrete');
+  lathe(G,[{z:84,r:9},{z:92,r:10.2}],10,()=>'glass');
+  lathe(G,[{z:92,r:10.6},{z:93,r:10.6},{z:95,r:7},{z:95.2,r:0}],10,()=>'roof');
+  lathe(G,[{z:95,r:0.35},{z:102.4,r:0.15}],6,()=>'mast');
+  slab(G,'concrete',[[-18,-12,9],[18,-12,9],[18,12,9],[-18,12,9]],[[-18,-12,0],[18,-12,0],[18,12,0],[-18,12,0]]);
+  return toGlb(G,{extra:{concrete:'#d6d2c8',glass:'#24425c',roof:'#6f7378',mast:'#b8392b'}},{glass:'#1d3a52'},true);
+}
+function placeTower(lat,lon){
+  TOWER.lat = lat; TOWER.lon = lon;
+  const g = groundAt(lat, lon);
+  if (!CONFIG.GOOGLE_KEY){
+    if (placeTower.ent) viewer.entities.remove(placeTower.ent);
+    placeTower.ent = viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,g), model:{uri:towerUri(), minimumPixelSize:0}});
+  }
+  if (!beacon){ beacon = lights.add({pixelSize:9, scaleByDistance:LSCALE, color:COL.grn}); obstruction = lights.add({pixelSize:5, scaleByDistance:LSCALE, color:COL.red}); }
+  beacon.position = Cesium.Cartesian3.fromDegrees(lon,lat,g+96);
+  obstruction.position = Cesium.Cartesian3.fromDegrees(lon,lat,g+103);
+}
+placeTower(TOWER.lat,TOWER.lon);
+
+// Landmarks around Memphis
+for (const [name,lat,lon] of LANDMARKS){
+  viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,groundAt(35.04)+60),
+    point:{pixelSize:5,color:C('#f2c46b'),disableDepthTestDistance:Number.POSITIVE_INFINITY},
+    label:{text:name.toUpperCase(),font:'600 12px "JetBrains Mono", monospace',fillColor:C('#f2c46b'),outlineColor:Cesium.Color.BLACK,outlineWidth:3,
+      style:Cesium.LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cesium.Cartesian2(0,-14),
+      distanceDisplayCondition:new Cesium.DistanceDisplayCondition(3000,140000),disableDepthTestDistance:Number.POSITIVE_INFINITY}});
+}
+
+// Taxiways, terminals, hangars and the tower location from OpenStreetMap (loaded live, best effort)
+const OVERPASS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+async function loadOsm(){
+  const bb = '35.015,-90.075,35.375,-89.855';
+  const q = `[out:json][timeout:30];(way["aeroway"~"^(taxiway|taxilane)$"](${bb});${REAL ? '' : `way["building"](${bb});`}way["aeroway"~"^(terminal|hangar)$"](${bb});node["man_made"="tower"]["tower:type"="observation"](${bb});node["aeroway"="control_tower"](${bb});way["aeroway"="control_tower"](${bb});way["man_made"="tower"]["service"="aircraft_control"](${bb}););out geom;`;
+  let data = null;
+  for (const url of OVERPASS){
+    try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements)){ data = j; break; } } }catch(e){}
+  }
+  if (!data) return;
+  const taxiLines = scene.primitives.add(new Cesium.PolylineCollection());
+  const bldg = [];
+  for (const el of data.elements){
+    const t = el.tags || {};
+    if (t.aeroway === 'control_tower' || t['tower:type'] === 'observation' || t.service === 'aircraft_control'){
+      if (el.type === 'node') placeTower(el.lat, el.lon);
+      else if (el.geometry) { const g = el.geometry; placeTower(g.reduce((s,p)=>s+p.lat,0)/g.length, g.reduce((s,p)=>s+p.lon,0)/g.length); }
+      continue;
+    }
+    if (!el.geometry) continue;
+    if (t.aeroway === 'taxiway' || t.aeroway === 'taxilane'){
+      const pts = el.geometry.map(p => toXY(p.lat,p.lon));
+      taxiLines.add({positions:el.geometry.map(p=>Cesium.Cartesian3.fromDegrees(p.lon,p.lat,groundAt(p.lat,p.lon)+0.35)), width:1.6,
+        material:Cesium.Material.fromType('Color',{color:C('#f2c94c').withAlpha(0.75)})});
+      if (t.aeroway === 'taxilane') continue;
+      // Blue edge lights every 150 ft, green centerline every 100 ft
+      let carry = 0;
+      for (let i=0; i<pts.length-1; i++){
+        const [x0,y0] = pts[i], [x1,y1] = pts[i+1], seg = Math.hypot(x1-x0,y1-y0); if (seg < 1) continue;
+        const ux = (x1-x0)/seg, uy = (y1-y0)/seg, nx = -uy, ny = ux;
+        for (let s=carry; s<seg; s+=15){
+          const k = Math.round((s-carry)/15);
+          const x = x0+ux*s, y = y0+uy*s, lat = KMEM.lat + y/M_LAT, lon2 = KMEM.lon + x/M_LON, el2 = REAL ? (groundAt(lat,lon2)-GEOID)/FT : 0;
+          if (k%2 === 0) light(x,y,el2,COL.grn,2.2);
+          if (k%3 === 0){ light(x+nx*12,y+ny*12,el2,COL.blue,2.6); light(x-nx*12,y-ny*12,el2,COL.blue,2.6); }
+        }
+        carry = (15 - ((seg-carry) % 15)) % 15;
+      }
+      continue;
+    }
+    if (REAL) continue; // real 3D buildings already shown
+    if (!(t.building || t.aeroway)) continue;
+    const ring = el.geometry.map(p => toXY(p.lat,p.lon));
+    let area = 0; for (let i=0; i<ring.length-1; i++) area += ring[i][0]*ring[i+1][1] - ring[i+1][0]*ring[i][1];
+    area = Math.abs(area)/2;
+    const kind = t.aeroway || t.building;
+    if (area < 1500 && !t.aeroway) continue;
+    let h = parseFloat(t.height) || (parseFloat(t['building:levels'])*3.6) || ({hangar:20,terminal:17,warehouse:12,industrial:12,commercial:10,retail:8,office:14}[kind] || 8);
+    const coords = el.geometry.slice(0, el.geometry.length - (el.geometry[0].lat===el.geometry.at(-1).lat && el.geometry[0].lon===el.geometry.at(-1).lon ? 1 : 0));
+    if (coords.length < 3) continue;
+    const base = groundAt(coords[0].lat, coords[0].lon);
+    bldg.push(new Cesium.GeometryInstance({
+      geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(coords.map(p=>Cesium.Cartesian3.fromDegrees(p.lon,p.lat))),
+        height:base, extrudedHeight:base+h, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+      attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(C(kind==='terminal'?'#d9dde0':kind==='hangar'?'#bfc4c9':'#b3aea4'))}
+    }));
+  }
+  if (bldg.length) scene.primitives.add(new Cesium.Primitive({geometryInstances:bldg, appearance:new Cesium.PerInstanceColorAppearance({translucent:false}), asynchronous:true}));
+}
+loadOsm();
+
+// Animated lights: approach "rabbit", beacon, obstruction light, and PAPI colors as seen from the camera
+const camCarto = new Cesium.Cartographic();
+function animateLights(){
+  const t = performance.now()/1000;
+  for (const seq of flashers){ const k = Math.floor((t*2 % 1) * seq.length); seq.forEach((p,i) => p.show = i===k); }
+  if (beacon){ const ph = (t/2) % 1; beacon.show = ph < 0.08 || (ph > 0.5 && ph < 0.58); beacon.color = ph < 0.5 ? COL.flash : COL.grn; }
+  if (obstruction) obstruction.show = (t % 1.5) < 1;
+  { const on = (t % 1) < 0.07; for (const p of reils) p.show = on; }
+  const cp = cam.positionWC;
+  for (const p of papis){
+    if (Cesium.Cartesian3.distance(cp,p.cart) > 20000) continue;
+    const c = Cesium.Cartographic.fromCartesian(p.cart, undefined, camCarto);
+    const camH = Cesium.Cartographic.fromCartesian(cp).height;
+    const dist = Cesium.Cartesian3.distance(cp,p.cart);
+    const dh = camH - c.height, horiz = Math.sqrt(Math.max(dist*dist - dh*dh, 1));
+    p.pt.color = (Math.atan2(dh,horiz)/D2R > p.ang) ? COL.flash : COL.red;
+  }
+}
+
+/* ===================== STATE ===================== */
+const ac = new Map();
+let selected = null, camMode = 'orbit', filters = {fdx:false, arr:false, dep:false, all:false};
+const routes = new Map(); // callsign -> {txt, likely} or null
+
+const isFdx = a => /^FDX/.test(a.cs);
+function distNm(lat,lon){
+  const dLat=(lat-KMEM.lat)*D2R, dLon=(lon-KMEM.lon)*D2R;
+  const x=Math.sin(dLat/2)**2+Math.cos(KMEM.lat*D2R)*Math.cos(lat*D2R)*Math.sin(dLon/2)**2;
+  return 2*3440.065*Math.asin(Math.sqrt(x));
+}
+function phaseOf(a){
+  if (a.ground) return a.gs > 40 ? 'ROLL' : a.gs > 4 ? 'TAXI' : 'PARKED';
+  const agl = a.altFt - (a.fieldFt ?? KMEM.elevFt);
+  if (a.vs < -250 && agl < 3500 && a.ndist < 14) return 'FINAL';
+  if (a.vs < -300) return 'DESCENT';
+  if (a.vs > 300) return 'CLIMB';
+  return a.altFt > 18000 ? 'CRUISE' : 'LEVEL';
+}
+const angDiff = (a,b) => ((a-b+540)%360)-180;
+function brgTo(lat,lon,ap){
+  const p1=lat*D2R, p2=ap.lat*D2R, dl=(ap.lon-lon)*D2R;
+  return (Math.atan2(Math.sin(dl)*Math.cos(p2), Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))/D2R+360)%360;
+}
+function distTo(lat,lon,ap){
+  const dLat=(lat-ap.lat)*D2R, dLon=(lon-ap.lon)*D2R;
+  const x=Math.sin(dLat/2)**2+Math.cos(ap.lat*D2R)*Math.cos(lat*D2R)*Math.sin(dLon/2)**2;
+  return 2*3440.065*Math.asin(Math.sqrt(x));
+}
+// Is this flight arriving at, departing from, or on the ground at this airport?
+function inApt(a, ap){
+  const d = distTo(a.lat,a.lon,ap), agl = a.altFt - ap.elevFt;
+  const r = routes.get(a.cs);
+  if (r) return ap.iata ? new RegExp('\\b'+ap.iata+'\\b').test(r.txt) : false;
+  if (a.ground) return d < (ap.big ? 4 : 1.5);
+  const off = Math.abs(angDiff(a.track, brgTo(a.lat,a.lon,ap)));
+  if (ap.big){
+    if (d < 6 && agl < 4000) return true;
+    if (agl > 15000) return false;
+    if (a.vs < -300 && off < 70) return true;
+    if (a.vs > 300 && off > 110 && d < 30) return true;
+    return false;
+  }
+  if (d < 3 && agl < 2500) return true;
+  if (agl > 6000 || d > 15) return false;
+  if (a.vs < -200 && off < 60 && d < 12) return true;
+  if (a.vs > 200 && off > 120 && d < 10) return true;
+  return false;
+}
+function memOf(a){
+  // Each flight belongs to the nearest airport whose arrival/departure/ground test it passes
+  let best = false, bd = 1e9;
+  for (const p of APT_LIST) if (inApt(a, p)){ const d = distTo(a.lat,a.lon,p); if (d < bd){ bd = d; best = p.id; } }
+  return APT.all ? best : (best === APT.id ? best : false);
+}
+/* Predicted state at time t (dead reckoning with turn rate) */
+function predict(a,t){
+  const dt = Math.min(Math.max((t-a.t0)/1000,0),20);
+  const tr = a.trackRate || 0;
+  const trk = a.track + tr*dt;
+  const mid = (a.track + tr*dt/2)*D2R;
+  const d = (a.ground && a.gs < 3) ? 0 : a.gs*KT*dt;
+  const lat = a.lat + d*Math.cos(mid)/111320;
+  const lon = a.lon + d*Math.sin(mid)/(111320*Math.cos(a.lat*D2R));
+  const fe = a.fieldFt ?? KMEM.elevFt;
+  const alt = a.ground ? fe : Math.max(fe, a.altFt + a.vs*dt/60);
+  return {lat,lon,alt,trk};
+}
+
+/* ===================== ENTITIES ===================== */
+const hpr = new Cesium.HeadingPitchRoll();
+function makeEntity(a){
+  a.disp = predict(a,Date.now()); a.off = {lat:0,lon:0,alt:0,trk:0}; a.offT = Date.now();
+  a.pitchS = 0; a.rollS = 0;
+  a.cart = Cesium.Cartesian3.fromDegrees(a.lon,a.lat,groundAt(a.lat,a.lon));
+  a.q = Cesium.Quaternion.IDENTITY.clone();
+  a.entity = viewer.entities.add({
+    id:a.hex,
+    position:new Cesium.CallbackProperty(()=>a.cart,false),
+    orientation:new Cesium.CallbackProperty(()=>a.q,false),
+    model:{uri:new Cesium.CallbackProperty(()=>a.uri,false), scale:new Cesium.CallbackProperty(()=>a.mscale,false),
+      minimumPixelSize:34, maximumScale:4000,
+      silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
+      silhouetteSize:new Cesium.CallbackProperty(()=>a===selected?2:0,false)},
+    label:{text:new Cesium.CallbackProperty(()=>a.cs,false), font:'600 12px "JetBrains Mono", monospace',
+      fillColor:Cesium.Color.WHITE, outlineColor:Cesium.Color.BLACK, outlineWidth:3, style:Cesium.LabelStyle.FILL_AND_OUTLINE,
+      pixelOffset:new Cesium.Cartesian2(0,-28), show:new Cesium.CallbackProperty(()=>a!==selected,false),
+      distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,70000), disableDepthTestDistance:Number.POSITIVE_INFINITY},
+    polyline:{positions:new Cesium.CallbackProperty(()=>a.trail.length?a.trail.concat([a.cart]):[],false),
+      width:new Cesium.CallbackProperty(()=>a===selected?3:1.5,false),
+      material:new Cesium.ColorMaterialProperty(new Cesium.CallbackProperty(()=>
+        a===selected?Cesium.Color.fromCssColorString('#f2c46b'):Cesium.Color.WHITE.withAlpha(0.22),false))}
+  });
+}
+function refreshLook(a){
+  const sh = shapeFor(a.type), lv = liveryFor(a), rm = realModel(a);
+  a.livery = lv;
+  if (rm){ a.uri = 'models/' + rm.file + '.glb'; a.mscale = 1; a.scale = rm.len/40; a.lift = 0; }
+  else { a.uri = modelUri(sh.v, lv); a.mscale = sh.s; a.scale = sh.s; a.lift = 3.3*sh.s; }
+}
+
+/* Per-frame update: smooth positions and attitude */
+let lastFrame = performance.now();
+scene.preUpdate.addEventListener(()=>{
+  const now = Date.now(), pf = performance.now(), fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf;
+  for (const a of ac.values()){
+    const p = predict(a,now), k = Math.exp(-(now-a.offT)/1500);
+    const d = a.disp = {lat:p.lat+a.off.lat*k, lon:p.lon+a.off.lon*k, alt:p.alt+a.off.alt*k, trk:p.trk+a.off.trk*k};
+    const lift = a.lift || 0;
+    const gH = groundAt(d.lat, d.lon);
+    a.h = (a.ground ? gH : Math.max(gH, altToH(d.alt))) + lift;
+    a.cart = Cesium.Cartesian3.fromDegrees(d.lon,d.lat,a.h,undefined,a.cart);
+    const v = Math.max(a.gs*KT,30);
+    const tp = a.ground ? 0 : Math.atan2(a.vs*0.00508, v)/D2R + ((a.altFt-(a.fieldFt??KMEM.elevFt))<6000 ? 3 : 1.5);
+    const tr = a.ground ? 0 : (a.roll != null ? a.roll : Math.atan(v*(a.trackRate||0)*D2R/9.81)/D2R);
+    a.pitchS += (tp-a.pitchS)*Math.min(1,fdt*1.5);
+    a.rollS += (Math.max(-35,Math.min(35,tr))-a.rollS)*Math.min(1,fdt*1.5);
+    hpr.heading = (d.trk-90)*D2R; hpr.pitch = a.pitchS*D2R; hpr.roll = a.rollS*D2R;
+    a.q = Cesium.Transforms.headingPitchRollQuaternion(a.cart,hpr,undefined,undefined,a.q);
+  }
+  animateLights();
+  updateCamera();
+});
+scene.postRender.addEventListener(drawCallout);
+
+/* ===================== FEED ===================== */
+let feedIdx = 0, fails = 0;
+async function poll(){
+  try{
+    const r = await fetch(FEEDS[feedIdx],{cache:'no-store'});
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    const j = await r.json();
+    ingest(j.ac || j.aircraft || []);
+    fails = 0; $('dot').className = ''; $('stxt').textContent = `Live · ${[...ac.values()].filter(x=>x.mem).length} ${APT.all ? 'Shelby County' : APT.id} flights`;
+  }catch(e){
+    fails++; feedIdx = (feedIdx+1)%FEEDS.length;
+    if (fails > 2){ $('dot').className = 'err'; $('stxt').textContent = 'Reconnecting'; }
+  }
+  setTimeout(poll, fails ? Math.min(30000, 5000*fails) : CONFIG.POLL_MS);
+}
+function ingest(list){
+  const now = Date.now(), seen = new Set();
+  for (const s of list){
+    if (s.lat == null || s.lon == null) continue;
+    const hex = String(s.hex||'').toLowerCase().replace(/^~/,''); if (!hex) continue;
+    seen.add(hex);
+    let a = ac.get(hex), isNew = !a;
+    if (isNew){ a = {hex, trail:[]}; ac.set(hex,a); }
+    const oldDisp = a.disp, oldType = a.type, oldCs = a.cs;
+    a.cs = String(s.flight || s.r || hex).trim().toUpperCase();
+    a.reg = s.r || ''; a.type = s.t || ''; a.desc = s.desc || ''; a.op = s.ownOp || '';
+    a.ground = s.alt_baro === 'ground';
+    { const [np, nd] = nearestApt(s.lat, s.lon); a.near = np; a.ndist = nd; a.fieldFt = nd < 6 ? np.elevFt : 300; }
+    a.altFt = a.ground ? a.fieldFt : Number(s.alt_baro ?? s.alt_geom ?? a.fieldFt);
+    a.gs = Number(s.gs ?? 0);
+    a.track = Number(s.track ?? s.true_heading ?? s.mag_heading ?? a.track ?? 0);
+    a.trackRate = Number.isFinite(+s.track_rate) ? Math.max(-4,Math.min(4,+s.track_rate)) : 0;
+    a.roll = Number.isFinite(+s.roll) ? +s.roll : null;
+    a.vs = a.ground ? 0 : Number(s.baro_rate ?? s.geom_rate ?? 0);
+    a.sq = s.squawk || ''; a.lat = s.lat; a.lon = s.lon; a.t0 = now - (Number(s.seen_pos)||0)*1000;
+    a.dist = distNm(a.lat,a.lon); a.phase = phaseOf(a); a.last = now;
+    if (isNew){ refreshLook(a); makeEntity(a); }
+    else {
+      if (oldType !== a.type || oldCs !== a.cs) refreshLook(a);
+      const p = predict(a,now);
+      a.off = {lat:oldDisp.lat-p.lat, lon:oldDisp.lon-p.lon, alt:oldDisp.alt-p.alt, trk:angDiff(oldDisp.trk,p.trk)};
+      if (Math.abs(a.off.lat) > 0.05 || Math.abs(a.off.lon) > 0.05) a.off = {lat:0,lon:0,alt:0,trk:0};
+      a.offT = now;
+    }
+    a.trail.push(Cesium.Cartesian3.fromDegrees(a.lon,a.lat,(a.ground?groundAt(a.lat,a.lon):Math.max(groundAt(a.lat,a.lon),altToH(a.altFt)))+(a.lift||0)));
+    if (a.trail.length > 120) a.trail.shift();
+    if (!a.ground && /^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
+  }
+  for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > 60000){
+    viewer.entities.remove(a.entity); ac.delete(hex); if (selected === a) deselect();
+  }
+  renderList();
+}
+
+/* Route lookup (best effort; shows "LIKELY" when the route is plausible) */
+const routeQueue = new Set();
+async function routeTick(){
+  const batch = [...routeQueue].slice(0,20);
+  if (batch.length){
+    batch.forEach(c => { routeQueue.delete(c); routes.set(c,null); });
+    try{
+      const planes = batch.map(c => { const a=[...ac.values()].find(x=>x.cs===c); return {callsign:c, lat:a?a.lat:KMEM.lat, lng:a?a.lon:KMEM.lon}; });
+      const r = await fetch(ROUTE_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planes})});
+      if (r.ok){
+        for (const x of await r.json()){
+          const codes = x._airport_codes_iata || '';
+          if (x.callsign && codes && codes !== 'unknown') routes.set(String(x.callsign).toUpperCase(), {txt:codes.split('-').join(' → '), likely:!!x.plausible});
+        }
+      }
+    }catch(e){ /* routes are optional */ }
+  }
+  setTimeout(routeTick, 8000);
+}
+
+/* ===================== UI ===================== */
+function matches(a){
+  if (!filters.all && !a.mem) return false;
+  if (filters.fdx && !isFdx(a)) return false;
+  if (filters.arr && !(a.phase==='FINAL' || a.phase==='DESCENT')) return false;
+  if (filters.dep && !(a.phase==='CLIMB' || a.phase==='ROLL')) return false;
+  const q = $('q').value.trim().toLowerCase();
+  return !q || `${a.cs} ${a.type} ${a.reg} ${a.livery.name}`.toLowerCase().includes(q);
+}
+function renderList(){
+  for (const a of ac.values()){ a.mem = memOf(a); a.entity.show = filters.all || a.mem || a === selected; }
+  for (const a of ac.values()){ const ref = APT.all ? (AIRPORTS[a.mem] || a.near || KMEM) : APT; a.adist = distTo(a.lat,a.lon,ref); }
+  const rows = [...ac.values()].filter(matches).sort((x,y)=>x.adist-y.adist);
+  const ul = $('list'); ul.textContent = '';
+  for (const a of rows){
+    const li = document.createElement('li'); if (a===selected) li.className = 'sel';
+    const chip = document.createElement('span'); chip.className='chip'; chip.style.background = a.livery.tail;
+    const cs = document.createElement('span'); cs.className='cs'; cs.textContent = a.cs;
+    const ph = document.createElement('span'); ph.className='ph '+a.phase; ph.textContent = a.phase;
+    const sub = document.createElement('span'); sub.className='sub';
+    sub.textContent = `${APT.all ? a.mem+' · ' : ''}${a.type||'----'} · ${a.ground?'GND':Math.round(a.altFt).toLocaleString()+' FT'} · ${Math.round(a.gs)} KT · ${a.adist.toFixed(1)} NM`;
+    li.append(chip,cs,ph,sub); li.onclick = () => select(a);
+    ul.append(li);
+  }
+  if (!rows.length){ const li = document.createElement('li'); li.style.cursor='default'; li.style.display='block'; li.style.color='var(--dim)'; li.textContent = ac.size ? `No ${APT.all ? 'Shelby County' : APT.name} arrivals or departures right now. ${ac.size} aircraft are in the area.${APT.id==='KMEM' ? " FedEx's overnight push usually starts around 10:30 PM." : ''}` : 'Waiting for live data…'; ul.append(li); }
+  $('count').textContent = filters.all ? `${rows.length} aircraft within ${CONFIG.RADIUS_NM} nm of KMEM` : `${rows.length} ${APT.all ? 'Shelby County' : APT.id} arrivals, departures and ground traffic`;
+}
+const fmtAlt = a => a.ground ? 'GROUND' : Math.round(a.disp ? a.disp.alt : a.altFt).toLocaleString()+' FT';
+function drawCallout(){
+  const box = $('callout');
+  if (!selected || camMode === 'cockpit'){ box.style.display='none'; return; }
+  const a = selected;
+  const win = (Cesium.SceneTransforms.worldToWindowCoordinates || Cesium.SceneTransforms.wgs84ToWindowCoordinates)(scene, a.cart);
+  if (!win){ box.style.display='none'; return; }
+  box.style.display='block';
+  const stem = Math.max(40, Math.min(170, innerHeight*0.16));
+  $('stem').style.height = stem+'px';
+  box.style.left = win.x+'px'; box.style.top = (win.y-14)+'px';
+  $('k1').textContent = `${a.cs} · ${a.type||'----'}`;
+  const r = routes.get(a.cs);
+  const k2 = $('k2'); k2.textContent = r ? r.txt : (a.livery.name || a.reg || ' ');
+  if (r){ const t=document.createElement('span'); t.className='tag'; t.textContent = r.likely ? 'LIKELY' : 'UNVERIFIED'; k2.append(t); }
+  const k3 = $('k3'); k3.textContent = '';
+  const ph = document.createElement('span'); ph.className = a.phase; ph.textContent = a.phase;
+  k3.append(ph, ` · ${fmtAlt(a)} · ${Math.round(a.gs)} KT`);
+}
+function select(a){
+  selected = a; $('sel').style.display = 'flex';
+  $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`;
+  if (innerWidth < 820) $('panel').classList.add('hide');
+  setCam($('cam').value);
+  renderList();
+}
+function deselect(){
+  exitTowerLook(); selected = null; $('sel').style.display = 'none';
+  viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
+  renderList();
+}
+function setCam(mode){
+  camMode = mode; exitTowerLook();
+  if (mode === 'tower' && CONFIG.GOOGLE_KEY && towerTop == null) measureTower();
+  viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
+  if (!selected) return;
+  if (mode === 'orbit'){
+    const s = selected.scale;
+    selected.entity.viewFrom = new Cesium.Cartesian3(-160*s,-160*s,70*s);
+    viewer.trackedEntity = selected.entity;
+  }
+}
+let towerTop = null; // measured from the 3D tiles when available
+async function measureTower(){
+  try{ const [c] = await scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(TOWER.lon,TOWER.lat)]);
+    if (c && Number.isFinite(c.height) && c.height > groundAt(TOWER.lat)+40) towerTop = c.height; }catch(e){}
+}
+function fieldView(ap){
+  const m = rwyMid(ap), h = (m.hdg+90)*D2R, off = ap.w > 30 ? 450 : 220;
+  const lat = m.lat + off*Math.cos(h)/111320, lon = m.lon + off*Math.sin(h)/(111320*Math.cos(m.lat*D2R));
+  return {lat, lon, h:groundAt(m.lat,m.lon) + (ap.w > 30 ? 45 : 25), look:(m.hdg+270)%360};
+}
+const towerCart = () => {
+  if (!APT.big && !APT.all){ const v = fieldView(APT); return Cesium.Cartesian3.fromDegrees(v.lon, v.lat, v.h); }
+  return Cesium.Cartesian3.fromDegrees(TOWER.lon,TOWER.lat,(towerTop ?? groundAt(TOWER.lat)+102)+6);
+};
+// Free look from the tower cab: drag to turn 360 and look up/down, wheel to zoom, arrow keys too
+let towerLook = null;
+function applyTower(){ if (!towerLook) return; cam.setView({destination:towerCart(), orientation:{heading:towerLook.h*D2R, pitch:towerLook.p*D2R, roll:0}}); }
+function enterTowerLook(h,p){ viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); towerLook = {h:(h+360)%360, p}; scene.screenSpaceCameraController.enableInputs = false; applyTower(); }
+function exitTowerLook(){ if (!towerLook) return; towerLook = null; scene.screenSpaceCameraController.enableInputs = true; cam.frustum.fov = Cesium.Math.PI_OVER_THREE; }
+{
+  const cv = scene.canvas; let drag = null;
+  cv.addEventListener('pointerdown', e => {
+    if (!(towerLook || (camMode === 'tower' && selected))) return;
+    if (!towerLook) enterTowerLook(cam.heading/D2R, cam.pitch/D2R);
+    drag = {x:e.clientX, y:e.clientY}; try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag || !towerLook) return;
+    const k = 0.2 * cam.frustum.fov / Cesium.Math.PI_OVER_THREE;
+    towerLook.h = (towerLook.h - (e.clientX-drag.x)*k + 360) % 360;
+    towerLook.p = Math.max(-89, Math.min(89, towerLook.p + (e.clientY-drag.y)*k));
+    drag = {x:e.clientX, y:e.clientY}; applyTower();
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { if (!towerLook) return; e.preventDefault(); cam.frustum.fov = Math.max(0.08, Math.min(1.4, cam.frustum.fov*(1+e.deltaY*0.001))); }, {passive:false});
+}
+
+function updateCamera(){
+  if (!selected || scene.mode !== Cesium.SceneMode.SCENE3D) return;
+  const a = selected, d = a.disp, s = a.scale;
+  if (camMode === 'chase'){
+    cam.lookAt(a.cart, new Cesium.HeadingPitchRange(d.trk*D2R, -10*D2R, 120*s));
+  } else if (camMode === 'wing'){
+    cam.lookAt(a.cart, new Cesium.HeadingPitchRange((d.trk+62)*D2R, -6*D2R, 95*s));
+  } else if (camMode === 'cockpit'){
+    cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
+    const fwd = 17*s, lat = d.lat + fwd*Math.cos(d.trk*D2R)/111320, lon = d.lon + fwd*Math.sin(d.trk*D2R)/(111320*Math.cos(d.lat*D2R));
+    cam.setView({destination:Cesium.Cartesian3.fromDegrees(lon,lat,a.h+1.2*s), orientation:{heading:d.trk*D2R, pitch:(a.pitchS-4)*D2R, roll:-a.rollS*D2R}});
+  } else if (camMode === 'tower'){
+    if (towerLook) return;
+    cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
+    const from = towerCart();
+    const dir = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(a.cart,from,new Cesium.Cartesian3()),new Cesium.Cartesian3());
+    const up0 = Cesium.Cartesian3.normalize(from,new Cesium.Cartesian3());
+    const right = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(dir,up0,new Cesium.Cartesian3()),new Cesium.Cartesian3());
+    const up = Cesium.Cartesian3.cross(right,dir,new Cesium.Cartesian3());
+    cam.position = from; cam.direction = dir; cam.up = up; cam.right = right;
+    cam.frustum.fov = Math.max(0.12, Math.min(1.0, Math.atan2(80*s, Cesium.Cartesian3.distance(from,a.cart))*6));
+  }
+  if (camMode !== 'tower' && cam.frustum.fov !== Cesium.Math.PI_OVER_THREE) cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
+}
+function rwyMid(ap){ const r = ap.rwys[0]; return {lat:(r.a.lat+r.b.lat)/2, lon:(r.a.lon+r.b.lon)/2, hdg:brgTo(r.b.lat,r.b.lon,{lat:r.a.lat,lon:r.a.lon})}; }
+function overview(){
+  deselect(); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
+  if (APT.all) return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(-89.95,34.86,groundAt(35.04)+52000),orientation:{heading:0,pitch:-45*D2R,roll:0},duration:1.8});
+  if (APT.big) return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(KMEM.lon+0.02,KMEM.lat-0.30,groundAt(35.04)+24000),
+    orientation:{heading:-4*D2R,pitch:-38*D2R,roll:0},duration:1.8});
+  const m = rwyMid(APT);
+  cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat-0.045,groundAt(m.lat,m.lon)+3200),orientation:{heading:0,pitch:-35*D2R,roll:0},duration:1.8});
+}
+async function towerView(){
+  if (CONFIG.GOOGLE_KEY && towerTop == null) await measureTower();
+  if (selected){ $('cam').value='tower'; setCam('tower'); return; }
+  viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
+  const lk = (!APT.big && !APT.all) ? fieldView(APT).look : 200;
+  cam.flyTo({destination:towerCart(),orientation:{heading:lk*D2R,pitch:-7*D2R,roll:0},duration:1.8,complete:()=>enterTowerLook(lk,-7)});
+}
+function setLight(v){
+  const n = new Date(), Y=n.getUTCFullYear(), M=n.getUTCMonth(), D=n.getUTCDate();
+  const at = {dusk:Date.UTC(Y,M,D,22,40), night:Date.UTC(Y,M,D,4,0), noon:Date.UTC(Y,M,D,18,0)}[v];
+  viewer.clock.currentTime = Cesium.JulianDate.fromDate(at ? new Date(at) : n);
+}
+
+viewer.screenSpaceEventHandler.setInputAction(c=>{
+  const p = scene.pick(c.position); const a = p && p.id && ac.get(p.id.id);
+  if (a) select(a);
+}, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+const tog = (id,key) => $(id).onclick = () => { filters[key] = !filters[key]; $(id).classList.toggle('on',filters[key]); renderList(); };
+tog('fFdx','fdx'); tog('fArr','arr'); tog('fDep','dep');
+$('q').oninput = renderList;
+$('bOver').onclick = overview;
+$('bTower').onclick = towerView;
+$('bClose').onclick = () => { deselect(); cam.frustum.fov = Cesium.Math.PI_OVER_THREE; };
+$('cam').onchange = e => setCam(e.target.value);
+$('light').onchange = e => setLight(e.target.value);
+$('bList').onclick = () => $('panel').classList.toggle('hide');
+$('b2d').onclick = () => { $('b2d').classList.add('on'); $('b3d').classList.remove('on'); deselect(); cam.frustum.fov = Cesium.Math.PI_OVER_THREE; { const c = APT.all ? {lat:35.20,lon:-89.95} : APT.big ? KMEM : rwyMid(APT); cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(c.lon,c.lat,groundAt(c.lat,c.lon)+(APT.all?75000:APT.big?11000:3500)),orientation:{heading:0,pitch:-Cesium.Math.PI_OVER_TWO,roll:0},duration:1.5}); } };
+$('b3d').onclick = () => { $('b3d').classList.add('on'); $('b2d').classList.remove('on'); overview(); };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const order = ['orbit','chase','wing','cockpit','tower'];
+  if ((e.key==='v'||e.key==='V') && selected){ const m = order[(order.indexOf(camMode)+1)%order.length]; $('cam').value=m; setCam(m); }
+  if (e.key==='Escape') deselect();
+  if (e.key==='t'||e.key==='T') towerView();
+  if (towerLook && e.key.startsWith('Arrow')){ e.preventDefault(); const st = 3*cam.frustum.fov/Cesium.Math.PI_OVER_THREE; if (e.key==='ArrowLeft') towerLook.h=(towerLook.h-st+360)%360; if (e.key==='ArrowRight') towerLook.h=(towerLook.h+st)%360; if (e.key==='ArrowUp') towerLook.p=Math.min(89,towerLook.p+st); if (e.key==='ArrowDown') towerLook.p=Math.max(-89,towerLook.p-st); applyTower(); }
+});
+setInterval(()=>{ $('clock').firstChild.textContent = new Date().toISOString().slice(11,19)+' '; },1000);
+if (innerWidth < 820) $('panel').classList.add('hide');
+function setApt(id, fly=true){
+  APT = id === 'ALL' ? SHELBY : (AIRPORTS[id] || AIRPORTS.KMEM);
+  $('apt').value = APT.id; try{ localStorage.setItem('memApt', APT.id); }catch(e){}
+  if (location.hash !== '#'+APT.id.toLowerCase()) history.replaceState(null,'','#'+APT.id.toLowerCase());
+  $('bTower').title = (APT.big || APT.all) ? 'View from the tower' : 'View from beside the runway';
+  renderList(); if (fly) overview();
+}
+$('apt').onchange = e => setApt(e.target.value);
+{ const h = location.hash.slice(1).toUpperCase(); let saved = null; try{ saved = localStorage.getItem('memApt'); }catch(e){}
+  const pick = (h && (AIRPORTS[h] || h==='ALL')) ? h : (saved || 'KMEM'); setApt(pick, false); }
+
+overview();
+poll();
+routeTick();
+}
+</script>
+</body>
+</html>
