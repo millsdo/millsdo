@@ -397,6 +397,9 @@ const viewer = new Cesium.Viewer('globe',{
   msaaSamples:2
 });
 const scene = viewer.scene, cam = viewer.camera;
+// Phones and tablets: lighter settings so the 3D city streams smoothly
+const LOW_POWER = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
+if (LOW_POWER){ scene.msaaSamples = 1; scene.postProcessStages.fxaa.enabled = true; viewer.resolutionScale = 0.85; }
 window.MEMV = {viewer, scene, cam};
 scene.globe.enableLighting = true;
 scene.globe.depthTestAgainstTerrain = false;
@@ -409,7 +412,7 @@ if (CONFIG.GOOGLE_KEY){
   Cesium.createGooglePhotorealistic3DTileset().then(ts => {
     scene.primitives.add(ts); scene.globe.show = false; window.__tiles = ts;
     // keep loading full-detail tiles while the camera is moving (idle orbit, chase cams)
-    ts.cullRequestsWhileMovingMultiplier = 12; ts.preloadFlightDestinations = true; ts.maximumScreenSpaceError = 20;
+    ts.cullRequestsWhileMovingMultiplier = 12; ts.preloadFlightDestinations = true; ts.maximumScreenSpaceError = LOW_POWER ? 30 : 20; if (LOW_POWER) ts.cacheBytes = 384*1024*1024;
     ts.initialTilesLoaded.addEventListener(() => hideLoader());
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
     ts.customShader = tileShade;
@@ -1309,7 +1312,7 @@ async function loadRoads(ap){
     const oneway = cls[2] || el.tags.oneway === 'yes';
     roads.push({pts, cum, len, v: mphTag(el.tags) || cls[0], gap: cls[1], oneway});
   }
-  let total = 0; const MAX = 900;
+  let total = 0; const MAX = LOW_POWER ? 350 : 900;
   for (const rd of roads){
     for (const dir of rd.oneway ? [1] : [1,-1]){
       const n = Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8)));
@@ -1390,7 +1393,7 @@ function updateOrbit(fdt){
     orbit = {center:Cesium.Cartesian3.fromDegrees(c.lon, c.lat, groundAt(c.lat, c.lon)), h:cam.heading, p:-24*D2R, r:APT.all ? 60000 : APT.big ? 9000 : 3800, k:0};
   }
   orbit.k = Math.min(1, orbit.k + fdt/6);                  // ease in over 6 s
-  orbit.h += fdt * 1.2 * D2R * orbit.k;                     // about 1.2 degrees per second
+  orbit.h += fdt * 0.9 * D2R * orbit.k;                     // about 1.2 degrees per second
   cam.lookAt(orbit.center, new Cesium.HeadingPitchRange(orbit.h, orbit.p, orbit.r));
 }
 
