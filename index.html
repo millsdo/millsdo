@@ -257,12 +257,13 @@ function shapeFor(t){
 
 /* ===================== REAL MODELS (FlightGear, GPL) ===================== */
 // Real aircraft models converted from FlightGear (https://github.com/FGMEMBERS), GPL licensed.
+const MODEL_VER = '3'; // bump when models change so browsers fetch the new files
 const FEEDER = /^(MTN|CFS|WIG|CPT|MAL)\d/; // FedEx Feeder operators fly in FedEx colors
 const FLEET = [
   {re:/^MD11/,                 len:61, by:{FDX:'md11f_fdx', UPS:'md11f_ups'}, def:'md11f_fdx'},
   {re:/^B77/,                  len:64, by:{FDX:'b777f_fdx'}, def:'b777f_fdx'},
-  {re:/^B76/,                  len:55, by:{DAL:'b763_dal', UAL:'b763_ual', AAL:'b763_aal'}, def:'b763_white'},
-  {re:/^B75/,                  len:47, by:{UAL:'b752_ual'}, def:'b752_white'},
+  {re:/^B76/,                  len:55, by:{FDX:'b763_fdx', DAL:'b763_dal', UAL:'b763_ual', AAL:'b763_aal'}, def:'b763_white'},
+  {re:/^B75/,                  len:47, by:{FDX:'b752_fdx', UAL:'b752_ual'}, def:'b752_white'},
   {re:/^(B73[0-7]|B37M)/,      len:34, by:{SWA:'b737_swa', DAL:'b737_dal', AAL:'b738_aal', UAL:'b738_ual'}, def:'b738_blank'},
   {re:/^(B73[89]|B3[89]M|B3XM)/, len:40, by:{DAL:'b738_dal', AAL:'b738_aal', UAL:'b738_ual', SWA:'b737_swa'}, def:'b738_blank'},
   {re:/^CRJ/,                  len:36, by:{SKW:'crj9_skw', EDV:'crj9_skw', DAL:'crj9_skw'}, def:'crj9_blank'},
@@ -511,13 +512,14 @@ for (const [name,lat,lon] of LANDMARKS){
 const OVERPASS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 async function loadOsm(){
   const bb = '35.015,-90.075,35.375,-89.855';
-  const q = `[out:json][timeout:30];(way["aeroway"~"^(taxiway|taxilane)$"](${bb});${REAL ? '' : `way["building"](${bb});`}way["aeroway"~"^(terminal|hangar)$"](${bb});node["man_made"="tower"]["tower:type"="observation"](${bb});node["aeroway"="control_tower"](${bb});way["aeroway"="control_tower"](${bb});way["man_made"="tower"]["service"="aircraft_control"](${bb}););out geom;`;
+  const q = `[out:json][timeout:30];(way["aeroway"~"^(taxiway|taxilane)$"](${bb});${REAL ? '' : `way["building"](${bb});`}way["aeroway"~"^(terminal|hangar)$"](${bb});node["man_made"="tower"]["tower:type"="observation"](${bb});node["aeroway"~"^(gate|parking_position)$"](${bb});way["aeroway"="runway"](${bb});node["aeroway"="control_tower"](${bb});way["aeroway"="control_tower"](${bb});way["man_made"="tower"]["service"="aircraft_control"](${bb}););out geom;`;
   let data = null;
   for (const url of OVERPASS){
     try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements)){ data = j; break; } } }catch(e){}
   }
   if (!data) return;
   const taxiLines = scene.primitives.add(new Cesium.PolylineCollection());
+  buildTaxiGraph(data.elements);
   const bldg = [];
   for (const el of data.elements){
     const t = el.tags || {};
@@ -587,10 +589,94 @@ function animateLights(){
   }
 }
 
+/* ===================== TAXI SIMULATION ===================== */
+// When a landing aircraft drops off the ADS-B feed (no receiver hears the ramp), it is moved
+// along the real OSM taxiway network to a real gate or parking spot and labeled as estimated.
+const TG = {pos:new Map(), adj:new Map(), gates:[]};
+function mDist(a,b){ const dy=(a.lat-b.lat)*111320, dx=(a.lon-b.lon)*111320*Math.cos(a.lat*D2R); return Math.hypot(dx,dy); }
+function buildTaxiGraph(els){
+  for (const el of els){
+    const t = el.tags || {};
+    if (el.type === 'node' && (t.aeroway === 'gate' || t.aeroway === 'parking_position')) TG.gates.push({lat:el.lat, lon:el.lon, ref:t.ref || t.name || '', kind:t.aeroway});
+    if (el.type !== 'way' || !el.nodes || !el.geometry) continue;
+    if (!/^(taxiway|taxilane|runway)$/.test(t.aeroway || '')) continue;
+    const rwy = t.aeroway === 'runway';
+    for (let i = 0; i < el.nodes.length; i++){
+      TG.pos.set(el.nodes[i], el.geometry[i]);
+      if (i){ const a = el.nodes[i-1], b = el.nodes[i], d = mDist(el.geometry[i-1], el.geometry[i]) * (rwy ? 1.5 : 1);
+        if (!TG.adj.has(a)) TG.adj.set(a, []); if (!TG.adj.has(b)) TG.adj.set(b, []);
+        TG.adj.get(a).push([b,d]); TG.adj.get(b).push([a,d]); }
+    }
+  }
+}
+function nearestNode(p, maxM = 400){ let best = null, bd = maxM; for (const [id,q] of TG.pos){ if (!TG.adj.has(id)) continue; const d = mDist(p,q); if (d < bd){ bd = d; best = id; } } return best; }
+function route(from, to){
+  const dist = new Map([[from,0]]), prev = new Map(), heap = [[0,from]], done = new Set();
+  while (heap.length){
+    let bi = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[bi][0]) bi = i;
+    const [d,u] = heap.splice(bi,1)[0]; if (done.has(u)) continue; done.add(u);
+    if (u === to) break;
+    for (const [v,w] of TG.adj.get(u) || []){ const nd = d + w; if (nd < (dist.get(v) ?? 1e12)){ dist.set(v,nd); prev.set(v,u); heap.push([nd,v]); } }
+  }
+  if (!done.has(to)) return null;
+  const path = []; for (let u = to; u !== undefined; u = prev.get(u)) path.push(TG.pos.get(u)); return path.reverse();
+}
+const takenGates = new Set();
+function pickGate(a){
+  if (!TG.gates.length) return null;
+  const op = (/^([A-Z]{3})\d/.exec(a.cs)||[])[1] || '';
+  const cargo = /^(FDX|UPS|GTI|CKS|ABX|ATN|DHL)$/.test(op) || FEEDER.test(a.cs);
+  const pool = TG.gates.filter(g => !takenGates.has(g.lat+','+g.lon) && mDist(g, a) < 6000);
+  const fedexRamp = {lat:35.0600, lon:-89.9640};
+  let cand;
+  if (op === 'FDX' || FEEDER.test(a.cs)) cand = pool.filter(g => g.kind === 'parking_position' && mDist(g, fedexRamp) < 1800);
+  else if (cargo) cand = pool.filter(g => g.kind === 'parking_position');
+  else cand = pool.filter(g => g.kind === 'gate');
+  if (!cand.length) cand = pool;
+  if (!cand.length) return null;
+  // deterministic per flight so every viewer sees the same estimate
+  let h = 0; for (const c of a.cs) h = (h*31 + c.charCodeAt(0)) >>> 0;
+  cand.sort((x,y) => mDist(x,a) - mDist(y,a));
+  return cand[h % Math.min(cand.length, 8)];
+}
+function startTaxi(a, now){
+  if (!TG.pos.size) return false;
+  const trk = a.track*D2R;
+  const roll = a.ground && a.gs < 40 ? 0 : 1400;               // landing rollout distance (m)
+  const rp = {lat: a.lat + roll*Math.cos(trk)/111320, lon: a.lon + roll*Math.sin(trk)/(111320*Math.cos(a.lat*D2R))};
+  const g = pickGate(a); if (!g) return false;
+  const n0 = nearestNode(rp, 500), n1 = nearestNode(g, 500); if (!n0 || !n1) return false;
+  const path = route(n0, n1); if (!path || path.length < 2) return false;
+  const pts = [{lat:a.lat, lon:a.lon}, ...(roll ? [rp] : []), ...path, {lat:g.lat, lon:g.lon}];
+  const seg = []; let L = 0;
+  for (let i = 1; i < pts.length; i++){ const d = mDist(pts[i-1], pts[i]); seg.push({a:pts[i-1], b:pts[i], s:L, d}); L += d; }
+  takenGates.add(g.lat+','+g.lon);
+  a.sim = {t0:now, seg, L, roll, gate:g.ref, gateKey:g.lat+','+g.lon, v0: Math.max(a.gs*KT, 30)};
+  a.ground = true; a.vs = 0; a.phase = 'TAXI';
+  return true;
+}
+function simPos(a, now){
+  const S = a.sim, t = (now - S.t0)/1000, taxi = 7.7;           // ~15 kt taxi
+  let s;
+  if (S.roll){ const v0 = S.v0, dec = (v0*v0 - taxi*taxi)/(2*S.roll), tr = (v0 - taxi)/Math.max(dec,0.1);
+    s = t < tr ? v0*t - dec*t*t/2 : S.roll + taxi*(t - tr); a.gs = (t < tr ? v0 - dec*t : taxi)/KT; }
+  else { s = taxi*t; a.gs = taxi/KT; }
+  if (s >= S.L){ s = S.L; a.gs = 0; a.phase = 'PARKED'; } else a.phase = s < S.roll ? 'ROLL' : 'TAXI';
+  let g = S.seg[S.seg.length-1];
+  for (const x of S.seg) if (s <= x.s + x.d){ g = x; break; }
+  const f = g.d ? Math.min(1, (s - g.s)/g.d) : 1;
+  const lat = g.a.lat + (g.b.lat - g.a.lat)*f, lon = g.a.lon + (g.b.lon - g.a.lon)*f;
+  const trk = g.d > 0.5 ? brgTo(g.a.lat, g.a.lon, g.b) : a.track;
+  a.track = trk;
+  return {lat, lon, alt:a.fieldFt ?? KMEM.elevFt, trk};
+}
+function endTaxi(a){ if (a.sim){ takenGates.delete(a.sim.gateKey); a.sim = null; } }
+
 /* ===================== STATE ===================== */
 const ac = new Map();
 let selected = null, camMode = 'orbit', filters = {fdx:false, arr:false, dep:false, all:false};
 const routes = new Map(); // callsign -> {txt, likely} or null
+Object.assign(window.MEMV, {ac, startTaxi, TG, refreshLook, makeEntity, phaseOf});
 
 const isFdx = a => /^FDX/.test(a.cs);
 function distNm(lat,lon){
@@ -636,6 +722,8 @@ function inApt(a, ap){
   if (a.vs > 200 && off > 120 && d < 10) return true;
   return false;
 }
+const THRESH = APT_LIST.flatMap(p => p.rwys.flatMap(r => [r.a, r.b]));
+function nearThr(lat,lon){ let m = 1e9; for (const t of THRESH){ const d = distTo(lat,lon,t); if (d < m) m = d; } return m; }
 function memOf(a){
   // Each flight belongs to the nearest airport whose arrival/departure/ground test it passes
   let best = false, bd = 1e9;
@@ -686,7 +774,7 @@ function makeEntity(a){
 function refreshLook(a){
   const sh = shapeFor(a.type), lv = liveryFor(a), rm = realModel(a);
   a.livery = lv;
-  if (rm){ a.uri = 'models/' + rm.file + '.glb'; a.mscale = 1; a.scale = rm.len/40; a.lift = 0; }
+  if (rm){ a.uri = 'models/' + rm.file + '.glb?v=' + MODEL_VER; a.mscale = 1; a.scale = rm.len/40; a.lift = 0; }
   else { a.uri = modelUri(sh.v, lv); a.mscale = sh.s; a.scale = sh.s; a.lift = 3.3*sh.s; }
 }
 
@@ -695,10 +783,10 @@ let lastFrame = performance.now();
 scene.preUpdate.addEventListener(()=>{
   const now = Date.now(), pf = performance.now(), fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf;
   for (const a of ac.values()){
-    const p = predict(a,now), k = Math.exp(-(now-a.offT)/1500);
+    const p = a.sim ? simPos(a, now) : predict(a,now), k = a.sim ? 0 : Math.exp(-(now-a.offT)/1500);
     const d = a.disp = {lat:p.lat+a.off.lat*k, lon:p.lon+a.off.lon*k, alt:p.alt+a.off.alt*k, trk:p.trk+a.off.trk*k};
     const lift = a.lift || 0;
-    { const agl = d.alt - (a.fieldFt ?? KMEM.elevFt); a.gearDown = a.ground || agl < 600 || (agl < 2000 && a.vs <= 300); }
+    { const agl = d.alt - (a.fieldFt ?? KMEM.elevFt); a.gearDown = a.ground || !!a.sim || agl < 250 || (a.vs < -150 && agl < 1600 && nearThr(d.lat, d.lon) < 4.3); }
     const gH = groundAt(d.lat, d.lon);
     a.h = (a.ground ? gH : Math.max(gH, altToH(d.alt))) + lift;
     a.cart = Cesium.Cartesian3.fromDegrees(d.lon,d.lat,a.h,undefined,a.cart);
@@ -737,6 +825,7 @@ function ingest(list){
     const hex = String(s.hex||'').toLowerCase().replace(/^~/,''); if (!hex) continue;
     seen.add(hex);
     let a = ac.get(hex), isNew = !a;
+    if (a && a.sim){ endTaxi(a); a.disp = predict(a, now); }
     if (isNew){ a = {hex, trail:[]}; ac.set(hex,a); }
     const oldDisp = a.disp, oldType = a.type, oldCs = a.cs;
     a.cs = String(s.flight || s.r || hex).trim().toUpperCase();
@@ -763,7 +852,13 @@ function ingest(list){
     if (a.trail.length > 120) a.trail.shift();
     if (!a.ground && /^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
-  for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > (a.ground ? 900000 : 60000)){
+  for (const [hex,a] of ac) if (!seen.has(hex) && !a.sim && now - a.last > 7000 && now - a.last < 120000){
+    const agl = a.altFt - (a.fieldFt ?? KMEM.elevFt);
+    const landing = a.ground || (a.ndist < 5 && agl < 700 && a.vs <= 0);
+    if (landing && a.near && a.near.id === 'KMEM') startTaxi(a, now);
+  }
+  for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > ((a.ground || a.sim) ? 900000 : 60000)){
+    endTaxi(a);
     viewer.entities.remove(a.entity); ac.delete(hex); if (selected === a) deselect();
   }
   renderList();
@@ -830,9 +925,11 @@ function drawCallout(){
   $('k1').textContent = `${a.cs} · ${a.type||'----'}`;
   const r = routes.get(a.cs);
   const k2 = $('k2'); k2.textContent = r ? r.txt : (a.livery.name || a.reg || ' ');
+  if (a.sim && a.sim.gate) k2.textContent += ` · GATE ${a.sim.gate}`;
   if (r){ const t=document.createElement('span'); t.className='tag'; t.textContent = r.likely ? 'LIKELY' : 'UNVERIFIED'; k2.append(t); }
   const k3 = $('k3'); k3.textContent = '';
   const ph = document.createElement('span'); ph.className = a.phase; ph.textContent = a.phase;
+  if (a.sim){ ph.textContent = 'EST. ' + (a.phase === 'PARKED' ? 'AT GATE' : a.phase === 'ROLL' ? 'ROLLOUT' : 'TAXIING'); }
   k3.append(ph, ` · ${fmtAlt(a)} · ${Math.round(a.gs)} KT`);
 }
 function select(a){
