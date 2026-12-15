@@ -509,13 +509,15 @@ for (const [name,lat,lon] of LANDMARKS){
 }
 
 // Taxiways, terminals, hangars and the tower location from OpenStreetMap (loaded live, best effort)
-const OVERPASS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS = ['/api/osm','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const OSM_KEY = 'memOsm_v2';
 async function loadOsm(){
   const bb = '35.015,-90.075,35.375,-89.855';
   const q = `[out:json][timeout:30];(way["aeroway"~"^(taxiway|taxilane)$"](${bb});${REAL ? '' : `way["building"](${bb});`}way["aeroway"~"^(terminal|hangar)$"](${bb});node["man_made"="tower"]["tower:type"="observation"](${bb});node["aeroway"~"^(gate|parking_position)$"](${bb});way["aeroway"="runway"](${bb});node["aeroway"="control_tower"](${bb});way["aeroway"="control_tower"](${bb});way["man_made"="tower"]["service"="aircraft_control"](${bb}););out geom;`;
   let data = null;
-  for (const url of OVERPASS){
-    try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements)){ data = j; break; } } }catch(e){}
+  try{ const c = JSON.parse(localStorage.getItem(OSM_KEY) || 'null'); if (c && Date.now() - c.t < 7*86400000) data = c.d; }catch(e){}
+  for (const url of data ? [] : OVERPASS){
+    try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements) && j.elements.length){ data = j; try{ localStorage.setItem(OSM_KEY, JSON.stringify({t:Date.now(), d:j})); }catch(e){} break; } } }catch(e){}
   }
   if (!data) return;
   const taxiLines = scene.primitives.add(new Cesium.PolylineCollection());
@@ -524,8 +526,8 @@ async function loadOsm(){
   for (const el of data.elements){
     const t = el.tags || {};
     if (t.aeroway === 'control_tower' || t['tower:type'] === 'observation' || t.service === 'aircraft_control'){
-      if (el.type === 'node') placeTower(el.lat, el.lon);
-      else if (el.geometry) { const g = el.geometry; placeTower(g.reduce((s,p)=>s+p.lat,0)/g.length, g.reduce((s,p)=>s+p.lon,0)/g.length); }
+      const tl = el.type === 'node' ? {lat:el.lat, lon:el.lon} : el.geometry ? {lat:el.geometry.reduce((s,p)=>s+p.lat,0)/el.geometry.length, lon:el.geometry.reduce((s,p)=>s+p.lon,0)/el.geometry.length} : null;
+      if (tl && distTo(tl.lat, tl.lon, KMEM) < 1.2) placeTower(tl.lat, tl.lon);
       continue;
     }
     if (!el.geometry) continue;
