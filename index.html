@@ -152,7 +152,7 @@ const CONFIG = {
   // Optional alternative: a free Cesium ion token adds real terrain plus 3D buildings for all of Memphis.
   ION_TOKEN: '',
   RADIUS_NM: 40,
-  POLL_MS: 5000
+  POLL_MS:3000
 };
 const KMEM = {lat:35.042411, lon:-89.976679, elevFt:340};
 // Tower base position (approximate; adjust if needed). 336 ft tall, cab eye height about 90 m.
@@ -890,15 +890,16 @@ let lastFrame = performance.now();
 scene.preUpdate.addEventListener(()=>{
   const now = Date.now(), pf = performance.now(), fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf;
   for (const a of ac.values()){
-    const p = a.sim ? simPos(a, now) : predict(a,now), k = a.sim ? 0 : Math.exp(-(now-a.offT)/1500);
+    const p = a.sim ? simPos(a, now) : predict(a,now), u = Math.min(1, (now-a.offT)/3000), k = a.sim ? 0 : 1 - u*u*(3-2*u);
     const d = a.disp = {lat:p.lat+a.off.lat*k, lon:p.lon+a.off.lon*k, alt:p.alt+a.off.alt*k, trk:p.trk+a.off.trk*k};
     const lift = a.lift || 0;
     { const agl = d.alt - (a.fieldFt ?? KMEM.elevFt); a.gearDown = a.ground || !!a.sim || agl < 250 || (a.vs < -150 && agl < 1600 && nearThr(d.lat, d.lon) < 4.3); }
     if ((a.ground || a.sim) && REAL && CONFIG.GOOGLE_KEY && (!a.ghT || now - a.ghT > 500)){
       a.ghT = now;
       try{ const h = scene.sampleHeight(Cesium.Cartographic.fromDegrees(d.lon, d.lat), a.entity ? [a.entity] : undefined);
-        if (Number.isFinite(h) && Math.abs(h - groundAt(d.lat, d.lon)) < 30) a.gh = h; }catch(e){}
+        if (Number.isFinite(h) && Math.abs(h - groundAt(d.lat, d.lon)) < 30) a.ghT2 = h; }catch(e){}
     }
+    if (a.ghT2 != null) a.gh = a.gh == null ? a.ghT2 : a.gh + (a.ghT2 - a.gh)*Math.min(1, fdt*3);
     const gH = ((a.ground || a.sim) && a.gh != null) ? a.gh : groundAt(d.lat, d.lon);
     a.h = (a.ground ? gH : Math.max(gH, altToH(d.alt))) + lift;
     a.cart = Cesium.Cartesian3.fromDegrees(d.lon,d.lat,a.h,undefined,a.cart);
@@ -941,6 +942,7 @@ function ingest(list){
     // repeats as live: they freeze a landed plane on the runway.
     if (a && age > 8 && a.lastFresh && now - a.lastFresh > 4000){ if (!a.sim) a.last = Math.max(a.last, now - age*1000); continue; }
     seen.add(hex);
+    if (a && !a.sim && a.t0 && now - age*1000 <= a.t0 + 200) continue;   // same or older position than we have
     if (a && a.sim){ endTaxi(a); a.disp = predict(a, now); }
     if (isNew){ a = {hex, trail:[]}; ac.set(hex,a); }
     const oldDisp = a.disp, oldType = a.type, oldCs = a.cs;
