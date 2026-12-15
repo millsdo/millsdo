@@ -61,6 +61,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #clock{font-size:22px;font-weight:600}
 #credit{font-size:10px;color:var(--dim);margin-top:4px}
 #credit a{color:var(--dim)}
+#globe canvas{touch-action:none}
 #loader{position:fixed;inset:0;z-index:30;background:#16161a;overflow:hidden;transition:opacity 1.2s ease}
 #loader.done{opacity:0;pointer-events:none}
 #loader img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.9) brightness(.7);transform:scale(1.04);animation:ldzoom 30s ease-out forwards}
@@ -1157,21 +1158,32 @@ const TOWER_PITCH = -7;   // tower view: fixed eye height and tilt, turn in plac
 function enterTowerLook(h,p){ viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); towerLook = {h:(h+360)%360, p:TOWER_PITCH}; scene.screenSpaceCameraController.enableInputs = false; applyTower(); }
 function exitTowerLook(){ scene.screenSpaceCameraController.enableInputs = true; if (!towerLook) return; towerLook = null; scene.screenSpaceCameraController.enableInputs = true; cam.frustum.fov = Cesium.Math.PI_OVER_THREE; }
 {
-  const cv = scene.canvas; let drag = null;
+  const cv = scene.canvas; let drag = null; const pts = new Map(); let pinch = null;
+  const zoomTo = f => { cam.frustum.fov = Math.max(0.08, Math.min(1.4, f)); };
   cv.addEventListener('pointerdown', e => {
     if (!(towerLook || (camMode === 'tower' && selected))) return;
     if (!towerLook) enterTowerLook(cam.heading/D2R, cam.pitch/D2R);
-    drag = {x:e.clientX, y:e.clientY}; try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+    pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = {d:Math.hypot(a.x-b.x, a.y-b.y), fov:cam.frustum.fov}; drag = null; }
+    else drag = {x:e.clientX, y:e.clientY};
+    try{ cv.setPointerCapture(e.pointerId); }catch(_){}
   });
   cv.addEventListener('pointermove', e => {
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pinch && towerLook && pts.size === 2){          // two fingers: zoom only
+      const [a, b] = [...pts.values()]; const d = Math.hypot(a.x-b.x, a.y-b.y);
+      if (d > 10) zoomTo(pinch.fov * pinch.d / d); return;
+    }
     if (!drag || !towerLook) return;
     const k = 0.2 * cam.frustum.fov / Cesium.Math.PI_OVER_THREE;
     towerLook.h = (towerLook.h - (e.clientX-drag.x)*k + 360) % 360;
     drag = {x:e.clientX, y:e.clientY}; applyTower();
   });
-  const end = () => { drag = null; };
+  const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; drag = null; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  cv.addEventListener('wheel', e => { if (!towerLook) return; e.preventDefault(); cam.frustum.fov = Math.max(0.08, Math.min(1.4, cam.frustum.fov*(1+e.deltaY*0.001))); }, {passive:false});
+  cv.addEventListener('wheel', e => { if (!towerLook) return; e.preventDefault(); zoomTo(cam.frustum.fov*(1+e.deltaY*0.001)); }, {passive:false});
+  // keyboard zoom: + and -
+  addEventListener('keydown', e => { if (!towerLook) return; if (e.key === '+' || e.key === '=') zoomTo(cam.frustum.fov/1.15); if (e.key === '-') zoomTo(cam.frustum.fov*1.15); });
 }
 
 function updateCamera(){
