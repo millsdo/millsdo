@@ -457,7 +457,7 @@ function dimLights(f){
   if (Math.abs(f - lightDim) < 0.02 && L.length === lightN) return;
   lightDim = f; lightN = L.length;
   const t = (f - 0.62) / 0.38;                      // 0 = full night, 1 = day
-  const size = 0.55 + 0.45 * t, alpha = 0.5 + 0.5 * t;   // night: another 30% dimmer than before
+  const size = 0.59 + 0.41 * t, alpha = 0.535 + 0.465 * t;   // night level (raised 7% from the dimmest setting)
   for (const k in COL) COL[k].alpha = alpha;
   for (let i = 0; i < lights.length; i++){
     const p = lights.get(i);
