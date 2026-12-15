@@ -408,6 +408,8 @@ if (CONFIG.GOOGLE_KEY){
   Cesium.GoogleMaps.defaultApiKey = CONFIG.GOOGLE_KEY;
   Cesium.createGooglePhotorealistic3DTileset().then(ts => {
     scene.primitives.add(ts); scene.globe.show = false; window.__tiles = ts;
+    // keep loading full-detail tiles while the camera is moving (idle orbit, chase cams)
+    ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = false; ts.preloadFlightDestinations = true;
     ts.initialTilesLoaded.addEventListener(() => hideLoader());
     setTimeout(() => { tilesReady = true; snapLights(); }, 6000);
   }).catch(e => console.warn('Google 3D tiles unavailable', e));
@@ -1314,17 +1316,18 @@ function updateCars(fdt){
 
 /* ===================== IDLE ORBIT ===================== */
 let lastInput = Date.now(), orbit = null, orbitNow = true, orbitAt = 0;
+let orbitWait = 0; function orbitWaited(fdt){ orbitWait += fdt; return orbitWait > 12; }
 for (const ev of ['pointerdown','wheel','keydown','touchstart'])
   window.addEventListener(ev, () => { lastInput = Date.now(); if (orbit){ orbit = null; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); } }, {passive:true});
 function updateOrbit(fdt){
   if (!orbit){
-    if (selected || towerLook || loaderShown || document.hidden || Date.now() < orbitAt || (Date.now() - lastInput < 20000 && !orbitNow)) return;
+    if (selected || towerLook || loaderShown || document.hidden || Date.now() < orbitAt || (window.__tiles && !window.__tiles.tilesLoaded && !orbitWaited(fdt)) || (Date.now() - lastInput < 20000 && !orbitNow)) return;
     orbitNow = false;
     const c = APT.all ? {lat:35.20, lon:-89.95} : APT.big ? KMEM : rwyMid(APT);
     orbit = {center:Cesium.Cartesian3.fromDegrees(c.lon, c.lat, groundAt(c.lat, c.lon)), h:cam.heading, p:-24*D2R, r:APT.all ? 60000 : APT.big ? 9000 : 3800, k:0};
   }
   orbit.k = Math.min(1, orbit.k + fdt/6);                  // ease in over 6 s
-  orbit.h += fdt * 1.6 * D2R * orbit.k;                     // about 1.6 degrees per second
+  orbit.h += fdt * 1.2 * D2R * orbit.k;                     // about 1.2 degrees per second
   cam.lookAt(orbit.center, new Cesium.HeadingPitchRange(orbit.h, orbit.p, orbit.r));
 }
 
