@@ -1125,14 +1125,33 @@ function ingest(list){
 // The route database stores one leg per flight number. A multi-stop flight (FDX82 Tokyo-Anchorage-Memphis)
 // can come back as a different leg: if the plane is here, show the leg that touches this airport.
 const APT_CITY = {KMEM:'Memphis', KNQA:'Millington', '2M8':'Millington', M01:'Memphis'};
+// The free route database is crowd-sourced and often stale (FedEx reuses flight numbers on different city pairs),
+// so a route is only shown when it agrees with where the plane is actually flying. Otherwise the far end is "unknown".
 function legFor(a){
-  const r = routes.get(a.cs); if (!r || !r.icao) return r ? {icao:r.txt.replace(/ → /g,'-'), cities:''} : null;
+  const r = routes.get(a.cs); if (!r || !r.icao) return r ? {icao:r.txt.replace(/ → /g,'-'), cities:'', tag:'UNVERIFIED'} : null;
   const here = a.mem || (a.near && a.ndist < 15 ? a.near.id : null);
   const [o, d] = r.icao.split('-'), [oc, dc] = (r.cities || ' → ').split(' → ');
-  if (!here || o === here || d === here) return {icao:r.icao, cities:r.cities};
-  const city = APT_CITY[here] || here;
-  if (a.phase === 'CLIMB') return {icao:`${here}-${o}`, cities:`${city} → ${oc}`};   // next leg starts here
-  return {icao:`${d}-${here}`, cities:`${dc} → ${city}`};                            // arriving from the previous leg's end
+  if (!here) return {icao:r.icao, cities:r.cities, tag:'UNVERIFIED'};
+  const H = AIRPORTS[here] || KMEM, city = APT_CITY[here] || here;
+  const dist = distTo(a.lat, a.lon, H), posBrg = dist > 0.5 ? brgTo(H.lat, H.lon, a) : null;
+  const leaving = a.phase === 'CLIMB' || (!a.ground && dist > 3 && Math.abs(angDiff(a.track, brgTo(a.lat, a.lon, H))) > 100);
+  const unknown = leaving ? {icao:`${here}-????`, cities:`${city} → destination unknown`, tag:'ROUTE UNKNOWN'}
+                          : {icao:`????-${here}`, cities:`origin unknown → ${city}`, tag:'ROUTE UNKNOWN'};
+  if (leaving){
+    if (o !== here) return unknown;                       // route on file doesn't start here: stale, don't guess
+    if (!r.dp) return {icao:r.icao, cities:r.cities, tag:'UNVERIFIED'};
+    const want = brgTo(H.lat, H.lon, r.dp);
+    if (dist > 6 && Math.abs(angDiff(a.track, want)) > 75) return unknown;               // flying the wrong way for that city
+    if (dist > 15 && posBrg != null && Math.abs(angDiff(posBrg, want)) > 60) return unknown;
+    return {icao:r.icao, cities:r.cities, tag: dist > 6 ? 'LIKELY' : 'UNVERIFIED'};
+  }
+  if (d !== here){
+    if (o === here) return unknown;                       // a departure route on file, but this plane is coming in
+    if (!r.dp || !(dist > 25 && posBrg != null && Math.abs(angDiff(posBrg, brgTo(H.lat, H.lon, r.dp))) < 60)) return unknown;
+    return {icao:`${d}-${here}`, cities:`${dc} → ${city}`, tag:'UNVERIFIED'};             // continuing on from the previous leg's end
+  }
+  if (r.op && dist > 25 && posBrg != null && Math.abs(angDiff(posBrg, brgTo(H.lat, H.lon, r.op))) > 75) return unknown;
+  return {icao:r.icao, cities:r.cities, tag: dist > 25 ? 'LIKELY' : 'UNVERIFIED'};
 }
 // Flight tag: callsign, then where it's from and where it's going (city names when known)
 function tagText(a){
@@ -1153,7 +1172,8 @@ async function routeTick(){
       const code = ap => ap.iata_code || ap.icao_code || '';
       const city = ap => String(ap.municipality || ap.name || code(ap)).split(',')[0].split('/')[0].trim();
       const icao = ap => ap.icao_code || code(ap);
-      routes.set(c, {txt:`${code(fr.origin)} → ${code(fr.destination)}`, icao:`${icao(fr.origin)}-${icao(fr.destination)}`, cities:`${city(fr.origin)} → ${city(fr.destination)}`, likely:true});
+      const pt = ap => Number.isFinite(+ap.latitude) && Number.isFinite(+ap.longitude) ? {lat:+ap.latitude, lon:+ap.longitude} : null;
+      routes.set(c, {txt:`${code(fr.origin)} → ${code(fr.destination)}`, icao:`${icao(fr.origin)}-${icao(fr.destination)}`, cities:`${city(fr.origin)} → ${city(fr.destination)}`, likely:true, op:pt(fr.origin), dp:pt(fr.destination)});
     }catch(e){ /* routes are optional */ }
   }
   setTimeout(routeTick, batch.length ? 2500 : 8000);
@@ -1203,7 +1223,7 @@ function drawCallout(){
   const lg = legFor(a);
   const k2 = $('k2'); k2.textContent = lg ? (lg.cities ? `${lg.icao} · ${lg.cities}` : lg.icao) : (a.livery.name || a.reg || ' ');
   if (a.sim && a.sim.gate) k2.textContent += /ramp/.test(a.sim.gate) ? ` · ${a.sim.gate.toUpperCase()}` : ` · GATE ${a.sim.gate}`;
-  if (r){ const t=document.createElement('span'); t.className='tag'; t.textContent = r.likely ? 'LIKELY' : 'UNVERIFIED'; k2.append(t); }
+  if (lg && lg.tag){ const t=document.createElement('span'); t.className='tag'; t.textContent = lg.tag; k2.append(t); }
   const k3 = $('k3'); k3.textContent = '';
   const ph = document.createElement('span'); ph.className = a.phase; ph.textContent = a.phase;
   if (a.sim){ ph.textContent = 'EST. ' + (a.phase === 'PARKED' ? 'AT GATE' : a.phase === 'ROLL' ? 'ROLLOUT' : 'TAXIING'); }
