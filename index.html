@@ -303,6 +303,7 @@ const FLEET = [
   {re:/^MD11/,                 len:61, by:{FDX:'md11f_fdx', UPS:'md11f_ups'}, def:'md11f_fdx'},
   {re:/^B77/,                  len:64, by:{FDX:'b777f_fdx'}, def:'b777f_fdx'},
   {re:/^B76/,                  len:55, by:{FDX:'b763_fdx', DAL:'b763_dal', UAL:'b763_ual', AAL:'b763_aal'}, def:'b763_white'},
+  {re:/^(A30|A310)/,           len:54, by:{FDX:'b763_fdx'}, def:'b763_white'},   // A300/A310: no web-ready model, the similar-size 767 stands in
   {re:/^B75/,                  len:47, by:{FDX:'b752_fdx', UAL:'b752_ual'}, def:'b752_white'},
   {re:/^(B73[0-7]|B37M)/,      len:34, by:{SWA:'b737_swa', DAL:'b737_dal', AAL:'b738_aal', UAL:'b738_ual'}, def:'b738_blank'},
   {re:/^(B73[89]|B3[89]M|B3XM)/, len:40, by:{DAL:'b738_dal', AAL:'b738_aal', UAL:'b738_ual', SWA:'b737_swa'}, def:'b738_blank'},
