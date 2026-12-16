@@ -1262,7 +1262,7 @@ function setCam(mode){
   if (mode === 'orbit'){
     // Our own follow camera (see updateCamera). Cesium's trackedEntity placed the camera on the plane's
     // previous-frame position, so the plane and its tag shook by a few meters every frame.
-    orbit = null; const s = selected.scale;
+    orbit = null; cam.cancelFlight(); const s = selected.scale;
     cam.lookAtTransform(Cesium.Transforms.eastNorthUpToFixedFrame(selected.cart), new Cesium.Cartesian3(-160*s,-160*s,70*s));
   }
 }
@@ -1326,7 +1326,9 @@ function updateCamera(){
     if (towerLook || !a.cart) return;
     // Keep the camera's offset from the plane (which the user can drag and zoom) and move the frame with the plane,
     // in the same step that moved the plane: no lag, no shake
-    const off = Cesium.Matrix4.equals(cam.transform, Cesium.Matrix4.IDENTITY) ? new Cesium.Cartesian3(-160*s,-160*s,70*s) : Cesium.Cartesian3.clone(cam.position, _camOff);
+    let off = Cesium.Matrix4.equals(cam.transform, Cesium.Matrix4.IDENTITY) ? null : Cesium.Cartesian3.clone(cam.position, _camOff);
+    const m = off ? Cesium.Cartesian3.magnitude(off) : 0;
+    if (!off || !(m > 8*s && m < 4000*s)) off = new Cesium.Cartesian3(-160*s,-160*s,70*s);   // lost or nonsense offset: back to the default view
     cam.lookAtTransform(Cesium.Transforms.eastNorthUpToFixedFrame(a.cart, undefined, _camT), off);
     return;
   }
