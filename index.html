@@ -1221,7 +1221,7 @@ function drawCallout(){
   // whole pixels only, and move it with a GPU transform instead of left/top (no re-layout every frame)
   const tx = win.x, ty = win.y - 14;
   if (box._a !== a || box._x == null || Math.hypot(tx - box._x, ty - box._y) > 120){ box._x = tx; box._y = ty; }
-  else { box._x += (tx - box._x)*0.35; box._y += (ty - box._y)*0.35; }
+  else { box._x += (tx - box._x)*0.5; box._y += (ty - box._y)*0.5; }
   box.style.left = '0px'; box.style.top = '0px';
   box.style.transform = `translate3d(${Math.round(box._x) - 14}px, ${Math.round(box._y)}px, 0) translateY(-100%)`;
   // Text changes at most 3 times a second (numbers rolling every frame made it unreadable)
@@ -1260,9 +1260,10 @@ function setCam(mode){
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
   if (!selected) return;
   if (mode === 'orbit'){
-    const s = selected.scale;
-    selected.entity.viewFrom = new Cesium.Cartesian3(-160*s,-160*s,70*s);
-    viewer.trackedEntity = selected.entity;
+    // Our own follow camera (see updateCamera). Cesium's trackedEntity placed the camera on the plane's
+    // previous-frame position, so the plane and its tag shook by a few meters every frame.
+    orbit = null; const s = selected.scale;
+    cam.lookAtTransform(Cesium.Transforms.eastNorthUpToFixedFrame(selected.cart), new Cesium.Cartesian3(-160*s,-160*s,70*s));
   }
 }
 let towerTop = null; // measured from the 3D tiles when available
@@ -1317,9 +1318,18 @@ function exitTowerLook(){ scene.screenSpaceCameraController.enableInputs = true;
   addEventListener('keydown', e => { if (!towerLook) return; if (e.key === '+' || e.key === '=') zoomTo(cam.frustum.fov/1.15); if (e.key === '-') zoomTo(cam.frustum.fov*1.15); });
 }
 
+const _camOff = new Cesium.Cartesian3(), _camT = new Cesium.Matrix4();
 function updateCamera(){
   if (!selected || scene.mode !== Cesium.SceneMode.SCENE3D) return;
   const a = selected, d = a.disp, s = a.scale;
+  if (camMode === 'orbit'){
+    if (towerLook || !a.cart) return;
+    // Keep the camera's offset from the plane (which the user can drag and zoom) and move the frame with the plane,
+    // in the same step that moved the plane: no lag, no shake
+    const off = Cesium.Matrix4.equals(cam.transform, Cesium.Matrix4.IDENTITY) ? new Cesium.Cartesian3(-160*s,-160*s,70*s) : Cesium.Cartesian3.clone(cam.position, _camOff);
+    cam.lookAtTransform(Cesium.Transforms.eastNorthUpToFixedFrame(a.cart, undefined, _camT), off);
+    return;
+  }
   if (camMode === 'chase'){
     cam.lookAt(a.cart, new Cesium.HeadingPitchRange(d.trk*D2R, -10*D2R, 120*s));
   } else if (camMode === 'wing'){
