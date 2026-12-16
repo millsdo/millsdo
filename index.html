@@ -41,7 +41,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .sub{grid-column:2/-1;color:var(--dim);font-size:12px}
 .CLIMB{color:var(--clb)}.DESCENT{color:var(--dsc)}.FINAL{color:var(--fin)}.CRUISE,.LEVEL{color:var(--ink)}.TAXI,.PARKED,.ROLL{color:var(--dim)}
 #count{padding:7px 12px;color:var(--dim);font-size:11px;border-top:1px solid var(--line)}
-#callout{position:fixed;z-index:4;display:none;pointer-events:none;transform:translate(-14px,-100%)}
+#callout{position:fixed;left:0;top:0;z-index:4;display:none;pointer-events:none;will-change:transform}
 #callout .box{background:rgba(22,22,26,.78);border-left:4px solid #fff;padding:10px 14px;white-space:nowrap;backdrop-filter:blur(4px)}
 #callout .l1{font-size:20px;font-weight:800}
 #callout .l2,#callout .l3{font-size:14px;margin-top:3px}
@@ -1216,8 +1216,18 @@ function drawCallout(){
   if (!win){ box.style.display='none'; return; }
   box.style.display='block';
   const stem = Math.max(40, Math.min(170, innerHeight*0.16));
-  $('stem').style.height = stem+'px';
-  box.style.left = win.x+'px'; box.style.top = (win.y-14)+'px';
+  if (box._stem !== stem){ $('stem').style.height = stem+'px'; box._stem = stem; }
+  // Steady the box: ease toward the plane's screen point (filters frame-to-frame wobble), snap on big jumps,
+  // whole pixels only, and move it with a GPU transform instead of left/top (no re-layout every frame)
+  const tx = win.x, ty = win.y - 14;
+  if (box._a !== a || box._x == null || Math.hypot(tx - box._x, ty - box._y) > 120){ box._x = tx; box._y = ty; }
+  else { box._x += (tx - box._x)*0.35; box._y += (ty - box._y)*0.35; }
+  box.style.left = '0px'; box.style.top = '0px';
+  box.style.transform = `translate3d(${Math.round(box._x) - 14}px, ${Math.round(box._y)}px, 0) translateY(-100%)`;
+  // Text changes at most 3 times a second (numbers rolling every frame made it unreadable)
+  const nowT = performance.now();
+  if (box._a === a && nowT - (box._t || 0) < 330) return;
+  box._a = a; box._t = nowT;
   $('k1').textContent = `${a.cs} · ${a.type||'----'}`;
   const r = routes.get(a.cs);
   const lg = legFor(a);
@@ -1227,7 +1237,8 @@ function drawCallout(){
   const k3 = $('k3'); k3.textContent = '';
   const ph = document.createElement('span'); ph.className = a.phase; ph.textContent = a.phase;
   if (a.sim){ ph.textContent = 'EST. ' + (a.phase === 'PARKED' ? 'AT GATE' : a.phase === 'ROLL' ? 'ROLLOUT' : 'TAXIING'); }
-  k3.append(ph, ` · ${fmtAlt(a)} · ${Math.round(a.gs)} KT`);
+  const altTxt = a.ground ? 'GROUND' : (Math.round((a.disp ? a.disp.alt : a.altFt)/25)*25).toLocaleString()+' FT';
+  k3.append(ph, ` · ${altTxt} · ${Math.round(a.gs)} KT`);
 }
 function select(a){
   if (selected && selected !== a && selected.entity) selected.entity.polyline.show = false;
