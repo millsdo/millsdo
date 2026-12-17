@@ -988,6 +988,13 @@ function predict(a,t){
 /* ===================== ENTITIES ===================== */
 const hpr = new Cesium.HeadingPitchRoll();
 const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(0.001,0.001,0.001);
+const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
+      TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
+function tagColor(a){
+  if (a.ground || a.sim) return TAG_GND;
+  const p = a.phase || '';
+  return /CLIMB|DEPART|TAKEOFF/.test(p) ? TAG_DEP : /FINAL|DESC|APPROACH|LAND/.test(p) ? TAG_ARR : TAG_OTHER;
+}
 function makeEntity(a){
   a.disp = predict(a,Date.now()); a.off = {lat:0,lon:0,alt:0,trk:0}; a.offT = Date.now();
   a.pitchS = 0; a.rollS = 0;
@@ -1003,8 +1010,10 @@ function makeEntity(a){
       silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
       silhouetteSize:0},   // no outline: it drew a dark halo when zoomed in from the tower and cost an extra render pass
     label:{text:new Cesium.CallbackProperty(()=>tagText(a),false), font: LOW_POWER ? '700 9px "JetBrains Mono", monospace' : '700 14px "JetBrains Mono", monospace',
-      fillColor:Cesium.Color.WHITE, style:Cesium.LabelStyle.FILL,
-      showBackground:true, backgroundColor:Cesium.Color.fromCssColorString('rgba(12,14,20,0.82)'), backgroundPadding: LOW_POWER ? new Cesium.Cartesian2(3,1) : new Cesium.Cartesian2(7,4),
+      // bright, color-coded text on a near-solid black box so tags stand out over busy ground:
+      // amber = arriving, green = departing, light blue = on the ground
+      fillColor:new Cesium.CallbackProperty(()=>tagColor(a),false), style:Cesium.LabelStyle.FILL,
+      showBackground:true, backgroundColor:Cesium.Color.fromCssColorString('rgba(0,0,0,0.93)'), backgroundPadding: LOW_POWER ? new Cesium.Cartesian2(3,1) : new Cesium.Cartesian2(7,4),
       scaleByDistance: LOW_POWER ? new Cesium.NearFarScalar(800, 1, 25000, 0.7) : new Cesium.NearFarScalar(1500, 1, 40000, 0.8),
       pixelOffset:new Cesium.Cartesian2(0, LOW_POWER ? -20 : -30), show:new Cesium.CallbackProperty(()=>a!==selected,false),
       distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,70000), disableDepthTestDistance:Number.POSITIVE_INFINITY},
