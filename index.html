@@ -1054,11 +1054,9 @@ function updateAircraft(){
     a.q = Cesium.Transforms.headingPitchRollQuaternion(a.cart,hpr,undefined,undefined,a.q);
   }
 }
-{ // run before the Viewer's own tick handler (which updates the entity models)
-  const vt = Cesium.Viewer.prototype._onTick;
-  viewer.clock.onTick.removeEventListener(vt, viewer);
-  viewer.clock.onTick.addEventListener(updateAircraft);
-  viewer.clock.onTick.addEventListener(vt, viewer);
+{ // run right before Cesium updates the entity models, so they're drawn where the camera and tag think they are
+  const dsd = viewer.dataSourceDisplay, upd = dsd.update;
+  dsd.update = function(time){ updateAircraft(); return upd.call(this, time); };
 }
 scene.preUpdate.addEventListener(()=>{
   const fdt = fdtNow;
