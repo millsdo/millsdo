@@ -505,6 +505,7 @@ function updateDaylight(){
   const L = (0.14 + 0.86 * k*k*(3-2*k)) * WX.dim; tileShade.setUniform('u_light', L); WX.light = L;
   if (WX.clouds) for (let i = 0; i < WX.clouds.length; i++) WX.clouds.get(i).brightness = Math.max(0.12, L*1.05);
   dimLights(0.62 + 0.38 * k);   // airport lights a bit softer once it's dark
+  try{ lights.show = k < 0.8; }catch(e){}   // runway and taxiway lights switch on from dusk to dawn
 }
 let lightDim = 1, lightN = 0;
 function dimLights(f){
