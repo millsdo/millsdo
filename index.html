@@ -62,6 +62,14 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #credit{font-size:10px;color:var(--dim);margin-top:4px}
 #credit a{color:var(--dim)}
 #globe canvas{touch-action:none}
+#toasts{position:fixed;top:118px;left:50%;transform:translateX(-50%);z-index:6;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.toast{background:var(--bar);border:1px solid var(--line);border-left:4px solid var(--amb);padding:7px 14px;border-radius:10px;font-weight:700;white-space:nowrap;backdrop-filter:blur(8px);transition:opacity .6s}
+.toast.Departed{border-left-color:#3ddc6a}.toast b{color:var(--amb)}
+#bino{position:fixed;inset:0;z-index:3;pointer-events:none;background:#050507;display:none;--r:min(40vw,46vh);--o:min(21vw,24vh);
+  -webkit-mask-image:radial-gradient(circle var(--r) at calc(50% - var(--o)) 50%,transparent 95%,#000 100%),radial-gradient(circle var(--r) at calc(50% + var(--o)) 50%,transparent 95%,#000 100%);
+  mask-image:radial-gradient(circle var(--r) at calc(50% - var(--o)) 50%,transparent 95%,#000 100%),radial-gradient(circle var(--r) at calc(50% + var(--o)) 50%,transparent 95%,#000 100%);
+  -webkit-mask-composite:source-in;mask-composite:intersect}
+#bino.on{display:block}
 #loader{position:fixed;inset:0;z-index:30;background:#16161a;overflow:hidden;transition:opacity 1.2s ease}
 #loader.done{opacity:0;pointer-events:none}
 #loader img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.9) brightness(.7);transform:scale(1.04);animation:ldzoom 30s ease-out forwards}
@@ -136,6 +144,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 
 <div id="wx" hidden tabindex="0" role="button" aria-expanded="false" title="Tap for raw METAR and TAF"><div class="top" id="wxTop"></div><div class="more"><h4 id="wxMh">METAR</h4><pre id="wxRaw"></pre><h4 id="wxTh">TAF</h4><pre id="wxTaf"></pre><div class="note">Sources: aviationweather.gov (KMEM, KNQA, TAF) and Iowa Environmental Mesonet (2M8, M01 AWOS). Not for flight planning.</div></div></div>
 
+<div id="toasts"></div><div id="bino"></div>
 <aside id="panel">
   <div class="tools">
     <input id="q" placeholder="Callsign, type, tail, airline" autocomplete="off" aria-label="Search flights">
@@ -490,9 +499,11 @@ function sunElevDeg(){
     const d = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(sun, p, sun), sun);
     return Math.asin(Cesium.Cartesian3.dot(d, up)) / D2R; }catch(e){ return 30; }
 }
+var WX = {dim:1, light:1, k:0, max:0, rain:0, snow:0, clouds:null, key:''};
 function updateDaylight(){
   const e = sunElevDeg(), k = Math.min(1, Math.max(0, (e + 9) / 17));   // -9 deg (dark) .. +8 deg (full day)
-  tileShade.setUniform('u_light', 0.14 + 0.86 * k*k*(3-2*k));
+  const L = (0.14 + 0.86 * k*k*(3-2*k)) * WX.dim; tileShade.setUniform('u_light', L); WX.light = L;
+  if (WX.clouds) for (let i = 0; i < WX.clouds.length; i++) WX.clouds.get(i).brightness = Math.max(0.12, L*1.05);
   dimLights(0.62 + 0.38 * k);   // airport lights a bit softer once it's dark
 }
 let lightDim = 1, lightN = 0;
@@ -1070,6 +1081,7 @@ function ingest(list){
     const oldDisp = a.disp, oldType = a.type, oldCs = a.cs;
     a.cs = String(s.flight || s.r || hex).trim().toUpperCase();
     a.reg = s.r || ''; a.type = s.t || ''; a.desc = s.desc || ''; a.op = s.ownOp || '';
+    const wasGround = isNew ? null : a.ground;
     a.ground = s.alt_baro === 'ground';
     { const [np, nd] = nearestApt(s.lat, s.lon); a.near = np; a.ndist = nd; a.fieldFt = nd < 6 ? np.elevFt : 300; }
     a.altFt = a.ground ? a.fieldFt : Number(s.alt_baro ?? s.alt_geom ?? a.fieldFt);
@@ -1080,6 +1092,13 @@ function ingest(list){
     a.vs = a.ground ? 0 : Number(s.baro_rate ?? s.geom_rate ?? 0);
     a.sq = s.squawk || ''; a.lat = s.lat; a.lon = s.lon; a.t0 = now - (Number(s.seen_pos)||0)*1000;
     a.dist = distNm(a.lat,a.lon); a.phase = phaseOf(a); a.last = now; if (age <= 8) a.lastFresh = now - age*1000;
+    if (!isNew || !a.ground){
+      const agl = a.altFt - a.fieldFt;
+      if (wasGround === false && a.ground) runwayEvent(a, 'Landed');
+      else if (wasGround === true && !a.ground) runwayEvent(a, 'Departed');
+      else if (!a.ground && a.vs > 500 && agl < 1500 && a.ndist < 4 && !(a.evt && a.evt.kind === 'Departed')) runwayEvent(a, 'Departed');
+      if (!a.ground && agl < 500) a.lowAir = {lat:a.lat, lon:a.lon, trk:a.track};
+    }
     if (isNew){ refreshLook(a); makeEntity(a); }
     else {
       if (oldType !== a.type || oldCs !== a.cs) refreshLook(a);
@@ -1103,6 +1122,7 @@ function ingest(list){
       const p = predict(a, a.t0 + tTD);
       Object.assign(a, {lat:p.lat, lon:p.lon, track:p.trk, ground:true, altFt:a.fieldFt ?? KMEM.elevFt, vs:0, t0:now, landing:false, lastFresh:now});
       a.disp = {lat:p.lat, lon:p.lon, alt:a.altFt, trk:p.trk};
+      runwayEvent(a, 'Landed');
       startTaxi(a, now);
     }
   }
@@ -1200,7 +1220,8 @@ function renderList(){
     const ph = document.createElement('span'); ph.className='ph '+a.phase; ph.textContent = a.phase;
     const sub = document.createElement('span'); sub.className='sub';
     const rr = legFor(a);
-    sub.textContent = `${APT.all ? a.mem+' · ' : ''}${rr ? rr.icao + ' · ' : ''}${a.type||'----'} · ${a.ground?'GND':Math.round(a.altFt).toLocaleString()+' FT'} · ${Math.round(a.gs)} KT · ${a.adist.toFixed(1)} NM`;
+    const ev = evtText(a);
+    sub.textContent = `${APT.all ? a.mem+' · ' : ''}${rr ? rr.icao + ' · ' : ''}${ev ? ev + ' · ' : ''}${a.type||'----'} · ${a.ground?'GND':Math.round(a.altFt).toLocaleString()+' FT'} · ${Math.round(a.gs)} KT · ${a.adist.toFixed(1)} NM`;
     li.append(chip,cs,ph,sub); li.onclick = () => select(a);
     ul.append(li);
   }
@@ -1238,7 +1259,8 @@ function drawCallout(){
   const ph = document.createElement('span'); ph.className = a.phase; ph.textContent = a.phase;
   if (a.sim){ ph.textContent = 'EST. ' + (a.phase === 'PARKED' ? 'AT GATE' : a.phase === 'ROLL' ? 'ROLLOUT' : 'TAXIING'); }
   const altTxt = a.ground ? 'GROUND' : (Math.round((a.disp ? a.disp.alt : a.altFt)/25)*25).toLocaleString()+' FT';
-  k3.append(ph, ` · ${altTxt} · ${Math.round(a.gs)} KT`);
+  const ev = evtText(a);
+  k3.append(ph, ` · ${altTxt} · ${Math.round(a.gs)} KT${ev ? ' · ' + ev : ''}`);
 }
 function select(a){
   if (selected && selected !== a && selected.entity) selected.entity.polyline.show = false;
@@ -1287,10 +1309,12 @@ let towerLook = null;
 function applyTower(){ if (!towerLook) return; cam.setView({destination:towerCart(), orientation:{heading:towerLook.h*D2R, pitch:towerLook.p*D2R, roll:0}}); }
 const TOWER_PITCH = -7, TOWER_PMIN = -35, TOWER_PMAX = 6;   // tower view: fixed eye, turn 360 and tilt a little
 function enterTowerLook(h,p){ viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); towerLook = {h:(h+360)%360, p:TOWER_PITCH}; scene.screenSpaceCameraController.enableInputs = false; cam.frustum.near = 18; applyTower(); }
-function exitTowerLook(){ scene.screenSpaceCameraController.enableInputs = true; cam.frustum.near = 1; if (!towerLook) return; towerLook = null; scene.screenSpaceCameraController.enableInputs = true; cam.frustum.fov = Cesium.Math.PI_OVER_THREE; }
+function exitTowerLook(){ scene.screenSpaceCameraController.enableInputs = true; cam.frustum.near = 1; if (!towerLook) return; towerLook = null; scene.screenSpaceCameraController.enableInputs = true; cam.frustum.fov = Cesium.Math.PI_OVER_THREE; updBino(); }
+// Zoomed in from the tower you look through binoculars, like a controller
+function updBino(){ $('bino').classList.toggle('on', !!towerLook && cam.frustum.fov < 0.42); }
 {
   const cv = scene.canvas; let drag = null; const pts = new Map(); let pinch = null;
-  const zoomTo = f => { cam.frustum.fov = Math.max(0.08, Math.min(1.4, f)); };
+  const zoomTo = f => { cam.frustum.fov = Math.max(0.08, Math.min(1.4, f)); updBino(); };
   cv.addEventListener('pointerdown', e => {
     if (!(towerLook || (camMode === 'tower' && selected))) return;
     if (!towerLook) enterTowerLook(cam.heading/D2R, cam.pitch/D2R);
@@ -1469,6 +1493,7 @@ async function updateWx(){
     const raw = await getMetar(id);
     if (!raw){ box.hidden = true; return; }
     const o = parseMetar(raw), top = $('wxTop'); top.textContent = '';
+    applyWeather(o, id);
     const cat = document.createElement('span'); cat.className = 'cat ' + o.cat; cat.textContent = o.cat;
     const b = document.createElement('b'); b.textContent = id;
     const sum = document.createElement('span'); sum.textContent = wxSummary(o);
@@ -1485,6 +1510,128 @@ async function updateWx(){
 { const box = $('wx'); const tog = () => { box.classList.toggle('open'); box.setAttribute('aria-expanded', box.classList.contains('open')); };
   box.addEventListener('click', tog); box.addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' '){ e.preventDefault(); tog(); } }); }
 setInterval(updateWx, 5*60000);
+
+/* ===================== LIVE WEATHER IN THE SCENE ===================== */
+// From the airport's current METAR: haze/fog by the reported visibility, cloud layers at their reported bases,
+// rain or snow on screen, and a darker scene under a broken or overcast sky.
+const hazeStage = scene.postProcessStages.add(new Cesium.PostProcessStage({
+  fragmentShader: `
+uniform sampler2D colorTexture; uniform sampler2D depthTexture;
+uniform float u_k; uniform float u_max; uniform vec3 u_col;
+in vec2 v_textureCoordinates;
+void main(){
+  vec4 c = texture(colorTexture, v_textureCoordinates);
+  float d = czm_readDepth(depthTexture, v_textureCoordinates);
+  float dist = 2.0e5;
+  if (d < 1.0){ vec4 e = czm_windowToEyeCoordinates(gl_FragCoord.xy, d); dist = length(e.xyz / e.w); }
+  float f = (1.0 - exp(-dist * u_k)) * u_max;
+  out_FragColor = vec4(mix(c.rgb, u_col, f), c.a);
+}`,
+  uniforms: { u_k: () => WX.k, u_max: () => WX.max, u_col: () => new Cesium.Cartesian3(0.70*WX.light+0.04, 0.73*WX.light+0.04, 0.77*WX.light+0.05) }
+}));
+hazeStage.enabled = false;
+const precipStage = scene.postProcessStages.add(new Cesium.PostProcessStage({
+  fragmentShader: `
+uniform sampler2D colorTexture; uniform float u_rain; uniform float u_snow; uniform float u_t;
+in vec2 v_textureCoordinates;
+float hash(float x){ return fract(sin(x*133.3)*13.13); }
+void main(){
+  vec4 col = texture(colorTexture, v_textureCoordinates);
+  vec2 res = czm_viewport.zw;
+  vec2 uv = (gl_FragCoord.xy*2.0 - res)/min(res.x, res.y);
+  float a = u_snow > 0.0 ? -0.15 : -0.35; float si = sin(a), co = cos(a);
+  uv *= mat2(co, -si, si, co);
+  uv *= length(uv + vec2(0.0, 4.9))*0.3 + 1.0;
+  float v = 1.0 - sin(hash(floor(uv.x*100.0))*2.0);
+  float b;
+  if (u_snow > 0.0) b = clamp(abs(sin(2.2*u_t*v + uv.y*(5.0/(2.0+v)))) - 0.985, 0.0, 1.0)*70.0*u_snow;
+  else b = clamp(abs(sin(20.0*u_t*v + uv.y*(5.0/(2.0+v)))) - 0.95, 0.0, 1.0)*20.0*u_rain;
+  vec3 streak = vec3(0.72, 0.78, 0.86) * v * b;
+  out_FragColor = vec4(col.rgb*(1.0 - 0.10*max(u_rain, u_snow)) + streak*0.35, col.a);
+}`,
+  uniforms: { u_rain: () => WX.rain, u_snow: () => WX.snow, u_t: () => performance.now()/1000 }
+}));
+precipStage.enabled = false;
+function applyWeather(o, id){
+  const key = id + '|' + (o.visib ?? 10) + '|' + (o.wx || '') + '|' + o.clouds.map(c => c.cover + c.base).join(',');
+  if (key === WX.key) return; WX.key = key;
+  const visSM = o.visib ?? 10, obscured = /BR|FG|HZ|FU|DU/.test(o.wx || '');
+  if (visSM < 10 || obscured){
+    const V = Math.max(150, Math.min(visSM, 10)*1609 * (visSM >= 10 ? 2.2 : 1));   // 10+ SM haze: keep it light
+    WX.k = 3.912 / V; WX.max = /FG/.test(o.wx || '') ? 0.96 : 0.9; hazeStage.enabled = true;
+  } else { WX.k = 0; hazeStage.enabled = false; }
+  const wx = o.wx || '', heavy = /\+/.test(wx) ? 1.25 : /-/.test(wx) ? 0.55 : 0.85;
+  WX.rain = /RA|DZ|TS|SHRA/.test(wx) && !/SN/.test(wx) ? heavy : 0;
+  WX.snow = /SN|PL|GS/.test(wx) ? heavy : 0;
+  precipStage.enabled = (WX.rain + WX.snow) > 0;
+  const cover = o.clouds.map(c => c.cover);
+  WX.dim = (cover.includes('OVC') || cover.includes('VV') ? 0.74 : cover.includes('BKN') ? 0.86 : 1) * (precipStage.enabled ? 0.9 : 1);
+  // cloud layers below 12,000 ft around the airport (seeded, so they don't jump around between updates)
+  if (WX.clouds){ scene.primitives.remove(WX.clouds); WX.clouds = null; }
+  const layers = o.clouds.filter(c => c.base <= 12000 && c.cover !== 'VV');
+  if (layers.length){
+    const cc = new Cesium.CloudCollection({noiseDetail:16.0}); let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const ap = AIRPORTS[id] || KMEM, fieldM = (ap.elevFt ?? KMEM.elevFt) * 0.3048;
+    const N = {FEW:14, SCT:34, BKN:64, OVC:96};
+    for (const L of layers){
+      const n = Math.round((N[L.cover] || 20) * (LOW_POWER ? 0.5 : 1)), baseM = fieldM + L.base*0.3048;
+      for (let i = 0; i < n; i++){
+        const r = 22000*Math.sqrt(rnd()), th = rnd()*2*Math.PI;
+        const lat = ap.lat + r*Math.cos(th)/111320, lon = ap.lon + r*Math.sin(th)/(111320*Math.cos(ap.lat*D2R));
+        const sx = 1500 + rnd()*1800, sy = 450 + rnd()*400;
+        cc.add({position:Cesium.Cartesian3.fromDegrees(lon, lat, baseM + sy*0.45 + rnd()*120),
+          scale:new Cesium.Cartesian2(sx, sy), maximumSize:new Cesium.Cartesian3(26, 14, 13), slice:0.36 + rnd()*0.2,
+          brightness:Math.max(0.12, WX.light*1.05)});
+      }
+    }
+    WX.clouds = scene.primitives.add(cc);
+  }
+  updateDaylight();
+}
+
+/* ===================== RUNWAY EVENTS ===================== */
+// Spots landings and takeoffs as they happen and works out which runway was used
+function runwayAt(lat, lon, trk, aptId){
+  let best = null;
+  for (const ap of APT_LIST){ if (aptId && ap.id !== aptId) continue;
+    for (const r of ap.rwys) for (const [t, o] of [[r.a, r.b], [r.b, r.a]]){
+      const hdg = brgTo(t.lat, t.lon, o);
+      if (Math.abs(angDiff(trk, hdg)) > 30) continue;
+      const dT = distTo(t.lat, t.lon, {lat, lon})*1852, len = distTo(t.lat, t.lon, o)*1852;
+      const rel = dT < 1 ? 0 : angDiff(brgTo(t.lat, t.lon, {lat, lon}), hdg);
+      const along = Math.cos(rel*D2R)*dT, off = Math.abs(Math.sin(rel*D2R))*dT;
+      if (off > 260 || along < -4000 || along > len + 4000) continue;
+      const sc = off + Math.max(0, -along, along - len)*0.1;
+      if (!best || sc < best.sc) best = {sc, id:t.id, apt:ap.id};
+    }
+  }
+  return best;
+}
+function runwayEvent(a, kind){
+  if (isVehicle(a)) return;
+  const now = Date.now();
+  if (a.evt && a.evt.kind === kind && now - a.evt.t < 15*60000) return;
+  const aptId = a.near && a.ndist < 8 ? a.near.id : null; if (!aptId) return;
+  const tries = kind === 'Landed' ? [a.lowAir, {lat:a.lat, lon:a.lon, trk:a.track}] : [{lat:a.lat, lon:a.lon, trk:a.track}];
+  let r = null; for (const p of tries) if (p && (r = runwayAt(p.lat, p.lon, p.trk, aptId))) break;
+  if (!r) return;
+  a.evt = {kind, rwy:r.id, apt:r.apt, t:now};
+  if (APT.all || r.apt === APT.id) toast(a, kind, r);
+}
+function evtText(a){
+  const e = a.evt; if (!e || Date.now() - e.t > 20*60000) return '';
+  const m = Math.floor((Date.now() - e.t)/60000);
+  return `${e.kind === 'Landed' ? 'LANDED' : 'DEPARTED'} ${e.rwy}${m ? ' ' + m + 'M AGO' : ''}`;
+}
+function toast(a, kind, r){
+  const box = $('toasts'); if (!box) return;
+  const t = document.createElement('div'); t.className = 'toast ' + kind;
+  const b = document.createElement('b'); b.textContent = a.cs;
+  t.append(b, ` ${kind === 'Landed' ? 'landed on' : 'departed'} runway ${r.id}${APT.all || r.apt !== 'KMEM' ? ' at ' + r.apt : ''}`);
+  box.prepend(t); while (box.children.length > 3) box.lastChild.remove();
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 700); }, 7000);
+}
 
 /* ===================== LOADING SCREEN ===================== */
 function overheadUrl(ap){
