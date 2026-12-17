@@ -1024,8 +1024,14 @@ let lastFrame = performance.now();
 scene.preUpdate.addEventListener(()=>{
   const now = Date.now(), pf = performance.now(), fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf;
   for (const a of ac.values()){
-    const p = a.sim ? simPos(a, now) : predict(a,now), u = Math.min(1, (now-a.offT)/3000), k = a.sim ? 0 : 1 - u*u*(3-2*u);
-    const d = a.disp = {lat:p.lat+a.off.lat*k, lon:p.lon+a.off.lon*k, alt:p.alt+a.off.alt*k, trk:p.trk+a.off.trk*k};
+    const BT = 4, p = a.sim ? simPos(a, now) : predict(a,now), u = Math.min(1, (now-a.offT)/(BT*1000)), k = a.sim ? 0 : 1 - u*u*(3-2*u);
+    const g = (a.sim || !a.offV) ? 0 : u*(1-u)*(1-u)*BT, oV = a.offV || a.off;   // Hermite: starts at the old velocity, ends on the new track
+    const prevD = a.disp;
+    const d = a.disp = {lat:p.lat+a.off.lat*k+oV.lat*g, lon:p.lon+a.off.lon*k+oV.lon*g, alt:p.alt+a.off.alt*k+oV.alt*g, trk:p.trk+a.off.trk*k+oV.trk*g};
+    if (prevD && fdt > 0.001){
+      const w = Math.min(1, fdt*8), v = {lat:(d.lat-prevD.lat)/fdt, lon:(d.lon-prevD.lon)/fdt, alt:(d.alt-prevD.alt)/fdt, trk:angDiff(d.trk,prevD.trk)/fdt};
+      a.dv = a.dv ? {lat:a.dv.lat+(v.lat-a.dv.lat)*w, lon:a.dv.lon+(v.lon-a.dv.lon)*w, alt:a.dv.alt+(v.alt-a.dv.alt)*w, trk:a.dv.trk+(v.trk-a.dv.trk)*w} : v;
+    }
     const lift = a.lift || 0;
     { const agl = d.alt - (a.fieldFt ?? KMEM.elevFt); a.gearDown = a.ground || !!a.sim || agl < 250 || (a.vs < -150 && agl < 1600 && nearThr(d.lat, d.lon) < 4.3); }
     if ((a.ground || a.sim) && (!a.ghT || now - a.ghT > 250)){
@@ -1113,9 +1119,15 @@ function ingest(list){
     if (isNew){ refreshLook(a); makeEntity(a); }
     else {
       if (oldType !== a.type || oldCs !== a.cs) refreshLook(a);
-      const p = predict(a,now);
+      const p = predict(a,now), p1 = predict(a,now+1000);
       a.off = {lat:oldDisp.lat-p.lat, lon:oldDisp.lon-p.lon, alt:oldDisp.alt-p.alt, trk:angDiff(oldDisp.trk,p.trk)};
-      if (Math.abs(a.off.lat) > 0.05 || Math.abs(a.off.lon) > 0.05) a.off = {lat:0,lon:0,alt:0,trk:0};
+      // Also carry over the speed and direction it was being drawn with, and ease from that into the new track
+      // (no sudden change of speed or heading when a new report arrives)
+      const dv = a.dv;
+      a.offV = dv ? {lat:dv.lat-(p1.lat-p.lat), lon:dv.lon-(p1.lon-p.lon), alt:dv.alt-(p1.alt-p.alt), trk:dv.trk-angDiff(p1.trk,p.trk)} : {lat:0,lon:0,alt:0,trk:0};
+      if (Math.abs(a.off.lat) > 0.05 || Math.abs(a.off.lon) > 0.05 || Math.abs(a.offV.lat) > 0.01 || Math.abs(a.offV.lon) > 0.01){
+        a.off = {lat:0,lon:0,alt:0,trk:0}; a.offV = {lat:0,lon:0,alt:0,trk:0}; }
+      if (Math.abs(a.offV.trk) > 10) a.offV.trk = 0;
       a.offT = now;
     }
     a.trail.push(Cesium.Cartesian3.fromDegrees(a.lon,a.lat,(a.ground?groundAt(a.lat,a.lon):Math.max(groundAt(a.lat,a.lon),altToH(a.altFt)))+(a.lift||0)));
