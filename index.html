@@ -1590,6 +1590,7 @@ function applyWeather(o, id){
   updateDaylight();
 }
 
+Object.assign(window.MEMV, {WX, applyWeather, hazeStage, precipStage, parseMetar});
 /* ===================== RUNWAY EVENTS ===================== */
 // Spots landings and takeoffs as they happen and works out which runway was used
 function runwayAt(lat, lon, trk, aptId){
@@ -1619,6 +1620,7 @@ function runwayEvent(a, kind){
   a.evt = {kind, rwy:r.id, apt:r.apt, t:now};
   if (APT.all || r.apt === APT.id) toast(a, kind, r);
 }
+Object.assign(window.MEMV, {runwayAt, runwayEvent});
 function evtText(a){
   const e = a.evt; if (!e || Date.now() - e.t > 20*60000) return '';
   const m = Math.floor((Date.now() - e.t)/60000);
