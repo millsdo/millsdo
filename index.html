@@ -1510,14 +1510,7 @@ function select(a){
   if (V2D.on) V2D.follow = true;
   selected = a; if (a.entity && OPT.trail){ if (a.trail.length > 1) a.entity.polyline.positions = a.trail.slice(); a.entity.polyline.show = true; } $('sel').style.display = 'flex';
   $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`;
-  // Phones: keep the top bar to two rows (lighting moves into Options), put the weather box just under it,
-// and show the flight list on first load so it's obvious where it is.
-{ const L = document.createElement('label'); L.className = 'mlight'; L.textContent = 'Lighting';
-  const sel = $('light').cloneNode(true); sel.id = 'light2'; sel.onchange = e => { $('light').value = e.target.value; setLight(e.target.value); }; L.append(sel); $('opts').append(L); }
-function placeWx(){ if (innerWidth >= 820){ $('wx').style.top = ''; return; } const b = $('top').getBoundingClientRect().bottom; $('wx').style.top = Math.round(b + 6) + 'px'; }
-addEventListener('resize', placeWx); setTimeout(placeWx, 0); setTimeout(placeWx, 1500);
-function listLabel(){ const n = [...ac.values()].filter(a => a.mem).length; $('bList').textContent = innerWidth < 820 ? `Flights · ${n}` : 'Flights'; }
-setInterval(listLabel, 3000);
+  if (innerWidth < 820) $('panel').classList.add('hide');
   setCam($('cam').value);
   renderList();
 }
@@ -1815,7 +1808,14 @@ document.addEventListener('keydown', e => {
   if (towerLook && e.key.startsWith('Arrow')){ e.preventDefault(); const st = 3*cam.frustum.fov/Cesium.Math.PI_OVER_THREE; if (e.key==='ArrowLeft') towerLook.h=(towerLook.h-st+360)%360; if (e.key==='ArrowRight') towerLook.h=(towerLook.h+st)%360; if (e.key==='ArrowUp') towerLook.p=Math.min(TOWER_PMAX,towerLook.p+st); if (e.key==='ArrowDown') towerLook.p=Math.max(TOWER_PMIN,towerLook.p-st); applyTower(); }
 });
 setInterval(()=>{ $('clock').firstChild.textContent = new Date().toISOString().slice(11,19)+' '; },1000);
-if (innerWidth < 820) $('panel').classList.add('hide');
+// Phones: keep the top bar to two rows (lighting moves into Options), put the weather box just under it,
+// and show the flight list on first load so it's obvious where it is.
+{ const L = document.createElement('label'); L.className = 'mlight'; L.textContent = 'Lighting';
+  const sel = $('light').cloneNode(true); sel.id = 'light2'; sel.onchange = e => { $('light').value = e.target.value; setLight(e.target.value); }; L.append(sel); $('opts').append(L); }
+function placeWx(){ if (innerWidth >= 820){ $('wx').style.top = ''; return; } const b = $('top').getBoundingClientRect().bottom; $('wx').style.top = Math.round(b + 6) + 'px'; }
+addEventListener('resize', placeWx); setTimeout(placeWx, 0); setTimeout(placeWx, 1500);
+function listLabel(){ const n = [...ac.values()].filter(a => a.mem).length; $('bList').textContent = innerWidth < 820 ? `Flights · ${n}` : 'Flights'; }
+setInterval(listLabel, 3000);
 /* ===================== WEATHER (METAR / TAF) ===================== */
 // KMEM/KNQA from aviationweather.gov; the AWOS at 2M8, M01 and KOLV via Iowa State's mesonet.
 const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem', KOLV:'iem'};
