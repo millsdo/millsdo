@@ -1020,9 +1020,12 @@ function refreshLook(a){
 }
 
 /* Per-frame update: smooth positions and attitude */
-let lastFrame = performance.now();
-scene.preUpdate.addEventListener(()=>{
-  const now = Date.now(), pf = performance.now(), fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf;
+let lastFrame = performance.now(), fdtNow = 0;
+// Plane positions must be computed BEFORE Cesium places the 3D models: the entity models read their position
+// at the clock tick, ahead of scene.preUpdate. Computing them in preUpdate drew every model one frame behind
+// the follow camera and the tag, so the plane shook back and forth by a few feet when you rode along.
+function updateAircraft(){
+  const now = Date.now(), pf = performance.now(), fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf; fdtNow = fdt;
   for (const a of ac.values()){
     const BT = 4, p = a.sim ? simPos(a, now) : predict(a,now), u = Math.min(1, (now-a.offT)/(BT*1000)), k = a.sim ? 0 : 1 - u*u*(3-2*u);
     const g = (a.sim || !a.offV) ? 0 : u*(1-u)*(1-u)*BT, oV = a.offV || a.off;   // Hermite: starts at the old velocity, ends on the new track
@@ -1050,6 +1053,15 @@ scene.preUpdate.addEventListener(()=>{
     hpr.heading = (d.trk-90)*D2R; hpr.pitch = a.pitchS*D2R; hpr.roll = a.rollS*D2R;
     a.q = Cesium.Transforms.headingPitchRollQuaternion(a.cart,hpr,undefined,undefined,a.q);
   }
+}
+{ // run before the Viewer's own tick handler (which updates the entity models)
+  const vt = Cesium.Viewer.prototype._onTick;
+  viewer.clock.onTick.removeEventListener(vt, viewer);
+  viewer.clock.onTick.addEventListener(updateAircraft);
+  viewer.clock.onTick.addEventListener(vt, viewer);
+}
+scene.preUpdate.addEventListener(()=>{
+  const fdt = fdtNow;
   // Cesium's flyTo restores the mouse/touch camera controls when it finishes, after our tower setup ran:
   // keep them off for as long as the tower view is active (rotate and zoom are handled by our own code)
   if (towerLook && scene.screenSpaceCameraController.enableInputs) scene.screenSpaceCameraController.enableInputs = false;
