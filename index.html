@@ -1027,6 +1027,69 @@ function predict(a,t){
   return {lat,lon,alt,trk};
 }
 
+/* ===================== PLAYBACK ===================== */
+// Planes are drawn a few seconds behind live and glide between positions they actually reported, instead of
+// guessing ahead and then correcting (the corrections were the slides and surges you could see).
+const DELAY = 4500;
+function fixFrom(a){ const fe = a.fieldFt ?? KMEM.elevFt;
+  return {t:a.t0, lat:a.lat, lon:a.lon, alt:a.ground ? fe : a.altFt, trk:a.track, gs:a.gs, vs:a.ground ? 0 : a.vs, tr:a.trackRate || 0, ground:a.ground}; }
+function fromFix(a, F, t){
+  return predict({t0:F.t, lat:F.lat, lon:F.lon, track:F.trk, trackRate:F.tr, gs:F.gs, vs:F.vs, altFt:F.alt, ground:F.ground, fieldFt:a.fieldFt}, t);
+}
+function playPos(a, now){
+  const H = a.hist, t = now - DELAY;
+  if (t <= H[0].t) return {lat:H[0].lat, lon:H[0].lon, alt:H[0].alt, trk:H[0].trk};
+  let i = H.length - 1;
+  if (t >= H[i].t) return fromFix(a, H[i], t);            // waiting for the next report: carry on along the last one
+  while (i > 1 && H[i-1].t > t) i--;
+  const A = H[i-1], B = H[i], T = (B.t - A.t)/1000, s = (t - A.t)/(B.t - A.t);
+  const kx = 111320*Math.cos(A.lat*D2R), ky = 111320;
+  const x1 = (B.lon - A.lon)*kx, y1 = (B.lat - A.lat)*ky;
+  const va = A.gs*KT, vb = B.gs*KT, dist = Math.hypot(x1, y1);
+  let x, y, dx, dy;
+  if (T > 15 || dist > (Math.max(va, vb) + 15)*T*1.6 + 60){ x = x1*s; y = y1*s; dx = x1; dy = y1; }   // odd pair: straight line
+  else {
+    const m0x = Math.sin(A.trk*D2R)*va*T, m0y = Math.cos(A.trk*D2R)*va*T, m1x = Math.sin(B.trk*D2R)*vb*T, m1y = Math.cos(B.trk*D2R)*vb*T;
+    const s2 = s*s, s3 = s2*s, h10 = s3 - 2*s2 + s, h01 = -2*s3 + 3*s2, h11 = s3 - s2;
+    x = h10*m0x + h01*x1 + h11*m1x; y = h10*m0y + h01*y1 + h11*m1y;
+    const d10 = 3*s2 - 4*s + 1, d01 = -6*s2 + 6*s, d11 = 3*s2 - 2*s;
+    dx = d10*m0x + d01*x1 + d11*m1x; dy = d10*m0y + d01*y1 + d11*m1y;
+  }
+  const za = A.vs/60*T, zb = B.vs/60*T, s2 = s*s, s3 = s2*s;
+  let alt = (2*s3 - 3*s2 + 1)*A.alt + (s3 - 2*s2 + s)*za + (-2*s3 + 3*s2)*B.alt + (s3 - s2)*zb;
+  const lo = Math.min(A.alt, B.alt) - 300, hi = Math.max(A.alt, B.alt) + 300; alt = Math.max(lo, Math.min(hi, alt));
+  const moving = Math.hypot(dx, dy)/Math.max(T, 0.1) > 4;
+  const trk = moving ? (Math.atan2(dx, dy)/D2R + 360) % 360 : A.trk + angDiff(B.trk, A.trk)*s;
+  return {lat:A.lat + y/ky, lon:A.lon + x/kx, alt, trk};
+}
+
+/* ===================== TAXIWAY SNAP ===================== */
+// Rolling planes ride the painted centerline of the taxiway or runway they're on (OSM taxiway network)
+let SEGG = null;
+function segGrid(){
+  if (SEGG || !TG.pos.size) return SEGG;
+  SEGG = new Map(); const C = 0.002;
+  for (const [u, list] of TG.adj) for (const [v] of list){ if (u >= v) continue;
+    const p = TG.pos.get(u), q = TG.pos.get(v); if (!p || !q) continue;
+    const sg = {p, q, b:brgTo(p.lat, p.lon, q)};
+    const i0 = Math.floor(Math.min(p.lat, q.lat)/C), i1 = Math.floor(Math.max(p.lat, q.lat)/C), j0 = Math.floor(Math.min(p.lon, q.lon)/C), j1 = Math.floor(Math.max(p.lon, q.lon)/C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++){ const k = i + ',' + j; if (!SEGG.has(k)) SEGG.set(k, []); SEGG.get(k).push(sg); } }
+  return SEGG;
+}
+function snapTaxi(lat, lon, trk){
+  const G = segGrid(); if (!G) return null;
+  const C = 0.002, ci = Math.floor(lat/C), cj = Math.floor(lon/C), kx = 111320*Math.cos(lat*D2R), ky = 111320;
+  let best = null, bd = 28;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const sg of G.get((ci+i) + ',' + (cj+j)) || []){
+    let b = sg.b, da = Math.abs(angDiff(b, trk)); if (da > 90){ b = (b + 180) % 360; da = 180 - da; } if (da > 35) continue;
+    const ax = (sg.p.lon - lon)*kx, ay = (sg.p.lat - lat)*ky, bx = (sg.q.lon - lon)*kx, by = (sg.q.lat - lat)*ky;
+    const ex = bx - ax, ey = by - ay, L2 = ex*ex + ey*ey; if (L2 < 1) continue;
+    const f = Math.max(0, Math.min(1, -(ax*ex + ay*ey)/L2)), px = ax + ex*f, py = ay + ey*f, d = Math.hypot(px, py) + da*0.15;
+    if (d < bd){ bd = d; best = {lat:lat + py/ky, lon:lon + px/kx, trk:b}; }
+  }
+  return best;
+}
+
 /* ===================== ENTITIES ===================== */
 const hpr = new Cesium.HeadingPitchRoll();
 const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(0.001,0.001,0.001);
@@ -1081,10 +1144,35 @@ let lastFrame = performance.now(), fdtNow = 0;
 function updateAircraft(){
   const now = Date.now(), pf = performance.now(), fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf; fdtNow = fdt;
   for (const a of ac.values()){
-    const BT = 4, p = a.sim ? simPos(a, now) : predict(a,now), u = Math.min(1, (now-a.offT)/(BT*1000)), k = a.sim ? 0 : 1 - u*u*(3-2*u);
-    const g = (a.sim || !a.offV) ? 0 : u*(1-u)*(1-u)*BT, oV = a.offV || a.off;   // Hermite: starts at the old velocity, ends on the new track
+    let p, k = 0, g = 0; const BT = 4, oV = a.offV || a.off;
+    if (a.sim) p = simPos(a, now);
+    else if (a.hist && a.hist.length && !a.landing) p = playPos(a, now);
+    else { p = predict(a,now); const u = Math.min(1, (now-a.offT)/(BT*1000)); k = 1 - u*u*(3-2*u); g = a.offV ? u*(1-u)*(1-u)*BT : 0; }
+    let q = {lat:p.lat+a.off.lat*k+oV.lat*g, lon:p.lon+a.off.lon*k+oV.lon*g, alt:p.alt+a.off.alt*k+oV.alt*g, trk:p.trk+a.off.trk*k+oV.trk*g};
+    // Any sudden jump (a late report, switching between playback and prediction) is eased out over about a second
+    if (a.rawP && fdt > 0.001){
+      const ex = a.rawP.lat + (a.rawV ? a.rawV.lat*fdt : 0), ey = a.rawP.lon + (a.rawV ? a.rawV.lon*fdt : 0);
+      const jm = Math.hypot((q.lat-ex)*111320, (q.lon-ey)*92000), lim = 2 + Math.max(a.gs*KT, 10)*fdt*0.6;
+      if (jm > lim && jm < 3000){ a.corr = a.corr || {lat:0,lon:0,alt:0,trk:0}; a.corr.lat += ex - q.lat; a.corr.lon += ey - q.lon;
+        a.corr.alt += (a.rawP.alt + (a.rawV ? a.rawV.alt*fdt : 0)) - q.alt; a.corr.trk += angDiff(a.rawP.trk, q.trk); }
+      else if (!(jm < 3000)) a.corr = null;
+      const nv = {lat:(q.lat-a.rawP.lat)/fdt, lon:(q.lon-a.rawP.lon)/fdt, alt:(q.alt-a.rawP.alt)/fdt};
+      if (jm <= lim) a.rawV = a.rawV ? {lat:a.rawV.lat+(nv.lat-a.rawV.lat)*Math.min(1,fdt*6), lon:a.rawV.lon+(nv.lon-a.rawV.lon)*Math.min(1,fdt*6), alt:a.rawV.alt+(nv.alt-a.rawV.alt)*Math.min(1,fdt*6)} : nv;
+    }
+    a.rawP = q;
+    if (a.corr){ const c = a.corr, f = Math.exp(-fdt/0.9); q = {lat:q.lat+c.lat, lon:q.lon+c.lon, alt:q.alt+c.alt, trk:q.trk+c.trk};
+      c.lat *= f; c.lon *= f; c.alt *= f; c.trk *= f; if (Math.abs(c.lat) + Math.abs(c.lon) < 2e-8 && Math.abs(c.trk) < 0.05) a.corr = null; }
+    // keep rolling planes on the taxiway/runway centerline
+    let sw = 0;
+    if (a.ground && !a.sim && a.gs >= 3){ const sn = snapTaxi(q.lat, q.lon, q.trk);
+      if (sn){ sw = 1; a.snapT = {lat:sn.lat-q.lat, lon:sn.lon-q.lon, trk:angDiff(sn.trk, q.trk)}; } }
+    else if (a.ground && !a.sim && a.snapOn && a.snapT && Math.hypot(a.snapT.lat*111320, a.snapT.lon*92000) < 10) sw = 1;   // stopped on a taxiway: stay on the line
+    a.snapOn = !!sw;
+    { const r = Math.min(1, fdt*3), T = sw ? a.snapT : {lat:0,lon:0,trk:0}, S = a.snapO || (a.snapO = {lat:0,lon:0,trk:0});
+      S.lat += (T.lat-S.lat)*r; S.lon += (T.lon-S.lon)*r; S.trk += (T.trk-S.trk)*r;
+      q = {lat:q.lat+S.lat, lon:q.lon+S.lon, alt:q.alt, trk:q.trk+S.trk}; }
     const prevD = a.disp;
-    const d = a.disp = {lat:p.lat+a.off.lat*k+oV.lat*g, lon:p.lon+a.off.lon*k+oV.lon*g, alt:p.alt+a.off.alt*k+oV.alt*g, trk:p.trk+a.off.trk*k+oV.trk*g};
+    const d = a.disp = q;
     if (prevD && fdt > 0.001){
       const w = Math.min(1, fdt*8), v = {lat:(d.lat-prevD.lat)/fdt, lon:(d.lon-prevD.lon)/fdt, alt:(d.alt-prevD.alt)/fdt, trk:angDiff(d.trk,prevD.trk)/fdt};
       a.dv = a.dv ? {lat:a.dv.lat+(v.lat-a.dv.lat)*w, lon:a.dv.lon+(v.lon-a.dv.lon)*w, alt:a.dv.alt+(v.alt-a.dv.alt)*w, trk:a.dv.trk+(v.trk-a.dv.trk)*w} : v;
@@ -1204,6 +1292,8 @@ function ingest(list){
     a.vs = a.ground ? 0 : Number(s.baro_rate ?? s.geom_rate ?? 0);
     a.sq = s.squawk || ''; a.lat = s.lat; a.lon = s.lon; a.t0 = now - age*1000;
     a.dist = distNm(a.lat,a.lon); a.phase = phaseOf(a); a.last = now; if (age <= 8) a.lastFresh = now - age*1000;
+    { const F = fixFrom(a); let H = a.hist || (a.hist = []); if (H.length && F.t - H[H.length-1].t > 20000) H = a.hist = [];   // long gap: start over, don't slide across it
+      if (!H.length || F.t > H[H.length-1].t + 100){ H.push(F); while (H.length > 2 && H[1].t < now - 30000) H.shift(); } }
     if (!isNew || !a.ground){
       const agl = a.altFt - a.fieldFt;
       if (wasGround === false && a.ground) runwayEvent(a, 'Landed');
@@ -1740,9 +1830,9 @@ function runwayEvent(a, kind){
   let r = null; for (const p of tries) if (p && (r = runwayAt(p.lat, p.lon, p.trk, aptId))) break;
   if (!r) return;
   a.evt = {kind, rwy:r.id, apt:r.apt, t:now};
-  if (APT.all || r.apt === APT.id) toast(a, kind, r);
+  if (APT.all || r.apt === APT.id) setTimeout(() => toast(a, kind, r), a.hist ? DELAY : 0);   // in step with the delayed picture
 }
-Object.assign(window.MEMV, {runwayAt, runwayEvent, mergeSwim, routes});
+Object.assign(window.MEMV, {playPos, snapTaxi, DELAY, runwayAt, runwayEvent, mergeSwim, routes});
 function evtText(a){
   const e = a.evt; if (!e || Date.now() - e.t > 20*60000) return '';
   const m = Math.floor((Date.now() - e.t)/60000);
