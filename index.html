@@ -1496,6 +1496,7 @@ function drawCallout(){
 }
 function select(a){
   if (selected && selected !== a && selected.entity) selected.entity.polyline.show = false;
+  if (V2D.on) V2D.follow = true;
   selected = a; if (a.entity && OPT.trail){ if (a.trail.length > 1) a.entity.polyline.positions = a.trail.slice(); a.entity.polyline.show = true; } $('sel').style.display = 'flex';
   $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`;
   if (innerWidth < 820) $('panel').classList.add('hide');
@@ -1674,7 +1675,12 @@ async function ensureMap(){
   const zc = () => { const z = map.getZoom(), el = $('map2d'); el.classList.toggle('zlo', z < 11.6); el.classList.toggle('zhi', z >= 14.2); };
   map.on('zoom', zc); zc();
   map.on('dragstart', () => { V2D.follow = false; });
-  map.on('click', e => { if (!e.originalEvent.target.closest('.pm') && selected) deselect(); });
+  // tap anywhere near a plane to pick it (planes keep moving, so an exact hit on a small icon is hard)
+  map.on('click', e => {
+    let best = null, bd = 26;
+    for (const a of ac.values()){ if (!a.disp || !V2D.mk.has(a.hex)) continue; const p = map.project([a.disp.lon, a.disp.lat]), d = Math.hypot(p.x - e.point.x, p.y - e.point.y); if (d < bd){ bd = d; best = a; } }
+    if (best){ select(best); V2D.follow = true; } else if (selected) deselect();
+  });
   map.on('load', () => {
     // slate-blue night chart colors: muted roads, dark green parks, grey buildings, darker water
     const setP = (id, k, v) => { try{ map.setPaintProperty(id, k, v); }catch(e){} };
@@ -1732,7 +1738,6 @@ function draw2d(){
     if (!m){
       const el = document.createElement('div'); el.className = 'pm';
       el.innerHTML = '<div class="rg"></div><div class="ic"></div><div class="lb"></div>';
-      el.addEventListener('click', ev => { ev.stopPropagation(); select(a); V2D.follow = true; });
       m = {el, ic:el.children[1], lb:el.children[2], mk:new maplibregl.Marker({element:el, anchor:'center'}).setLngLat([a.disp.lon, a.disp.lat]).addTo(map), col:'', txt:''};
       V2D.mk.set(a.hex, m);
     }
