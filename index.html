@@ -1142,7 +1142,7 @@ let lastFrame = performance.now(), fdtNow = 0;
 // at the clock tick, ahead of scene.preUpdate. Computing them in preUpdate drew every model one frame behind
 // the follow camera and the tag, so the plane shook back and forth by a few feet when you rode along.
 function updateAircraft(){
-  const now = Date.now(), pf = performance.now(), fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf; fdtNow = fdt;
+  const pf = performance.now(), now = performance.timeOrigin + pf, fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf; fdtNow = fdt;   // sub-millisecond clock: Date.now() steps in whole ms
   for (const a of ac.values()){
     let p, k = 0, g = 0; const BT = 4, oV = a.offV || a.off;
     if (a.sim) p = simPos(a, now);
@@ -1150,15 +1150,15 @@ function updateAircraft(){
     else { p = predict(a,now); const u = Math.min(1, (now-a.offT)/(BT*1000)); k = 1 - u*u*(3-2*u); g = a.offV ? u*(1-u)*(1-u)*BT : 0; }
     let q = {lat:p.lat+a.off.lat*k+oV.lat*g, lon:p.lon+a.off.lon*k+oV.lon*g, alt:p.alt+a.off.alt*k+oV.alt*g, trk:p.trk+a.off.trk*k+oV.trk*g};
     // Any sudden jump (a late report, switching between playback and prediction) is eased out over about a second
-    if (a.rawP && fdt > 0.001){
-      const ex = a.rawP.lat + (a.rawV ? a.rawV.lat*fdt : 0), ey = a.rawP.lon + (a.rawV ? a.rawV.lon*fdt : 0);
-      const jm = Math.hypot((q.lat-ex)*111320, (q.lon-ey)*92000), lim = 2 + Math.max(a.gs*KT, 10)*fdt*0.6;
-      if (jm > lim && jm < 3000){ a.corr = a.corr || {lat:0,lon:0,alt:0,trk:0}; a.corr.lat += ex - q.lat; a.corr.lon += ey - q.lon;
-        a.corr.alt += (a.rawP.alt + (a.rawV ? a.rawV.alt*fdt : 0)) - q.alt; a.corr.trk += angDiff(a.rawP.trk, q.trk); }
-      else if (!(jm < 3000)) a.corr = null;
-      const nv = {lat:(q.lat-a.rawP.lat)/fdt, lon:(q.lon-a.rawP.lon)/fdt, alt:(q.alt-a.rawP.alt)/fdt};
-      if (jm <= lim) a.rawV = a.rawV ? {lat:a.rawV.lat+(nv.lat-a.rawV.lat)*Math.min(1,fdt*6), lon:a.rawV.lon+(nv.lon-a.rawV.lon)*Math.min(1,fdt*6), alt:a.rawV.alt+(nv.alt-a.rawV.alt)*Math.min(1,fdt*6)} : nv;
+    if (a.rawP && a.rawT && now - a.rawT > 1){
+      const dt = (now - a.rawT)/1000, v = a.rawV;
+      const ex = a.rawP.lat + (v ? v.lat*dt : 0), ey = a.rawP.lon + (v ? v.lon*dt : 0), ez = a.rawP.alt + (v ? v.alt*dt : 0);
+      const jm = Math.hypot((q.lat-ex)*111320, (q.lon-ey)*111320*Math.cos(q.lat*D2R)), lim = 1.5 + Math.max(a.gs*KT, 10)*dt*0.5;
+      if (v && jm > lim && jm < 3000){ a.corr = a.corr || {lat:0,lon:0,alt:0,trk:0};
+        a.corr.lat += ex - q.lat; a.corr.lon += ey - q.lon; a.corr.alt += ez - q.alt; a.corr.trk += angDiff(a.rawP.trk, q.trk); }
+      else { if (jm >= 3000) a.corr = null; a.rawV = {lat:(q.lat-a.rawP.lat)/dt, lon:(q.lon-a.rawP.lon)/dt, alt:(q.alt-a.rawP.alt)/dt}; }
     }
+    a.rawT = now;
     a.rawP = q;
     if (a.corr){ const c = a.corr, f = Math.exp(-fdt/0.9); q = {lat:q.lat+c.lat, lon:q.lon+c.lon, alt:q.alt+c.alt, trk:q.trk+c.trk};
       c.lat *= f; c.lon *= f; c.alt *= f; c.trk *= f; if (Math.abs(c.lat) + Math.abs(c.lon) < 2e-8 && Math.abs(c.trk) < 0.05) a.corr = null; }
@@ -1832,7 +1832,7 @@ function runwayEvent(a, kind){
   a.evt = {kind, rwy:r.id, apt:r.apt, t:now};
   if (APT.all || r.apt === APT.id) setTimeout(() => toast(a, kind, r), a.hist ? DELAY : 0);   // in step with the delayed picture
 }
-Object.assign(window.MEMV, {playPos, snapTaxi, DELAY, runwayAt, runwayEvent, mergeSwim, routes});
+Object.assign(window.MEMV, {viewer, playPos, snapTaxi, DELAY, runwayAt, runwayEvent, mergeSwim, routes});
 function evtText(a){
   const e = a.evt; if (!e || Date.now() - e.t > 20*60000) return '';
   const m = Math.floor((Date.now() - e.t)/60000);
