@@ -129,7 +129,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 <div id="top">
   <div id="brand">
     <svg viewBox="0 0 34 22" aria-hidden="true"><path d="M2 20 L14 4 L17 8 L9 20Z" fill="#f1ede6"/><path d="M13 20 L22 7 L32 20Z" fill="#f1ede6" opacity=".55"/><circle cx="26" cy="5" r="4" fill="#f2c46b"/></svg>
-    <select id="apt" aria-label="Airport"><option value="KMEM">KMEM</option><option value="KNQA">KNQA</option><option value="2M8">2M8</option><option value="M01">M01</option><option value="ALL">All Shelby</option></select>
+    <select id="apt" aria-label="Airport"><option value="KMEM">KMEM</option><option value="KNQA">KNQA</option><option value="2M8">2M8</option><option value="M01">M01</option><option value="KOLV">KOLV</option><option value="ALL">All area</option></select>
   </div>
   <div class="seg"><button id="b2d">2D</button><button id="b3d" class="on">3D</button></div>
   <button id="bTower" title="View from the tower">Tower</button>
@@ -211,10 +211,13 @@ const AIRPORTS = {
   '2M8':{id:'2M8', name:'Charles W. Baker', iata:null, lat:35.2784804, lon:-89.9329966, elevFt:247, big:false, edge:'MIRL', cl:false, w:23,
     rwys:[{a:{id:'18',lat:35.28383,lon:-89.93097,el:246.8,app:null,papi:2,gs:4},b:{id:'36',lat:35.27425,lon:-89.93187,el:242.3,app:null,papi:2,gs:4},tdz:false}]},
   M01:{id:'M01', name:'General DeWitt Spain', iata:null, lat:35.2006925, lon:-90.0539753, elevFt:225, big:false, edge:'MIRL', cl:false, w:23,
-    rwys:[{a:{id:'17',lat:35.205769,lon:-90.055453,el:224.8,app:null,reil:true,papi:2,gs:4},b:{id:'35',lat:35.195617,lon:-90.052498,el:224.8,app:null,reil:true,papi:2,gs:4},tdz:false}]}
+    rwys:[{a:{id:'17',lat:35.205769,lon:-90.055453,el:224.8,app:null,reil:true,papi:2,gs:4},b:{id:'35',lat:35.195617,lon:-90.052498,el:224.8,app:null,reil:true,papi:2,gs:4},tdz:false}]},
+  // Olive Branch, Mississippi: 6,000 x 100 ft, HIRL, MALSR on 18, REIL on 36, 4-box VASI both ends (drawn as PAPI-style boxes)
+  KOLV:{id:'KOLV', name:'Olive Branch', iata:'OLV', lat:34.978750, lon:-89.786861, elevFt:402, big:false, edge:'HIRL', cl:false, w:30,
+    rwys:[{a:{id:'18',lat:34.986995,lon:-89.786930,el:401.2,app:'MALSR',papi:4,gs:3},b:{id:'36',lat:34.970512,lon:-89.786768,el:394.1,app:null,reil:true,papi:4,gs:3},tdz:false}]}
 };
 const APT_LIST = Object.values(AIRPORTS);
-const SHELBY = {id:'ALL', name:'All Shelby County', lat:35.20, lon:-89.95, all:true};
+const AREA = {id:'ALL', name:'All Memphis-area airports', lat:35.16, lon:-89.92, all:true};
 let APT = AIRPORTS.KMEM;
 const LANDMARKS = [
   ['Graceland',35.0476,-90.0260],['FedExForum',35.1382,-90.0506],['Bass Pro Pyramid',35.1556,-90.0517],
@@ -1060,7 +1063,7 @@ async function poll(){
   for (const r of res){ if (r.status !== 'fulfilled') continue; ok++;
     for (const s of (r.value.ac || r.value.aircraft || [])){ const k = String(s.hex||'').toLowerCase().replace(/^~/,''); if (!k) continue;
       const cur = best.get(k); if (!cur || (Number(s.seen_pos) || 0) < (Number(cur.seen_pos) || 0)) best.set(k, s); } }
-  if (ok){ ingest([...best.values()]); fails = 0; if (!LOAD.flights) loadStep('flights'); $('dot').className = ''; $('stxt').textContent = `Live · ${[...ac.values()].filter(x=>x.mem).length} ${APT.all ? 'Shelby County' : APT.id} flights`; }
+  if (ok){ ingest([...best.values()]); fails = 0; if (!LOAD.flights) loadStep('flights'); $('dot').className = ''; $('stxt').textContent = `Live · ${[...ac.values()].filter(x=>x.mem).length} ${APT.all ? 'Memphis area' : APT.id} flights`; }
   else { fails++; if (fails > 2){ $('dot').className = 'err'; $('stxt').textContent = 'Reconnecting'; } }
   setTimeout(poll, fails ? Math.min(30000, 5000*fails) : CONFIG.POLL_MS);
 }
@@ -1145,7 +1148,7 @@ function ingest(list){
 
 // The route database stores one leg per flight number. A multi-stop flight (FDX82 Tokyo-Anchorage-Memphis)
 // can come back as a different leg: if the plane is here, show the leg that touches this airport.
-const APT_CITY = {KMEM:'Memphis', KNQA:'Millington', '2M8':'Millington', M01:'Memphis'};
+const APT_CITY = {KMEM:'Memphis', KNQA:'Millington', '2M8':'Millington', M01:'Memphis', KOLV:'Olive Branch'};
 // The free route database is crowd-sourced and often stale (FedEx reuses flight numbers on different city pairs),
 // so a route is only shown when it agrees with where the plane is actually flying. Otherwise the far end is "unknown".
 function legFor(a){
@@ -1226,8 +1229,8 @@ function renderList(){
     li.append(chip,cs,ph,sub); li.onclick = () => select(a);
     ul.append(li);
   }
-  if (!rows.length){ const li = document.createElement('li'); li.style.cursor='default'; li.style.display='block'; li.style.color='var(--dim)'; li.textContent = ac.size ? `No ${APT.all ? 'Shelby County' : APT.name} arrivals or departures right now. ${ac.size} aircraft are in the area.${APT.id==='KMEM' ? " FedEx's overnight push usually starts around 10:30 PM." : ''}` : 'Waiting for live data…'; ul.append(li); }
-  $('count').textContent = filters.all ? `${rows.length} aircraft within ${CONFIG.RADIUS_NM} nm of KMEM` : `${rows.length} ${APT.all ? 'Shelby County' : APT.id} arrivals, departures and ground traffic`;
+  if (!rows.length){ const li = document.createElement('li'); li.style.cursor='default'; li.style.display='block'; li.style.color='var(--dim)'; li.textContent = ac.size ? `No ${APT.all ? 'Memphis area' : APT.name} arrivals or departures right now. ${ac.size} aircraft are in the area.${APT.id==='KMEM' ? " FedEx's overnight push usually starts around 10:30 PM." : ''}` : 'Waiting for live data…'; ul.append(li); }
+  $('count').textContent = filters.all ? `${rows.length} aircraft within ${CONFIG.RADIUS_NM} nm of KMEM` : `${rows.length} ${APT.all ? 'Memphis area' : APT.id} arrivals, departures and ground traffic`;
 }
 const fmtAlt = a => a.ground ? 'GROUND' : Math.round(a.disp ? a.disp.alt : a.altFt).toLocaleString()+' FT';
 function drawCallout(){
@@ -1429,8 +1432,9 @@ document.addEventListener('keydown', e => {
 setInterval(()=>{ $('clock').firstChild.textContent = new Date().toISOString().slice(11,19)+' '; },1000);
 if (innerWidth < 820) $('panel').classList.add('hide');
 /* ===================== WEATHER (METAR / TAF) ===================== */
-// KMEM/KNQA from aviationweather.gov; the AWOS at 2M8 and M01 via Iowa State's mesonet.
-const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem'};
+// KMEM/KNQA from aviationweather.gov; the AWOS at 2M8, M01 and KOLV via Iowa State's mesonet.
+const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem', KOLV:'iem'};
+const IEM_STN = {KOLV:['OLV', 'MS_ASOS']};   // Mississippi network; the others are in Tennessee's
 const TAF_STATIONS = ['KMEM'];
 const wxCache = {};
 async function cached(k, fn){ const c = wxCache[k]; if (c && Date.now()-c.t < 4*60000) return c.v; const v = await fn(); wxCache[k] = {t:Date.now(), v}; return v; }
@@ -1442,7 +1446,8 @@ function findRaw(o){ // first METAR-looking string anywhere in a JSON document
 async function getMetar(id){
   return cached('m'+id, async () => {
     if (WX_SRC[id] === 'iem'){
-      const r = await fetch(`/api/iem/json/current.py?station=${encodeURIComponent(id)}&network=TN_ASOS`, {cache:'no-store'});
+      const [stn, net] = IEM_STN[id] || [id, 'TN_ASOS'];
+      const r = await fetch(`/api/iem/json/current.py?station=${encodeURIComponent(stn)}&network=${net}`, {cache:'no-store'});
       if (!r.ok) throw new Error('HTTP '+r.status); return findRaw(await r.json());
     }
     const r = await fetch(`/api/wx/metar?ids=${id}&format=json`, {cache:'no-store'});
@@ -1645,8 +1650,8 @@ function overheadUrl(ap){
 }
 let loaderShown = true;
 function showLoader(ap){
-  $('ldImg').src = (ap.id === 'KMEM' && !ap.all) ? 'loading-kmem.jpg' : overheadUrl(ap); $('ldName').textContent = ap.all ? 'Shelby County' : ap.id;
-  $('ldTxt').textContent = `${ap.all ? 'KMEM · KNQA · 2M8 · M01' : ap.name} · loading live 3D view…`;
+  $('ldImg').src = (ap.id === 'KMEM' && !ap.all) ? 'loading-kmem.jpg' : overheadUrl(ap); $('ldName').textContent = ap.all ? 'Memphis area' : ap.id;
+  $('ldTxt').textContent = `${ap.all ? 'KMEM · KNQA · 2M8 · M01 · KOLV' : ap.name} · loading live 3D view…`;
   $('loader').classList.remove('done'); loaderShown = true; $('ldBar').style.width = '15%';
   updateLoader();
   clearTimeout(showLoader.t); showLoader.t = setTimeout(hideLoader, 45000);   // never wait forever
@@ -1665,7 +1670,7 @@ function updateLoader(){
   $('ldBar').style.width = Math.max(4, pct*100).toFixed(0) + '%';
   const step = !LOAD.tiles ? 'Loading the 3D city' : LOAD.models < MODEL_FILES.length ? `Loading aircraft models ${LOAD.models}/${MODEL_FILES.length}`
     : !LOAD.map ? 'Loading taxiways and gates' : !LOAD.roads ? 'Loading road traffic' : !LOAD.flights ? 'Getting live flights' : 'Ready';
-  if (loaderShown) $('ldTxt').textContent = `${APT.all ? 'Shelby County' : APT.name} · ${step}…`;
+  if (loaderShown) $('ldTxt').textContent = `${APT.all ? 'Memphis area' : APT.name} · ${step}…`;
   if (pct >= 0.999) setTimeout(hideLoader, 300);
 }
 // Load every aircraft model once, up front, and keep it: later planes reuse the cached geometry and
@@ -1809,7 +1814,7 @@ function updateOrbit(fdt){
 }
 
 function setApt(id, fly=true){
-  APT = id === 'ALL' ? SHELBY : (AIRPORTS[id] || AIRPORTS.KMEM);
+  APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KMEM);
   $('apt').value = APT.id; try{ localStorage.setItem('memApt', APT.id); }catch(e){}
   if (location.hash !== '#'+APT.id.toLowerCase()) history.replaceState(null,'','#'+APT.id.toLowerCase());
   $('bTower').title = (APT.big || APT.all) ? 'View from the tower' : 'View from beside the runway';
