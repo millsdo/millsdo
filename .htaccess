@@ -1,10 +1,11 @@
 # MEM Approach on Hostinger (Apache / LiteSpeed)
 RewriteEngine On
+RewriteRule ^api/swim$ swim.php [L]
 RewriteRule ^api/(adsb|adsbfi|wx|iem|routes)/(.*)$ api.php?svc=$1&path=$2 [QSA,L]
 RewriteRule ^api/osm$ api.php?svc=osm [QSA,L]
 
 # Keep tools and notes off the public site
-RewriteRule ^(tools/|README\.md|_redirects|_headers) - [F,L]
+RewriteRule ^(tools/|relay/|README\.md|_redirects|_headers|swim-token\.php|data/.*\.tmp) - [F,L]
 
 AddType model/gltf-binary .glb
 <IfModule mod_headers.c>

@@ -199,7 +199,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   <div id="live">
     <div class="s"><i id="dot"></i><span id="stxt">Connecting</span></div>
     <div id="clock">--:--:-- <small>UTC</small></div>
-    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri</div>
+    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri · Not for operational use</div>
   </div>
 </div>
 
@@ -1126,9 +1126,39 @@ scene.postRender.addEventListener(drawCallout);
 
 /* ===================== FEED ===================== */
 let feedIdx = 0, fails = 0; const feedSkew = [];
+// Airport surface radar and terminal flight plans (our own relay server). On the ground at Memphis these
+// positions replace the ADS-B ones: radar sees every aircraft on the airport, about once a second.
+let swimSkew = null, swimLive = false;
+function mergeSwim(sw, best){
+  const recv = Date.now(), o = recv - sw.t; swimSkew = swimSkew == null ? o : Math.min(o, swimSkew + 2);
+  swimLive = true;
+  const byCs = new Map(); for (const [k, s] of best) { const c = String(s.flight || '').trim().toUpperCase(); if (c) byCs.set(c, k); }
+  for (const a of ac.values()) if (a.cs && !byCs.has(a.cs)) byCs.set(a.cs, a.hex);
+  for (const g of (sw.ground || [])){
+    if (!Number.isFinite(g.lat) || !Number.isFinite(g.lon) || (g.age ?? 0) > 6000) continue;
+    const hex = g.hex || byCs.get(g.cs) || ('faa' + String(g.id).replace(/\W/g, ''));
+    const prev = best.get(hex) || {};
+    const fe = KMEM.elevFt, onGround = !Number.isFinite(g.alt) || g.alt - fe < 150;
+    best.set(hex, Object.assign({}, prev, {
+      hex, flight: g.cs, t: prev.t || g.type || '', lat: g.lat, lon: g.lon,
+      alt_baro: onGround ? 'ground' : g.alt, gs: Number.isFinite(g.spd) ? g.spd : prev.gs || 0,
+      track: Number.isFinite(g.hdg) ? g.hdg : (prev.track ?? 0), seen_pos: 0, _t: sw.t + swimSkew - (g.age || 0), _radar: true
+    }));
+    if (g.dep && g.dest) setPlanRoute(g.cs, g.dep, g.dest);
+  }
+  for (const [cs, p] of Object.entries(sw.plans || {})) if (p.dep && p.dest) setPlanRoute(cs, p.dep, p.dest);
+}
+function setPlanRoute(cs, dep, dest){
+  const icao = x => /^[A-Z]{3}$/.test(x) ? 'K' + x : x;
+  const d = icao(dep), a = icao(dest), cur = routes.get(cs);
+  if (cur && cur.filed && cur.icao === d + '-' + a) return;
+  routes.set(cs, {txt:`${d} → ${a}`, icao:`${d}-${a}`, cities:`${d} → ${a}`, filed:true});
+}
 async function poll(){
   // Merge every feed: for each aircraft keep the freshest position report from any network
+  const swimP = fetch('/api/swim', {cache:'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
   const res = await Promise.allSettled(FEEDS.map(u => fetch(u, {cache:'no-store'}).then(r => { if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); })));
+  const swim = await swimP;
   const best = new Map(); let ok = 0;
   res.forEach((r, fi) => { if (r.status !== 'fulfilled') return; ok++;
     // When was each position actually reported? The relay caches responses for a few seconds, so "now minus
@@ -1140,6 +1170,7 @@ async function poll(){
     for (const s of (r.value.ac || r.value.aircraft || [])){ const k = String(s.hex||'').toLowerCase().replace(/^~/,''); if (!k) continue;
       s._t = (fnow ? fnow + feedSkew[fi] : recv) - (Number(s.seen_pos) || 0)*1000;
       const cur = best.get(k); if (!cur || s._t > cur._t) best.set(k, s); } });
+  if (swim && !swim.stale && swim.t) mergeSwim(swim, best);
   if (ok){ ingest([...best.values()]); fails = 0; if (!LOAD.flights) loadStep('flights'); $('dot').className = ''; $('stxt').textContent = `Live · ${[...ac.values()].filter(x=>x.mem).length} ${APT.all ? 'Memphis area' : APT.id} flights`; }
   else { fails++; if (fails > 2){ $('dot').className = 'err'; $('stxt').textContent = 'Reconnecting'; } }
   setTimeout(poll, fails ? Math.min(30000, 5000*fails) : CONFIG.POLL_MS);
@@ -1236,6 +1267,7 @@ const APT_CITY = {KMEM:'Memphis', KNQA:'Millington', '2M8':'Millington', M01:'Me
 // so a route is only shown when it agrees with where the plane is actually flying. Otherwise the far end is "unknown".
 function legFor(a){
   const r = routes.get(a.cs); if (!r || !r.icao) return r ? {icao:r.txt.replace(/ → /g,'-'), cities:'', tag:'UNVERIFIED'} : null;
+  if (r.filed) return {icao:r.icao, cities:r.cities, tag:'FILED PLAN'};
   const here = a.mem || (a.near && a.ndist < 15 ? a.near.id : null);
   const [o, d] = r.icao.split('-'), [oc, dc] = (r.cities || ' → ').split(' → ');
   if (!here) return {icao:r.icao, cities:r.cities, tag:'UNVERIFIED'};
@@ -1280,6 +1312,7 @@ async function routeTick(){
       const city = ap => String(ap.municipality || ap.name || code(ap)).split(',')[0].split('/')[0].trim();
       const icao = ap => ap.icao_code || code(ap);
       const pt = ap => Number.isFinite(+ap.latitude) && Number.isFinite(+ap.longitude) ? {lat:+ap.latitude, lon:+ap.longitude} : null;
+      if (routes.get(c) && routes.get(c).filed) continue;
       routes.set(c, {txt:`${code(fr.origin)} → ${code(fr.destination)}`, icao:`${icao(fr.origin)}-${icao(fr.destination)}`, cities:`${city(fr.origin)} → ${city(fr.destination)}`, likely:true, op:pt(fr.origin), dp:pt(fr.destination)});
     }catch(e){ /* routes are optional */ }
   }
@@ -1709,7 +1742,7 @@ function runwayEvent(a, kind){
   a.evt = {kind, rwy:r.id, apt:r.apt, t:now};
   if (APT.all || r.apt === APT.id) toast(a, kind, r);
 }
-Object.assign(window.MEMV, {runwayAt, runwayEvent});
+Object.assign(window.MEMV, {runwayAt, runwayEvent, mergeSwim, routes});
 function evtText(a){
   const e = a.evt; if (!e || Date.now() - e.t > 20*60000) return '';
   const m = Math.floor((Date.now() - e.t)/60000);

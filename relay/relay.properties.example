@@ -1,0 +1,13 @@
+# MEM Approach FAA SWIM relay settings
+jms.url=tcps://ems4.swim.faa.gov:55443
+jms.vpn=STDDS
+jms.user=millsdo.gmail.com
+# Your SWIFT Portal connection password (from the subscription page). Keep this file private.
+jms.password=PASTE_SWIFT_CONNECTION_PASSWORD_HERE
+jms.cf=millsdo.gmail.com.CF
+jms.queue=millsdo.gmail.com.STDDS.2d7f00c3-c4ca-4a8c-9d0e-2c6e74484f2b.OUT
+post.url=https://memapproach.com/api/swim
+post.token=PASTE_SITE_TOKEN_HERE
+# save the first N raw messages to ./samples (used to check the message format)
+dump=200
+ssl.validate=true
