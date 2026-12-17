@@ -547,7 +547,7 @@ const LSCALE = new Cesium.NearFarScalar(250, 1.7, 40000, 0.35), LFADE = new Cesi
 function light(x,y,el,color,size=3.5){
   const [lat,lon] = toLL(x,y);
   const p = lights.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,hEl(el)+0.6), color, pixelSize:size,
-    scaleByDistance:LSCALE, translucencyByDistance:LFADE, disableDepthTestDistance:2500});
+    scaleByDistance:LSCALE, translucencyByDistance:LFADE, disableDepthTestDistance:10000});   // the 3D ground isn't precise enough to depth-test lights at range
   p._ll = [lat, lon]; return p;
 }
 const flashers = [], papis = [], reils = [];
@@ -751,7 +751,7 @@ async function snapLights(){
     const chunk = all.slice(i, i + 300);
     try{
       const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p._ll[1], p._ll[0])));
-      res.forEach((c, k) => { const p = chunk[k]; if (c && Number.isFinite(c.height)){ const est = groundAt(p._ll[0], p._ll[1]); if (Math.abs(c.height - est) < 30){ p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], c.height + 0.4); p._snapped = true; } } });
+      res.forEach((c, k) => { const p = chunk[k]; if (c && Number.isFinite(c.height)){ const est = groundAt(p._ll[0], p._ll[1]); if (Math.abs(c.height - est) < 30){ p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], c.height + 0.9); p._snapped = true; } } });
     }catch(e){ break; }
   }
   for (const pp of papis){ if (pp.pt._snapped){ pp.cart = pp.pt.position; pp.h = null; } }
