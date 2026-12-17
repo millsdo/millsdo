@@ -25,6 +25,17 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #brand svg{width:34px;height:22px}
 #apt{font-weight:800;font-size:18px;letter-spacing:.06em;background:transparent;border:0;padding:0 20px 0 0;min-height:auto;appearance:none;text-shadow:0 1px 6px #000;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 7px) 55%,calc(100% - 1px) 55%;background-size:6px 6px;background-repeat:no-repeat}
 #apt option{background:#222;font-size:15px}
+#opts{position:fixed;top:62px;right:12px;z-index:8;background:var(--bar);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:240px;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#opts h4{margin:0 0 8px;font-size:12px;letter-spacing:.12em;color:var(--dim)}
+#opts label{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:7px 0;font-size:14px;cursor:pointer;border-top:1px solid rgba(255,255,255,.06)}
+#opts label:first-of-type{border-top:0}
+#opts input{width:38px;height:22px;appearance:none;background:#444;border-radius:11px;position:relative;cursor:pointer;flex:none;transition:background .2s}
+#opts input::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+#opts input:checked{background:var(--amb)}#opts input:checked::after{left:19px}
+#aptTip{position:fixed;z-index:9;top:52px;left:14px;max-width:270px;background:#f2c46b;color:#141414;border-radius:12px;padding:12px 14px 12px;font-size:14px;line-height:1.35;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#aptTip::before{content:'';position:absolute;top:-9px;left:62px;border:9px solid transparent;border-top:0;border-bottom-color:#f2c46b}
+#aptTip b{display:block;font-size:15px;margin-bottom:3px}
+#aptTip button{margin-top:10px;background:#141414;color:#f2c46b;border:0;border-radius:8px;padding:7px 14px;font-weight:800;cursor:pointer}
 .seg{display:flex;background:var(--bar);border:1px solid var(--line);border-radius:12px;padding:3px}
 .seg button{border:0;background:transparent;border-radius:9px;min-height:34px;padding:4px 12px}
 .seg button.on{background:var(--amb);color:#16161a}
@@ -139,8 +150,20 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     <option value="night">Light: night</option>
     <option value="noon">Light: midday</option>
   </select>
+  <button id="bOpt" title="Display options" aria-expanded="false">Options</button>
   <button id="bList">Flights</button>
 </div>
+<div id="opts" hidden>
+  <h4>DISPLAY OPTIONS</h4>
+  <label>Flight trail (selected plane)<input type="checkbox" data-opt="trail"></label>
+  <label>Flight tags<input type="checkbox" data-opt="tags"></label>
+  <label>Landing &amp; takeoff popups<input type="checkbox" data-opt="toasts"></label>
+  <label>Airport vehicles (MX/OPS trucks)<input type="checkbox" data-opt="vehicles"></label>
+  <label>Road traffic<input type="checkbox" data-opt="cars"></label>
+  <label>Weather effects (clouds, rain, fog)<input type="checkbox" data-opt="wx"></label>
+  <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
+</div>
+<div id="aptTip" hidden role="dialog"><b>Change the airport here</b>Tap the airport name in the top left corner to switch between KMEM, KNQA, 2M8, M01, KOLV or all area airports.<br><button id="aptTipOk">Got it</button></div>
 
 <div id="wx" hidden tabindex="0" role="button" aria-expanded="false" title="Tap for raw METAR and TAF"><div class="top" id="wxTop"></div><div class="more"><h4 id="wxMh">METAR</h4><pre id="wxRaw"></pre><h4 id="wxTh">TAF</h4><pre id="wxTaf"></pre><div class="note">Sources: aviationweather.gov (KMEM, KNQA, TAF) and Iowa Environmental Mesonet (2M8, M01 AWOS). Not for flight planning.</div></div></div>
 
@@ -527,7 +550,7 @@ function updateDaylight(){
   const L = (0.14 + 0.86 * k*k*(3-2*k)) * WX.dim; tileShade.setUniform('u_light', L); WX.light = L;
   if (WX.clouds) for (let i = 0; i < WX.clouds.length; i++) WX.clouds.get(i).brightness = Math.max(0.12, L*1.05);
   dimLights(0.62 + 0.38 * k);   // airport lights a bit softer once it's dark
-  try{ lights.show = k < 0.8; }catch(e){}   // runway and taxiway lights switch on from dusk to dawn
+  try{ lights.show = OPT.lights && k < 0.8; }catch(e){}   // runway and taxiway lights switch on from dusk to dawn
 }
 let lightDim = 1, lightN = 0;
 function dimLights(f){
@@ -1009,6 +1032,9 @@ const hpr = new Cesium.HeadingPitchRoll();
 const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(0.001,0.001,0.001);
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
+// Display options, saved per browser
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:true, lights:true},
+  (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
 function tagColor(a){
   if (a.ground || a.sim) return TAG_GND;
   const p = a.phase || '';
@@ -1023,7 +1049,7 @@ function makeEntity(a){
     id:a.hex,
     position:new Cesium.CallbackProperty(()=>a.cart,false),
     orientation:new Cesium.CallbackProperty(()=>a.q,false),
-    model:{uri:new Cesium.CallbackProperty(()=>a.uri,false), scale:new Cesium.CallbackProperty(()=>a.mscale,false),
+    model:{show:new Cesium.CallbackProperty(()=>OPT.vehicles || !isVehicle(a),false), uri:new Cesium.CallbackProperty(()=>a.uri,false), scale:new Cesium.CallbackProperty(()=>a.mscale,false),
       minimumPixelSize: isVehicle(a) ? 12 : 34, maximumScale:4000,
       nodeTransformations:{gear:new Cesium.NodeTransformationProperty({scale:new Cesium.CallbackProperty(()=>a.gearDown ? GEAR_DOWN : GEAR_UP, false)})},
       silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
@@ -1034,7 +1060,7 @@ function makeEntity(a){
       fillColor:new Cesium.CallbackProperty(()=>tagColor(a),false), style:Cesium.LabelStyle.FILL,
       showBackground:true, backgroundColor:Cesium.Color.fromCssColorString('rgba(0,0,0,0.93)'), backgroundPadding: LOW_POWER ? new Cesium.Cartesian2(3,1) : new Cesium.Cartesian2(7,4),
       scaleByDistance: LOW_POWER ? new Cesium.NearFarScalar(800, 1, 25000, 0.7) : new Cesium.NearFarScalar(1500, 1, 40000, 0.8),
-      pixelOffset:new Cesium.Cartesian2(0, LOW_POWER ? -20 : -30), show:new Cesium.CallbackProperty(()=>a!==selected,false),
+      pixelOffset:new Cesium.Cartesian2(0, LOW_POWER ? -20 : -30), show:new Cesium.CallbackProperty(()=>OPT.tags && a!==selected && (OPT.vehicles || !isVehicle(a)),false),
       distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,70000), disableDepthTestDistance:Number.POSITIVE_INFINITY},
     // trail only for the clicked plane; plain (non-callback) values so Cesium doesn't rebuild every trail every frame
     polyline:{positions:[], show:false, width:3, material:Cesium.Color.fromCssColorString('#f2c46b')}
@@ -1170,7 +1196,7 @@ function ingest(list){
     }
     a.trail.push(Cesium.Cartesian3.fromDegrees(a.lon,a.lat,(a.ground?groundAt(a.lat,a.lon):Math.max(groundAt(a.lat,a.lon),altToH(a.altFt)))+(a.lift||0)));
     if (a.trail.length > 120) a.trail.shift();
-    if (a.entity && a === selected && a.trail.length > 1) a.entity.polyline.positions = a.trail.slice();
+    if (a.entity && a === selected && OPT.trail && a.trail.length > 1) a.entity.polyline.positions = a.trail.slice();
     if (/^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
   // A plane on final that drops off the feed keeps flying its approach until touchdown, then rolls out and taxis
@@ -1325,7 +1351,7 @@ function drawCallout(){
 }
 function select(a){
   if (selected && selected !== a && selected.entity) selected.entity.polyline.show = false;
-  selected = a; if (a.entity){ if (a.trail.length > 1) a.entity.polyline.positions = a.trail.slice(); a.entity.polyline.show = true; } $('sel').style.display = 'flex';
+  selected = a; if (a.entity && OPT.trail){ if (a.trail.length > 1) a.entity.polyline.positions = a.trail.slice(); a.entity.polyline.show = true; } $('sel').style.display = 'flex';
   $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`;
   if (innerWidth < 820) $('panel').classList.add('hide');
   setCam($('cam').value);
@@ -1621,14 +1647,14 @@ function applyWeather(o, id){
   const visSM = o.visib ?? 10, obscured = /BR|FG|HZ|FU|DU/.test(o.wx || '');
   if (visSM < 10 || obscured){
     const V = Math.max(150, Math.min(visSM, 10)*1609 * (visSM >= 10 ? 2.2 : 1));   // 10+ SM haze: keep it light
-    WX.k = 3.912 / V; WX.max = /FG/.test(o.wx || '') ? 0.96 : 0.9; hazeStage.enabled = true;
-  } else { WX.k = 0; hazeStage.enabled = false; }
+    WX.k = 3.912 / V; WX.max = /FG/.test(o.wx || '') ? 0.96 : 0.9; WX.hazeOn = true; hazeStage.enabled = OPT.wx;
+  } else { WX.k = 0; WX.hazeOn = false; hazeStage.enabled = false; }
   const wx = o.wx || '', heavy = /\+/.test(wx) ? 1.25 : /-/.test(wx) ? 0.55 : 0.85;
   WX.rain = /RA|DZ|TS|SHRA/.test(wx) && !/SN/.test(wx) ? heavy : 0;
   WX.snow = /SN|PL|GS/.test(wx) ? heavy : 0;
-  precipStage.enabled = (WX.rain + WX.snow) > 0;
+  WX.precipOn = (WX.rain + WX.snow) > 0; precipStage.enabled = WX.precipOn && OPT.wx;
   const cover = o.clouds.map(c => c.cover);
-  WX.dim = (cover.includes('OVC') || cover.includes('VV') ? 0.74 : cover.includes('BKN') ? 0.86 : 1) * (precipStage.enabled ? 0.9 : 1);
+  WX.dimRaw = (cover.includes('OVC') || cover.includes('VV') ? 0.74 : cover.includes('BKN') ? 0.86 : 1) * (WX.precipOn ? 0.9 : 1); WX.dim = OPT.wx ? WX.dimRaw : 1;
   // cloud layers below 12,000 ft around the airport (seeded, so they don't jump around between updates)
   if (WX.clouds){ scene.primitives.remove(WX.clouds); WX.clouds = null; }
   const layers = o.clouds.filter(c => c.base <= 12000 && c.cover !== 'VV');
@@ -1648,7 +1674,7 @@ function applyWeather(o, id){
           brightness:Math.max(0.12, WX.light*1.05)});
       }
     }
-    WX.clouds = scene.primitives.add(cc);
+    WX.clouds = scene.primitives.add(cc); WX.clouds.show = OPT.wx;
   }
   updateDaylight();
 }
@@ -1690,7 +1716,7 @@ function evtText(a){
   return `${e.kind === 'Landed' ? 'LANDED' : 'DEPARTED'} ${e.rwy}${m ? ' ' + m + 'M AGO' : ''}`;
 }
 function toast(a, kind, r){
-  const box = $('toasts'); if (!box) return;
+  const box = $('toasts'); if (!box || !OPT.toasts) return;
   const t = document.createElement('div'); t.className = 'toast ' + kind;
   const b = document.createElement('b'); b.textContent = a.cs;
   t.append(b, ` ${kind === 'Landed' ? 'landed on' : 'departed'} runway ${r.id}${APT.all || r.apt !== 'KMEM' ? ' at ' + r.apt : ''}`);
@@ -1745,7 +1771,24 @@ async function preloadModels(){
     loadStep('models', LOAD.models + 1); } };
   await Promise.all([one(), one(), one(), one()]);
 }
-function hideLoader(){ if (!loaderShown) return; loaderShown = false; for (const m of warmModels) m.show = false; orbitNow = true; $('ldBar').style.width = '100%'; setTimeout(() => $('loader').classList.add('done'), 400); }
+function applyOpts(){
+  try{ localStorage.setItem('memOpts', JSON.stringify(OPT)); }catch(e){}
+  if (selected && selected.entity){ selected.entity.polyline.show = OPT.trail; if (OPT.trail && selected.trail.length > 1) selected.entity.polyline.positions = selected.trail.slice(); }
+  hazeStage.enabled = OPT.wx && !!WX.hazeOn; precipStage.enabled = OPT.wx && !!WX.precipOn;
+  if (WX.clouds) WX.clouds.show = OPT.wx; WX.dim = OPT.wx ? (WX.dimRaw ?? 1) : 1;
+  if (!OPT.cars) cars.show = false;
+  updateDaylight(); scene.requestRender && scene.requestRender();
+}
+document.querySelectorAll('#opts input[data-opt]').forEach(cb => {
+  cb.checked = !!OPT[cb.dataset.opt];
+  cb.onchange = () => { OPT[cb.dataset.opt] = cb.checked; applyOpts(); };
+});
+$('bOpt').onclick = e => { e.stopPropagation(); const p = $('opts'); p.hidden = !p.hidden; $('bOpt').setAttribute('aria-expanded', String(!p.hidden)); };
+document.addEventListener('pointerdown', e => { const p = $('opts'); if (!p.hidden && !p.contains(e.target) && e.target !== $('bOpt')) p.hidden = true; });
+// First visit: a note pointing at the airport picker; it stays until "Got it" is clicked
+function showAptTip(){ let seen = false; try{ seen = localStorage.getItem('memAptTip') === '1'; }catch(e){} if (!seen) $('aptTip').hidden = false; }
+$('aptTipOk').onclick = () => { $('aptTip').hidden = true; try{ localStorage.setItem('memAptTip', '1'); }catch(e){} };
+function hideLoader(){ if (!loaderShown) return; loaderShown = false; for (const m of warmModels) m.show = false; orbitNow = true; $('ldBar').style.width = '100%'; setTimeout(() => $('loader').classList.add('done'), 400); setTimeout(showAptTip, 900); }
 
 /* ===================== ROAD TRAFFIC ===================== */
 // Cars on the real highways and main roads around the selected airport (OpenStreetMap), at road-appropriate speeds.
@@ -1825,6 +1868,7 @@ function prepRoad(rd){
 }
 let carSkip = 0, carAcc = 0;
 function updateCars(fdt){
+  cars.show = OPT.cars; if (!OPT.cars) return;
   if (!carList.length) return;
   carAcc += fdt; if ((carSkip++ & 1) === 1) return;              // move cars every other frame
   const dt = carAcc; carAcc = 0;
@@ -1879,7 +1923,7 @@ function setApt(id, fly=true){
 }
 $('apt').onchange = e => setApt(e.target.value);
 { const h = location.hash.slice(1).toUpperCase(); let saved = null; try{ saved = localStorage.getItem('memApt'); }catch(e){}
-  const pick = (h && (AIRPORTS[h] || h==='ALL')) ? h : (saved || 'KMEM'); setApt(pick, false); showLoader(APT); preloadModels(); }
+  const pick = (h && (AIRPORTS[h] || h==='ALL')) ? h : 'KMEM'; /* always start at Memphis unless the link names an airport */ setApt(pick, false); showLoader(APT); preloadModels(); }
 
 overview();
 poll();
