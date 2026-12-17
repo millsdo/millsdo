@@ -12,3 +12,16 @@ site by tools/paint_aal.py on the FlightGear blank textures.
 Boeing 717 (FGMEMBERS/717), Cessna 172P (c172p-team/c172p via FGMEMBERS), Cessna 182S,
 Piper PA-28-161, Piper PA-32 and Cirrus SR22 (FGMEMBERS): FlightGear models, GPL.
 The Delta 717 paint is a simplified livery painted for this site by tools/paint_dal717.py.
+
+Added December 2026 (all GNU GPL v2 or later, from the FlightGear aircraft collection, github.com/FGMEMBERS):
+- erj145_*.glb: Embraer ERJ-145 by Emmanuel Baranger, updates by Buckaroo and Jonathan Redpath (liveries from the same package; plain white derived from them)
+- crj2_*.glb: Bombardier CRJ200 by Joshua Wilson/Nick I, updated by D-ECHO with parts of the CRJ700 family by Ryan Miller and Henning S.
+- e190_blank.glb: Embraer 190 from the E-jet family (FlightGear)
+- cl60.glb: Challenger 650 by Ryan Miller, Henning S. (CRJ700 family), modified by D-ECHO
+- glf5.glb: Gulfstream G550 (FlightGear GulfstreamG550, livery whitened)
+- c750.glb: Cessna Citation X (FlightGear CitationX)
+- c550.glb: Cessna Citation Bravo by Syd Adams
+- fa50.glb: Dassault Falcon 50 by Emmanuel Baranger (livery whitened)
+- be20.glb: Beechcraft King Air by Emmanuel Baranger
+- pc12.glb: Pilatus PC-12 by Emmanuel Baranger
+Some types without a free model are drawn with the closest of these, scaled to the real length.

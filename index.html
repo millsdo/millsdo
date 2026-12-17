@@ -319,7 +319,19 @@ const FLEET = [
   {re:/^B75/,                  len:47, by:{FDX:'b752_fdx', UAL:'b752_ual'}, def:'b752_white'},
   {re:/^(B73[0-7]|B37M)/,      len:34, by:{SWA:'b737_swa', DAL:'b737_dal', AAL:'b738_aal', UAL:'b738_ual'}, def:'b738_blank'},
   {re:/^(B73[89]|B3[89]M|B3XM)/, len:40, by:{DAL:'b738_dal', AAL:'b738_aal', UAL:'b738_ual', SWA:'b737_swa'}, def:'b738_blank'},
+  {re:/^CRJ[12]/,              len:27, sc:0.925, by:{SKW:'crj2_dal', EDV:'crj2_dal', DAL:'crj2_dal'}, def:'crj2_blank'},
   {re:/^CRJ/,                  len:36, by:{SKW:'crj9_skw', EDV:'crj9_skw', DAL:'crj9_skw'}, def:'crj9_blank'},
+  // Embraer ERJ-135/140/145 (one ERJ-145 model, scaled): Envoy = American Eagle, CommuteAir = United Express
+  {re:/^(E45X|E145|E14[05]|E135|E35L)/, len:30, by:{ENY:'erj145_eny', AAL:'erj145_eny', DAL:'erj145_dal', UAL:'erj145_ual', UCA:'erj145_ual', ASQ:'erj145_ual', JIA:'erj145_eny'}, def:'erj145_blank'},
+  {re:/^(E19|E29)/,            len:37, by:{}, def:'e190_blank'},
+  // Business jets and turboprops (FlightGear models; close relatives stand in where no model exists, scaled to length)
+  {re:/^(CL60|CL30|CL35)/,                         len:21, by:{}, def:'cl60'},
+  {re:/^(GLF[456]|GA[5-8]C|GLEX|GL[5-7]T)/,       len:30, by:{}, def:'glf5'},
+  {re:/^(C750|C680|C68A|C700)/,                   len:22, by:{}, def:'c750'},
+  {re:/^(C5[0-6]|C25|C510|C501|LJ|E50P|E55P|HDJT|PRM1|H25)/, len:15, by:{}, def:'c550'},
+  {re:/^(FA[1-8]|F900|F2TH)/,                     len:19, by:{}, def:'fa50'},
+  {re:/^(BE20|BE30|B350|BE9L|BE9T|BE10|B190)/,    len:14, by:{}, def:'be20'},
+  {re:/^PC12/,                                     len:14, by:{}, def:'pc12'},
   {re:/^AT[4-7]/,              len:27, by:{FDX:'atr72f_fdx'}, def:'atr72f_fdx'},
   // Airbus A319/A320/A321 (one A320 model, stretched or shrunk to each length)
   {re:/^A319|^A19N/,           len:34, sc:0.90, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual'}, def:'a320_blank'},
@@ -342,8 +354,15 @@ function realModel(a){
   const t = (a.type||'').toUpperCase(); const f = FLEET.find(x => x.re.test(t)); if (!f) return null;
   let op = (/^([A-Z]{3})\d/.exec(a.cs)||[])[1] || '';
   if (FEEDER.test(a.cs)) op = 'FDX';
-  return {file:f.by[op] || f.def, len:f.len, sc:f.sc || 1};
+  return {file:f.by[op] || f.def, len:f.len, sc:TYPE_SCALE[t] || f.sc || 1};
 }
+// Per-type size, relative to the model it uses (real length / model length)
+const TYPE_SCALE = {E140:0.955, E135:0.884, E35L:0.884, E190:1.012, E195:1.08, E290:1.01, E295:1.09,
+  GLF4:0.92, GLF6:1.04, GA5C:0.93, GA7C:1.15, GA8C:1.1, GLEX:1.04, GL7T:1.16,
+  C680:0.88, C68A:0.87, C700:1.02, C560:1.03, C56X:1.1, C501:0.92, C500:0.92, C525:0.9, C25B:1.08, C25C:1.13, C25M:0.9, C510:0.86,
+  LJ35:1.03, LJ40:1.23, LJ45:1.23, LJ60:1.24, LJ75:1.23, E50P:0.89, E55P:1.1, HDJT:0.9, PRM1:0.97, H25B:1.08, H25C:1.08,
+  FA50:0.975, FA10:0.73, FA20:0.9, F900:1.06, F2TH:1.06, FA7X:1.22, FA8X:1.29, FA6X:1.35,
+  BE20:0.95, BE9L:0.77, BE9T:0.8, BE10:0.87, B190:1.25};
 
 /* ===================== glTF BUILDER ===================== */
 const V = {sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], cr:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]};
