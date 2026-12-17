@@ -15,7 +15,7 @@ if [ -z "$VCN" ]; then
   oci network subnet create -c $C --vcn-id $VCN --cidr-block 10.0.0.0/24 --display-name mem-subnet --dns-label sub --wait-for-state AVAILABLE >/dev/null
 fi
 SUB=$(q oci network subnet list -c $C --vcn-id $VCN --query 'data[0].id')
-[ -f ~/.ssh/mem_relay ] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/mem_relay -q
+[ -f ~/.ssh/mem_relay ] || ssh-keygen -t rsa -b 4096 -N "" -f ~/.ssh/mem_relay -q
 cat > /tmp/mem-ud.sh <<UD
 #!/bin/bash
 apt-get update -y && apt-get install -y git
