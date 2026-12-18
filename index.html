@@ -1334,11 +1334,20 @@ function lightSet(){
     sl:P({color:ACL.wht, pixelSize:6}), sr:P({color:ACL.wht, pixelSize:6}), n:P({color:ACL.nose, pixelSize:6}), g:P({color:ACL.glare, pixelSize:18})};
 }
 const BEAM_ON = [];
+// Lights only once the airplane itself is drawn (while a model file is still downloading, the lights would float on their own)
+let modelVis = null;
+function modelDrawn(a){
+  try{
+    if (!modelVis){ const v = viewer.dataSourceDisplay.defaultDataSource._visualizers || viewer.dataSourceDisplay._defaultDataSource._visualizers; modelVis = v && v.find(x => x._modelHash); if (!modelVis) return true; }
+    const m = modelVis._modelHash[a.entity.id], p = m && m.modelPrimitive;
+    return !!(p && p.ready);
+  }catch(e){ return true; }
+}
 function updateAcLights(now){
   const night = OPT.lights && DAYK < 0.8 && !V2D.on;
   const beams = [];
   for (const a of ac.values()){
-    const vis = night && a.cart && a.disp && a.entity && a.entity.show && !isVehicle(a);
+    const vis = night && a.cart && a.disp && a.entity && a.entity.show && !isVehicle(a) && modelDrawn(a);
     if (!vis){ if (a.lt) for (const k in a.lt) a.lt[k].show = false; continue; }
     const L = a.lt || (a.lt = lightSet());
     const len = (a.scale || 0.8) * 40 * (a.mscale || 1), half = len / 2, span = len * 0.46, ht = Math.max(1.6, len * 0.075);
