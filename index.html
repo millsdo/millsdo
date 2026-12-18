@@ -161,6 +161,13 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   #panel.hide .tools,#panel.hide #list,#panel.hide #count{display:none!important}
   #panel.hide #phandle{border-bottom:0}
 }
+@media (max-width:820px){
+  #bottom{flex-direction:column;align-items:stretch;gap:4px}
+  #sel{order:-1}
+  #selTxt{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;min-width:0;flex:1}
+  #selTxt b{display:inline;overflow:hidden;text-overflow:ellipsis}
+  #sel #bClose{flex:0 0 auto}
+}
 </style>
 </head>
 <body>
@@ -1527,14 +1534,14 @@ function select(a){
   if (selected && selected !== a && selected.entity) selected.entity.polyline.show = false;
   if (V2D.on) V2D.follow = true;
   selected = a; if (a.entity && OPT.trail){ if (a.trail.length > 1) a.entity.polyline.positions = a.trail.slice(); a.entity.polyline.show = true; } $('sel').style.display = 'flex';
-  $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`;
+  $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`; setTimeout(placeWx, 0);
   if (innerWidth < 820) $('panel').classList.add('hide');
   setCam($('cam').value);
   renderList();
 }
 function deselect(){
   if (selected && selected.entity) selected.entity.polyline.show = false;
-  exitTowerLook(); selected = null; $('sel').style.display = 'none';
+  exitTowerLook(); selected = null; $('sel').style.display = 'none'; setTimeout(placeWx, 0);
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
   renderList();
 }
@@ -1629,7 +1636,11 @@ function updateCamera(){
   } else if (camMode === 'tower'){
     if (towerLook) return;
     cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.near = 18;
-    const from = towerCart();
+    let from = towerCart();
+    if (APT.big || APT.all){   // eye at the cab window on the side facing the plane, not over the roof center (looking down hit the tower itself)
+      const c = Cesium.Cartographic.fromCartesian(from), b = brgTo(TOWER.lat, TOWER.lon, {lat:d.lat, lon:d.lon})*D2R, off = 16;
+      from = Cesium.Cartesian3.fromDegrees(TOWER.lon + off*Math.sin(b)/(111320*Math.cos(TOWER.lat*D2R)), TOWER.lat + off*Math.cos(b)/111320, c.height - 4);
+    }
     const dir = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(a.cart,from,new Cesium.Cartesian3()),new Cesium.Cartesian3());
     const up0 = Cesium.Cartesian3.normalize(from,new Cesium.Cartesian3());
     const right = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(dir,up0,new Cesium.Cartesian3()),new Cesium.Cartesian3());
@@ -1830,9 +1841,10 @@ setInterval(()=>{ $('clock').firstChild.textContent = new Date().toISOString().s
 // and show the flight list on first load so it's obvious where it is.
 { const L = document.createElement('label'); L.className = 'mlight'; L.textContent = 'Lighting';
   const sel = $('light').cloneNode(true); sel.id = 'light2'; sel.onchange = e => { $('light').value = e.target.value; setLight(e.target.value); }; L.append(sel); $('opts').append(L); }
-function placeWx(){ if (innerWidth >= 820){ $('wx').style.top = ''; $('toasts').style.top = ''; return; }
+function placeWx(){ if (innerWidth >= 820){ $('wx').style.top = ''; $('toasts').style.top = ''; $('panel').style.bottom = ''; return; }
   const b = $('top').getBoundingClientRect().bottom; $('wx').style.top = Math.round(b + 6) + 'px';
-  const w = $('wx').hidden ? b : $('wx').getBoundingClientRect().bottom; $('toasts').style.top = Math.round(w + 6) + 'px'; }
+  const w = $('wx').hidden ? b : $('wx').getBoundingClientRect().bottom; $('toasts').style.top = Math.round(w + 6) + 'px';
+  $('panel').style.bottom = Math.round(innerHeight - $('bottom').getBoundingClientRect().top + 6) + 'px'; }
 setInterval(placeWx, 2000);
 // Phones: touching the map hides the flight list so the view is clear (Flights brings it back)
 for (const id of ['globe', 'map2d']) $(id).addEventListener('pointerdown', () => { if (innerWidth < 820) $('panel').classList.add('hide'); }, {passive:true});
