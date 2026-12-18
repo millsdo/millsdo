@@ -2126,7 +2126,8 @@ function overview(){
   cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat-0.045,groundAt(m.lat,m.lon)+3200),orientation:{heading:0,pitch:-35*D2R,roll:0},duration:1.8});
 }
 async function towerView(){
-  if (CONFIG.GOOGLE_KEY && towerTop == null) await measureTower();
+  if (CONFIG.GOOGLE_KEY && towerTop == null) measureTower().then(() => { if (towerLook) applyTower(); });   // refine the eye height in the background; don't wait on it
+  orbit = null; orbitNow = false;
   if (selected){ $('cam').value='tower'; setCam('tower'); return; }
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
   scene.screenSpaceCameraController.enableInputs = false; orbit = null;
