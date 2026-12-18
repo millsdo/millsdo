@@ -32,3 +32,5 @@ b763_ups.glb: FlightGear 767-300 (GPL), UPS style paint added by MEM Approach.
 a320_aay.glb: FlightGear A320-family (GPL), Allegiant style paint added by MEM Approach.
 
 b748f_gti.glb, b748f_clx.glb, b748f_white.glb: Boeing 747-8F from FlightGear (https://github.com/FGMEMBERS/747-8i), GPL. Atlas Air and Cargolux paint from the same repository's liveries; white version repainted by MEM Approach.
+
+b190_white.glb: Beechcraft 1900D from FlightGear (https://github.com/FGMEMBERS/b1900d), GPL; repainted plain white by MEM Approach. Also used for the Fairchild Metroliner (SW2-SW5), which has no free model.
