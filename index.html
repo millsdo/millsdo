@@ -771,6 +771,7 @@ async function loadOsm(){
   }
   if (!data){ loadStep('map'); loadOsm.tries = (loadOsm.tries || 0) + 1; if (loadOsm.tries < 8) setTimeout(loadOsm, 15000 * loadOsm.tries); return; }
   const taxiLines = TAXI_LINES = scene.primitives.add(new Cesium.PolylineCollection());
+  setTimeout(() => { taxiShade = -1; shadeTaxiLines(WX.light); }, 1500);
   buildTaxiGraph(data.elements);
   setTimeout(() => { osmReady = true; snapLights(); }, 1500);
   loadStep('map');
