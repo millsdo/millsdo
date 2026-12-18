@@ -600,13 +600,33 @@ if (CONFIG.GOOGLE_KEY){
 }
 // Day/night shading for the photoreal 3D tiles, driven by the sun's elevation at Memphis
 const tileShade = new Cesium.CustomShader({
-  uniforms:{u_light:{type:Cesium.UniformType.FLOAT, value:1.0}},
-  fragmentShaderText:`void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material){
+  uniforms:{u_light:{type:Cesium.UniformType.FLOAT, value:1.0}, u_tp0:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td0:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp1:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td1:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp2:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td2:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp3:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td3:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp4:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td4:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp5:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td5:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp6:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td6:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp7:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td7:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, },
+  fragmentShaderText:`void beam(vec3 p, vec3 lp, vec4 ld, inout vec3 lit){
+    if (ld.w <= 0.0) return;
+    vec3 v = p - lp; float d = length(v); if (d > 140.0 || d < 0.5) return;
+    float c = dot(v / d, ld.xyz);
+    float cone = smoothstep(0.86, 0.975, c);                   // about a 20 degree beam
+    float fall = 1.0 / (1.0 + d * d / 900.0);                  // fades over ~30-90 m
+    lit += vec3(1.0, 0.93, 0.80) * cone * fall * ld.w * 2.2;
+  }
+  void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material){
     vec3 night = vec3(0.50, 0.60, 1.00);                       // moonlit blue cast
     vec3 dusk  = vec3(1.00, 0.78, 0.60);                       // warm low sun
     float l = u_light;
     vec3 tint = l < 0.55 ? mix(night, dusk, smoothstep(0.12, 0.55, l)) : mix(dusk, vec3(1.0), smoothstep(0.55, 1.0, l));
-    material.diffuse *= l * tint;
+    vec3 lit = vec3(0.0);
+    if (l < 0.8){                                               // aircraft taxi and landing lights on the pavement
+      vec3 p = fsInput.attributes.positionWC;
+    beam(p, u_tp0, u_td0, lit);
+    beam(p, u_tp1, u_td1, lit);
+    beam(p, u_tp2, u_td2, lit);
+    beam(p, u_tp3, u_td3, lit);
+    beam(p, u_tp4, u_td4, lit);
+    beam(p, u_tp5, u_td5, lit);
+    beam(p, u_tp6, u_td6, lit);
+    beam(p, u_tp7, u_td7, lit);
+    }
+    material.diffuse = material.diffuse * l * tint + material.diffuse * lit;
   }`});
 function sunElevDeg(){
   try{ const t = viewer.clock.currentTime;
@@ -618,7 +638,7 @@ function sunElevDeg(){
 }
 var WX = {dim:1, light:1, k:0, max:0, rain:0, snow:0, clouds:null, key:''};
 // painted taxiway centerlines: the lines are drawn unlit, so dim them with the daylight or they glow at night
-var TAXI_LINES = null, taxiShade = -1;
+var TAXI_LINES = null, taxiShade = -1, DAYK = 1;
 function shadeTaxiLines(L){
   if (!TAXI_LINES) return; const f = Math.round(Math.min(1, 0.22 + 0.9 * L) * 50) / 50; if (f === taxiShade) return; taxiShade = f;
   const c = new Cesium.Color(0.95 * f, 0.79 * f, 0.30 * f, 0.4 + 0.35 * f);
@@ -629,7 +649,7 @@ function updateDaylight(){
   const L = (0.14 + 0.86 * k*k*(3-2*k)) * WX.dim; tileShade.setUniform('u_light', L); WX.light = L;
   if (WX.clouds) for (let i = 0; i < WX.clouds.length; i++) WX.clouds.get(i).brightness = Math.max(0.12, L*1.05);
   dimLights(0.62 + 0.38 * k);   // airport lights a bit softer once it's dark
-  shadeTaxiLines(L);
+  shadeTaxiLines(L); DAYK = k;
   try{ lights.show = OPT.lights && k < 0.8; }catch(e){}   // runway and taxiway lights switch on from dusk to dawn
 }
 let lightDim = 1, lightN = 0;
@@ -1286,6 +1306,64 @@ function updateAircraft(){
     hpr.heading = (d.trk-90)*D2R; hpr.pitch = a.pitchS*D2R; hpr.roll = a.rollS*D2R;
     a.q = Cesium.Transforms.headingPitchRollQuaternion(a.cart,hpr,undefined,undefined,a.q);
   }
+  try{ updateAcLights(now); }catch(e){}
+}
+
+/* ===================== AIRCRAFT LIGHTS (night) ===================== */
+// Nav lights (red left, green right, white tail), red rotating beacon, white wingtip strobes on the runway and
+// in the air, and a nose taxi/landing light that lights up the pavement ahead (drawn in the 3D tile shader).
+const acPts = scene.primitives.add(new Cesium.PointPrimitiveCollection());
+const ACL = {red:Cesium.Color.fromCssColorString('#ff2b2b'), grn:Cesium.Color.fromCssColorString('#2bff6a'), wht:Cesium.Color.WHITE,
+  nose:Cesium.Color.fromCssColorString('#fff4d6'), glare:Cesium.Color.fromCssColorString('#fff4d6').withAlpha(0.28), off:Cesium.Color.TRANSPARENT};
+const ACSC = new Cesium.NearFarScalar(150, 1.4, 30000, 0.3), _e = new Cesium.Cartesian3(), _n = new Cesium.Cartesian3(), _u = new Cesium.Cartesian3(), _m4 = new Cesium.Matrix4();
+function lightSet(){
+  const P = o => acPts.add(Object.assign({pixelSize:4, scaleByDistance:ACSC, show:false, disableDepthTestDistance:0}, o));
+  return {l:P({color:ACL.red}), r:P({color:ACL.grn}), t:P({color:ACL.wht, pixelSize:3}), b:P({color:ACL.red, pixelSize:5}),
+    sl:P({color:ACL.wht, pixelSize:6}), sr:P({color:ACL.wht, pixelSize:6}), n:P({color:ACL.nose, pixelSize:6}), g:P({color:ACL.glare, pixelSize:18})};
+}
+const BEAM_ON = [];
+function updateAcLights(now){
+  const night = OPT.lights && DAYK < 0.8 && !V2D.on;
+  const beams = [];
+  for (const a of ac.values()){
+    const vis = night && a.cart && a.disp && a.entity && a.entity.show && !isVehicle(a);
+    if (!vis){ if (a.lt) for (const k in a.lt) a.lt[k].show = false; continue; }
+    const L = a.lt || (a.lt = lightSet());
+    const len = (a.scale || 0.8) * 40 * (a.mscale || 1), half = len / 2, span = len * 0.46, ht = Math.max(1.6, len * 0.075);
+    Cesium.Transforms.eastNorthUpToFixedFrame(a.cart, Cesium.Ellipsoid.WGS84, _m4);
+    Cesium.Matrix4.getColumn(_m4, 0, _e); Cesium.Matrix4.getColumn(_m4, 1, _n); Cesium.Matrix4.getColumn(_m4, 2, _u);
+    const h = a.disp.trk * D2R, fx = Math.sin(h), fy = Math.cos(h);
+    const at = (fw, rt, up, k) => {   // a point on the airplane: fw forward, rt to the right, up (meters)
+      const p = L[k].position || new Cesium.Cartesian3();
+      p.x = a.cart.x + _e.x*(fx*fw + fy*rt) + _n.x*(fy*fw - fx*rt) + _u.x*up;
+      p.y = a.cart.y + _e.y*(fx*fw + fy*rt) + _n.y*(fy*fw - fx*rt) + _u.y*up;
+      p.z = a.cart.z + _e.z*(fx*fw + fy*rt) + _n.z*(fy*fw - fx*rt) + _u.z*up;
+      L[k].position = p; L[k].show = true; return p;
+    };
+    const parked = a.ground && a.gs < 2 && !a.sim;
+    at(-half*0.05, -span, ht, 'l'); at(-half*0.05, span, ht, 'r'); at(-half*0.98, 0, ht*1.6, 't');
+    const tb = (now / 1000 + (a.hex.charCodeAt(1) % 7) * 0.13) % 1.1;           // beacon: ~1 flash a second
+    at(half*0.05, 0, ht*1.9, 'b'); L.b.show = !parked && tb < 0.12;
+    const fast = !a.ground || a.gs > 40, ts = (now / 1000 + (a.hex.charCodeAt(2) % 5) * 0.21) % 1.3;   // strobes: double flash
+    at(-half*0.05, -span, ht, 'sl'); at(-half*0.05, span, ht, 'sr');
+    L.sl.show = L.sr.show = fast && (ts < 0.05 || (ts > 0.14 && ts < 0.19));
+    const agl = a.ground ? 0 : (a.altFt - (a.fieldFt ?? KMEM.elevFt));
+    const beamOn = (a.ground && a.gs >= 3) || (!a.ground && agl < 3000);       // taxi light, or landing lights below 3,000 ft
+    at(half*0.9, 0, ht*0.7, 'n'); L.n.show = beamOn; at(half*0.95, 0, ht*0.7, 'g'); L.g.show = beamOn;
+    if (beamOn && agl < 400){
+      const d = Cesium.Cartesian3.distanceSquared(cam.positionWC, a.cart);
+      const pt = a.ground ? -0.10 : -0.16, cp = Math.cos(pt), sp = Math.sin(pt);
+      beams.push({d, p:L.n.position, w: a.ground ? 0.9 : 1.2,
+        dx:_e.x*fx*cp + _n.x*fy*cp + _u.x*sp, dy:_e.y*fx*cp + _n.y*fy*cp + _u.y*sp, dz:_e.z*fx*cp + _n.z*fy*cp + _u.z*sp});
+    }
+  }
+  beams.sort((x, y) => x.d - y.d);
+  for (let i = 0; i < 8; i++){
+    const b = beams[i];
+    if (!b){ if (BEAM_ON[i]){ tileShade.setUniform('u_td'+i, new Cesium.Cartesian4(0, 0, 0, 0)); BEAM_ON[i] = false; } continue; }
+    tileShade.setUniform('u_tp'+i, Cesium.Cartesian3.clone(b.p));
+    tileShade.setUniform('u_td'+i, new Cesium.Cartesian4(b.dx, b.dy, b.dz, b.w)); BEAM_ON[i] = true;
+  }
 }
 { // run right before Cesium updates the entity models, so they're drawn where the camera and tag think they are
   const dsd = viewer.dataSourceDisplay, upd = dsd.update;
@@ -1436,7 +1514,7 @@ function ingest(list){
   }
   for (const [hex,a] of ac) if (!seen.has(hex) && now-a.last > ((a.ground || a.sim || a.landing) ? 900000 : 60000)){
     endTaxi(a);
-    viewer.entities.remove(a.entity); ac.delete(hex); if (selected === a) deselect();
+    viewer.entities.remove(a.entity); if (a.lt) for (const k in a.lt) acPts.remove(a.lt[k]); ac.delete(hex); if (selected === a) deselect();
   }
   renderList();
 }
