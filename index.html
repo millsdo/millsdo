@@ -936,7 +936,7 @@ for (const r of AIRPORTS.KMEM.rwys) for (const [t, o] of [[r.a, r.b], [r.b, r.a]
   const col = Cesium.Color.fromCssColorString('#5fd3ff');
   const ents = [viewer.entities.add({show:false, polyline:{positions:pts, width:2.5, arcType:Cesium.ArcType.NONE,
     material:new Cesium.PolylineDashMaterialProperty({color:col.withAlpha(0.85), gapColor:Cesium.Color.TRANSPARENT, dashLength:18})}})];
-  for (const d of [2, 4, 6, 8, 10]){ const p = llOut(t, back, d), ft = gpFt(t, d);
+  for (const d of [2, 5, 10]){ const p = llOut(t, back, d), ft = gpFt(t, d);
     ents.push(viewer.entities.add({show:false, position:Cesium.Cartesian3.fromDegrees(p.lon, p.lat, altToH(ft)),
       point:{pixelSize:5, color:col, disableDepthTestDistance:Number.POSITIVE_INFINITY},
       label:{text:`${d} NM · ${(Math.round(ft/10)*10).toLocaleString()}`, font:'600 11px "JetBrains Mono", monospace', fillColor:col,
