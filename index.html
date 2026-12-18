@@ -170,7 +170,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 }
 #k3 .gp{color:#ffb347} #k3 .gp.ok{color:#7CFC9A}
 
-#det{position:fixed;left:12px;top:104px;bottom:44px;width:340px;z-index:5;background:rgba(18,18,22,.94);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.5);font-family:"JetBrains Mono",monospace;color:var(--ink)}
+#det{position:fixed;left:12px;top:120px;bottom:100px;width:340px;z-index:5;background:rgba(18,18,22,.94);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.5);font-family:"JetBrains Mono",monospace;color:var(--ink)}
 #det[hidden]{display:none}
 #det .hd{padding:12px 14px 10px;background:#101014;border-bottom:1px solid var(--line);position:relative}
 #det .hd .cs{font-size:22px;font-weight:800;color:var(--amb);letter-spacing:.5px}
@@ -600,7 +600,7 @@ const viewer = new Cesium.Viewer('globe',{
     maximumLevel:19, credit:'Esri, Maxar, Earthstar Geographics'})),
   baseLayerPicker:false, geocoder:false, homeButton:false, sceneModePicker:false, navigationHelpButton:false,
   animation:false, timeline:false, fullscreenButton:false, infoBox:false, selectionIndicator:false,
-  msaaSamples: LOW_POWER ? 1 : 2
+  msaaSamples: LOW_POWER ? 1 : 4
 });
 const scene = viewer.scene, cam = viewer.camera;
 if (LOW_POWER){ scene.postProcessStages.fxaa.enabled = true; }   // full resolution keeps tags sharp
@@ -608,7 +608,10 @@ window.MEMV = {viewer, scene, cam};
 scene.globe.enableLighting = true;
 scene.globe.depthTestAgainstTerrain = false;
 scene.highDynamicRange = false;
-scene.postProcessStages.fxaa.enabled = true;
+// Desktop: draw at the screen's real sharpness (up to 2x on high-density screens) with 4x MSAA edges, and no FXAA blur pass.
+// Phones keep the lighter settings.
+if (!LOW_POWER){ viewer.useBrowserRecommendedResolution = false; const dpr = window.devicePixelRatio || 1; viewer.resolutionScale = Math.min(2, dpr)/dpr; scene.postProcessStages.fxaa.enabled = false; }
+else scene.postProcessStages.fxaa.enabled = true;
 viewer.clock.shouldAnimate = true;
 
 if (CONFIG.GOOGLE_KEY){
