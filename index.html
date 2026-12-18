@@ -924,6 +924,10 @@ async function snapPavement(){
   if (paving || PAVE.size || !TG.pos.size || !REAL || !CONFIG.GOOGLE_KEY) return; paving = true;
   await loadBaked();
   const nodes = [];
+  // every measured point at the field (runway/taxiway lights and taxiway nodes, thousands of them) feeds the table,
+  // so one bad measurement can be outvoted by its neighbors
+  if (APT.id === 'KMEM') for (const [k, h] of BAKED){ const [a, b] = k.split(','), la = a/1e5, lo = b/1e5;
+    const key = paveKey(la, lo); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([la, lo, h]); }
   for (const q of TG.pos.values()){ const h = baked(q.lat, q.lon);
     if (h != null){ const key = paveKey(q.lat, q.lon); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([q.lat, q.lon, h]); }
     else if (!BAKED.size) nodes.push(q); }
@@ -941,12 +945,19 @@ async function snapPavement(){
 }
 function paveHeight(lat, lon){
   if (!PAVE.size) return null;
-  const ki = Math.round(lat*400), kj = Math.round(lon*400); let best = null, bd = 120*120;
+  const ki = Math.round(lat*400), kj = Math.round(lon*400), near = [];
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++){
     const cell = PAVE.get((ki+i) + ',' + (kj+j)); if (!cell) continue;
-    for (const [la, lo, h] of cell){ const dy = (la-lat)*111320, dx = (lo-lon)*92000, dd = dx*dx + dy*dy; if (dd < bd){ bd = dd; best = h; } }
+    for (const [la, lo, h] of cell){ const dy = (la-lat)*111320, dx = (lo-lon)*92000, dd = dx*dx + dy*dy; if (dd < 150*150) near.push([dd, h]); }
   }
-  return best;
+  if (!near.length) return null;
+  near.sort((x, y) => x[0] - y[0]);
+  // the closest dozen points within 70 m; pavement is the lowest surface there, and bad readings (mesh spikes,
+  // vehicles, lights on poles) are always too high, so take the low quarter instead of trusting the nearest one
+  let pick = near.filter(p => p[0] < 70*70).slice(0, 12);
+  if (pick.length < 3) pick = near.slice(0, 3);
+  const hs = pick.map(p => p[1]).sort((x, y) => x - y);
+  return hs[Math.floor((hs.length - 1) * 0.25)];
 }
 
 /* ===================== TAXI SIMULATION ===================== */
