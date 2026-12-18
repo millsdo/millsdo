@@ -2357,16 +2357,17 @@ async function loadRoads(ap){
   const base = AIRPORTS[key], r = key === 'KMEM' ? 0.07 : 0.035;
   const bb = `${base.lat-r},${base.lon-r*1.25},${base.lat+r},${base.lon+r*1.25}`;
   const q = `[out:json][timeout:30];way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|secondary)$"](${bb});out geom;`;
-  const ck = 'memRoads_v1_' + key; let data = null;
+  const ck = 'memRoads_v2_' + key; let data = null;
   try{ const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now()-c.t < 14*86400000) data = c.d; }catch(e){}
   for (let tries = 0; !data && tries < 4; tries++){
-    for (const url of OVERPASS){ try{ const res = await fetch(url, {method:'POST', body:'data='+encodeURIComponent(q)}); if (res.ok){ const j = await res.json(); if (Array.isArray(j.elements) && j.elements.length){ data = {elements:j.elements.map(e => ({tags:{highway:e.tags.highway, oneway:e.tags.oneway, maxspeed:e.tags.maxspeed}, geometry:e.geometry}))}; try{ localStorage.setItem(ck, JSON.stringify({t:Date.now(), d:data})); }catch(e){} break; } } }catch(e){} }
+    for (const url of OVERPASS){ try{ const res = await fetch(url, {method:'POST', body:'data='+encodeURIComponent(q)}); if (res.ok){ const j = await res.json(); if (Array.isArray(j.elements) && j.elements.length){ data = {elements:j.elements.map(e => ({tags:{highway:e.tags.highway, oneway:e.tags.oneway, maxspeed:e.tags.maxspeed, tunnel:e.tags.tunnel, covered:e.tags.covered}, geometry:e.geometry}))}; try{ localStorage.setItem(ck, JSON.stringify({t:Date.now(), d:data})); }catch(e){} break; } } }catch(e){} }
     if (!data) await new Promise(r => setTimeout(r, 8000));
   }
   if (!data || roadsFor !== key){ loadStep('roads'); return; }
   for (const el of data.elements){
     const g = el.geometry; if (!g || g.length < 2) continue;
     const cls = ROAD[el.tags.highway]; if (!cls) continue;
+    if ((el.tags.tunnel && el.tags.tunnel !== 'no') || el.tags.covered === 'yes') continue;   // e.g. the road under the KMEM runways: no cars drawn on top of the runway
     const pts = g.map(p => ({lat:p.lat, lon:p.lon, h:groundAt(p.lat,p.lon)}));
     const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + mDist(pts[i-1], pts[i]));
     const len = cum[cum.length-1]; if (len < 60) continue;
