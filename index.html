@@ -1168,8 +1168,10 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:true, lights:true},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true},
   (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
+// v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
+try{ if (localStorage.getItem('memOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('memOptsV', '2'); } }catch(e){}
 function tagColor(a){
   if (a.ground || a.sim) return TAG_GND;
   const p = a.phase || '';
