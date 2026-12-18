@@ -772,7 +772,7 @@ placeTower(TOWER.lat,TOWER.lon);
 // Landmarks around Memphis
 for (const [name,lat,lon] of LANDMARKS){
   viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,groundAt(35.04)+60),
-    point:{pixelSize:5,color:C('#f2c46b'),disableDepthTestDistance:Number.POSITIVE_INFINITY},
+    point:{pixelSize:5,color:C('#f2c46b'),disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:new Cesium.DistanceDisplayCondition(3000,140000)},
     label:{text:name.toUpperCase(),font: LOW_POWER ? '600 10px "JetBrains Mono", monospace' : '600 12px "JetBrains Mono", monospace',fillColor:C('#f2c46b'),outlineColor:Cesium.Color.BLACK,outlineWidth:3,
       style:Cesium.LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cesium.Cartesian2(0,-14),
       distanceDisplayCondition:new Cesium.DistanceDisplayCondition(3000,140000),disableDepthTestDistance:Number.POSITIVE_INFINITY}});
