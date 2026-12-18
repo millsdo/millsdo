@@ -603,11 +603,12 @@ const tileShade = new Cesium.CustomShader({
   uniforms:{u_light:{type:Cesium.UniformType.FLOAT, value:1.0}, u_tp0:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td0:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp1:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td1:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp2:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td2:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp3:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td3:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp4:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td4:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp5:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td5:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp6:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td6:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp7:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td7:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, },
   fragmentShaderText:`void beam(vec3 p, vec3 lp, vec4 ld, inout vec3 lit){
     if (ld.w <= 0.0) return;
-    vec3 v = p - lp; float d = length(v); if (d > 140.0 || d < 0.5) return;
+    float rng = floor(ld.w), inten = fract(ld.w) * 4.0;         // w packs reach (whole meters) and brightness
+    vec3 v = p - lp; float d = length(v); if (d > rng || d < 0.3) return;
     float c = dot(v / d, ld.xyz);
     float cone = smoothstep(0.86, 0.975, c);                   // about a 20 degree beam
     float fall = 1.0 / (1.0 + d * d / 900.0);                  // fades over ~30-90 m
-    lit += vec3(1.0, 0.93, 0.80) * cone * fall * ld.w * 2.2;
+    lit += vec3(1.0, 0.93, 0.80) * cone * fall * (1.0 - smoothstep(rng * 0.55, rng, d)) * inten * 2.2;
   }
   void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material){
     vec3 night = vec3(0.50, 0.60, 1.00);                       // moonlit blue cast
@@ -1363,8 +1364,10 @@ function updateAcLights(now){
     at(half*0.9, 0, ht*0.7, 'n'); L.n.show = beamOn; at(half*0.95, 0, ht*0.7, 'g'); L.g.show = beamOn;
     if (beamOn && agl < 400){
       const d = Cesium.Cartesian3.distanceSquared(cam.positionWC, a.cart);
-      const pt = a.ground ? -0.10 : -0.16, cp = Math.cos(pt), sp = Math.sin(pt);
-      beams.push({d, p:L.n.position, w: a.ground ? 0.9 : 1.2,
+      // on the ground the taxi light makes a pool that ends about 15 ft past the nose; landing lights reach far out
+      const lh = ht*0.7, pt = a.ground ? -Math.atan2(lh, 2.2) : -0.16, cp = Math.cos(pt), sp = Math.sin(pt);
+      const reach = a.ground ? Math.ceil(Math.hypot(lh, 4.6)) : 140;
+      beams.push({d, p:L.n.position, w: reach + (a.ground ? 1.1 : 1.2) / 4,
         dx:_e.x*fx*cp + _n.x*fy*cp + _u.x*sp, dy:_e.y*fx*cp + _n.y*fy*cp + _u.y*sp, dz:_e.z*fx*cp + _n.z*fy*cp + _u.z*sp});
     }
   }
