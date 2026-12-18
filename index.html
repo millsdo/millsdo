@@ -306,7 +306,7 @@ const CONFIG = {
 };
 const KMEM = {lat:35.042411, lon:-89.976679, elevFt:340};
 // Tower base position (approximate; adjust if needed). 336 ft tall, cab eye height about 90 m.
-const TOWER = {lat:35.0447, lon:-89.9812, agl:90};
+const TOWER = {lat:35.049635, lon:-89.98159, agl:90};   // KMEM tower, located in the 3D city (cab roof 157.7 m)
 // Airports and runways from FAA data (lat, lon, elevation ft). Per end: app = 'ALSF2' | 'MALSR' | null,
 // reil = runway end identifier lights, papi = number of PAPI boxes, gs = PAPI glide path (deg).
 const AIRPORTS = {
@@ -2032,8 +2032,8 @@ function fieldView(ap){
 }
 const towerCart = () => {
   if (!APT.big && !APT.all){ const v = fieldView(APT); return Cesium.Cartesian3.fromDegrees(v.lon, v.lat, v.h); }
-  // eye ~10 ft above the cab roof (162.8 m measured top of the KMEM tower in the 3D city)
-  return Cesium.Cartesian3.fromDegrees(TOWER.lon,TOWER.lat, Math.max(towerTop ?? 0, CONFIG.GOOGLE_KEY ? 162.8 : groundAt(TOWER.lat)+102) + 3);
+  // eye ~10 ft above the cab roof (157.7 m measured top of the KMEM tower in the 3D city)
+  return Cesium.Cartesian3.fromDegrees(TOWER.lon,TOWER.lat, Math.max(towerTop ?? 0, CONFIG.GOOGLE_KEY ? 157.7 : groundAt(TOWER.lat)+102) + 3);
 };
 // Free look from the tower cab: drag to turn 360 and look up/down, wheel to zoom, arrow keys too
 let towerLook = null, twrOff = false, towerZoom = 1;
@@ -2130,7 +2130,7 @@ async function towerView(){
   if (selected){ $('cam').value='tower'; setCam('tower'); return; }
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
   scene.screenSpaceCameraController.enableInputs = false; orbit = null;
-  const lk = (!APT.big && !APT.all) ? fieldView(APT).look : 200;
+  const lk = (!APT.big && !APT.all) ? fieldView(APT).look : 135;   // KMEM: toward the center runways and the FedEx ramp
   cam.flyTo({destination:towerCart(),orientation:{heading:lk*D2R,pitch:-7*D2R,roll:0},duration:1.8,complete:()=>enterTowerLook(lk,-7)});
 }
 function setLight(v){
