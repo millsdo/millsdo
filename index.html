@@ -1420,10 +1420,10 @@ function buildSky(t){
   const cv = FACES.map(() => { const c = document.createElement('canvas'); c.width = c.height = SKY_N; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, SKY_N, SKY_N); return g; });
   const k = SKY_N / 1024;
   const dot = (x, y, z, mag, rgb) => {
-    const r = Math.max(0.7, 2.6 - mag*0.33) * k, al = Math.max(0.35, Math.min(1, 1.2 - mag*0.13));
+    const r = Math.max(0.45, 1.5 - mag*0.2) * k, al = Math.max(0.3, Math.min(1, 1.15 - mag*0.13));
     for (let f = 0; f < 6; f++){ const p = faceUV(f, x, y, z); if (!p) continue; const g = cv[f];
-      if (mag < 1.8){ const gr = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], r*3.2); gr.addColorStop(0, `rgba(${rgb},${al*0.55})`); gr.addColorStop(1, `rgba(${rgb},0)`);
-        g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], r*3.2, 0, 7); g.fill(); }
+      if (mag < 1){ const gr = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], r*2.4); gr.addColorStop(0, `rgba(${rgb},${al*0.4})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+        g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], r*2.4, 0, 7); g.fill(); }
       g.fillStyle = `rgba(${rgb},${al})`; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); }
   };
   for (const [ra, dec, mag, ci] of STARS){ const a = ra*15*D2R, d = dec*D2R; dot(Math.cos(d)*Math.cos(a), Math.cos(d)*Math.sin(a), Math.sin(d), mag, starRGB(ci)); }
