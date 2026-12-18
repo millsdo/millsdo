@@ -1204,6 +1204,7 @@ let lastFrame = performance.now(), fdtNow = 0;
 // the follow camera and the tag, so the plane shook back and forth by a few feet when you rode along.
 function updateAircraft(){
   const pf = performance.now(), now = performance.timeOrigin + pf, fdt = Math.min((pf-lastFrame)/1000,0.1); lastFrame = pf; fdtNow = fdt;   // sub-millisecond clock: Date.now() steps in whole ms
+  let vSampled = false;
   for (const a of ac.values()){
     let p, k = 0, g = 0; const BT = 4, oV = a.offV || a.off;
     if (a.sim) p = simPos(a, now);
@@ -1240,7 +1241,13 @@ function updateAircraft(){
     }
     const lift = a.lift || 0;
     { const agl = d.alt - (a.fieldFt ?? KMEM.elevFt); a.gearDown = a.ground || !!a.sim || agl < 250 || (a.vs < -150 && agl < 1600 && nearThr(d.lat, d.lon) < 4.3); }
-    if ((a.ground || a.sim) && (!a.ghT || now - a.ghT > 250)){
+    // Airport trucks are small: the pavement table can be a few feet off and bury them. Measure the real
+    // 3D ground under a truck (one truck per frame, only near the camera or when selected).
+    if (isVehicle(a) && !vSampled && !V2D.on && (!a.vhT || now - a.vhT > 1500) && (a === selected || Cesium.Cartesian3.distance(cam.positionWC, a.cart) < 3000)){
+      vSampled = true; a.vhT = now;
+      try{ const h = scene.sampleHeight(Cesium.Cartographic.fromDegrees(d.lon, d.lat), [a.entity]); if (Number.isFinite(h)){ a.vh = h; a.ghT2 = h; if (a.gh == null || Math.abs(a.gh - h) > 5) a.gh = h; } }catch(e){}
+    }
+    if ((a.ground || a.sim) && !(isVehicle(a) && a.vh != null) && (!a.ghT || now - a.ghT > 250)){
       // pavement height from a table measured once (scene.sampleHeight re-rendered the scene for every taxiing plane: very slow up close)
       a.ghT = now; const h = paveHeight(d.lat, d.lon); if (h != null) a.ghT2 = h;
     }
