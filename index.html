@@ -257,7 +257,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <div id="live">
     <div class="s"><i id="dot"></i><span id="stxt">Connecting</span></div>
     <div id="clock">--:--:-- <small>UTC</small></div>
-    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri · Not for operational use</div>
+    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri · Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA) · Not for operational use</div>
   </div>
 </div>
 
@@ -1365,6 +1365,39 @@ function updateAcLights(now){
     tileShade.setUniform('u_td'+i, new Cesium.Cartesian4(b.dx, b.dy, b.dz, b.w)); BEAM_ON[i] = true;
   }
 }
+
+/* ===================== NIGHT SKY ===================== */
+// The real sky for the time on screen: 2,300 naked-eye stars from the HYG catalog (to magnitude 5.3) placed on the
+// celestial sphere and turned with the Earth, so the constellations are where they really are over Memphis.
+// The Moon is Cesium's, positioned from its orbit and lit by the Sun, so its phase is right too.
+const starPts = scene.primitives.add(new Cesium.PointPrimitiveCollection({blendOption:Cesium.BlendOption.TRANSLUCENT}));
+let starsOn = false, starA = -1;
+fetch('stars.json').then(r => r.json()).then(list => {
+  const R = 1e7;
+  for (const [ra, dec, mag, ci] of list){
+    const a = ra * 15 * D2R, d = dec * D2R;
+    const c = ci < 0 ? [0.72, 0.82, 1] : ci < 0.4 ? [0.86, 0.91, 1] : ci < 0.8 ? [1, 0.97, 0.9] : ci < 1.3 ? [1, 0.86, 0.68] : [1, 0.74, 0.55];
+    const al = Math.max(0.25, Math.min(1, 1.15 - mag * 0.17));
+    starPts.add({position:new Cesium.Cartesian3(R*Math.cos(d)*Math.cos(a), R*Math.cos(d)*Math.sin(a), R*Math.sin(d)),
+      pixelSize:Math.max(1.3, 4.4 - mag * 0.62), color:new Cesium.Color(c[0], c[1], c[2], al)});
+    starPts.get(starPts.length - 1)._a0 = al;
+  }
+  starsOn = true;
+}).catch(() => {});
+const _m3 = new Cesium.Matrix3();
+function updateStars(){
+  if (!starsOn) return;
+  const k = Math.max(0, 1 - DAYK / 0.55);          // fade in after sunset
+  starPts.show = k > 0.02 && !V2D.on;
+  if (scene.skyBox) scene.skyBox.show = !starPts.show;
+  if (!starPts.show) return;
+  const t = viewer.clock.currentTime;
+  const M = Cesium.Transforms.computeIcrfToFixedMatrix(t, _m3) || Cesium.Transforms.computeTemeToPseudoFixedMatrix(t, _m3);
+  starPts.modelMatrix = Cesium.Matrix4.fromRotationTranslation(M, cam.positionWC, starPts.modelMatrix);
+  const q = Math.round(k * 20) / 20;
+  if (q !== starA){ starA = q; for (let i = 0; i < starPts.length; i++){ const p = starPts.get(i); p.color = p.color.withAlpha(p._a0 * q, p.color); } }
+}
+try{ const n = Cesium.JulianDate.now(); Cesium.Transforms.preloadIcrfFixed(new Cesium.TimeInterval({start:Cesium.JulianDate.addDays(n, -2, new Cesium.JulianDate()), stop:Cesium.JulianDate.addDays(n, 2, new Cesium.JulianDate())})); }catch(e){}
 { // run right before Cesium updates the entity models, so they're drawn where the camera and tag think they are
   const dsd = viewer.dataSourceDisplay, upd = dsd.update;
   dsd.update = function(time){ updateAircraft(); return upd.call(this, time); };
@@ -1373,8 +1406,13 @@ scene.preUpdate.addEventListener(()=>{
   const fdt = fdtNow;
   // Cesium's flyTo restores the mouse/touch camera controls when it finishes, after our tower setup ran:
   // keep them off for as long as the tower view is active (rotate and zoom are handled by our own code)
-  if (towerLook && scene.screenSpaceCameraController.enableInputs) scene.screenSpaceCameraController.enableInputs = false;
+  // Tower views (free look, or following a plane from the tower): the mouse wheel and pinch zoom the binoculars,
+  // never Cesium's own camera controls, which would back the camera away from the tower
+  const twr = towerLook || (camMode === 'tower' && selected), ssc = scene.screenSpaceCameraController;
+  if (twr && ssc.enableInputs){ ssc.enableInputs = false; twrOff = true; }
+  else if (!twr && twrOff){ ssc.enableInputs = true; twrOff = false; }
   animateLights();
+  try{ updateStars(); }catch(e){}
   updateCars(fdt);
   updateOrbit(fdt);
   updateCamera();
@@ -1652,6 +1690,7 @@ function drawCallout(){
 function select(a){
   if (selected && selected !== a && selected.entity) selected.entity.polyline.show = false;
   if (V2D.on) V2D.follow = true;
+  towerZoom = 1;
   selected = a; if (a.entity && OPT.trail){ if (a.trail.length > 1) a.entity.polyline.positions = a.trail.slice(); a.entity.polyline.show = true; } $('sel').style.display = 'flex';
   $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`; setTimeout(placeWx, 0);
   if (innerWidth < 820) $('panel').classList.add('hide');
@@ -1693,7 +1732,7 @@ const towerCart = () => {
   return Cesium.Cartesian3.fromDegrees(TOWER.lon,TOWER.lat, Math.max(towerTop ?? 0, CONFIG.GOOGLE_KEY ? 162.8 : groundAt(TOWER.lat)+102) + 3);
 };
 // Free look from the tower cab: drag to turn 360 and look up/down, wheel to zoom, arrow keys too
-let towerLook = null;
+let towerLook = null, twrOff = false, towerZoom = 1;
 function applyTower(){ if (!towerLook) return; cam.setView({destination:towerCart(), orientation:{heading:towerLook.h*D2R, pitch:towerLook.p*D2R, roll:0}}); }
 const TOWER_PITCH = -7, TOWER_PMIN = -35, TOWER_PMAX = 6;   // tower view: fixed eye, turn 360 and tilt a little
 function enterTowerLook(h,p){ viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); towerLook = {h:(h+360)%360, p:TOWER_PITCH}; scene.screenSpaceCameraController.enableInputs = false; cam.frustum.near = 18; applyTower(); }
@@ -1725,7 +1764,10 @@ function updBino(){ $('bino').classList.toggle('on', !!towerLook && cam.frustum.
   });
   const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; drag = null; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  cv.addEventListener('wheel', e => { if (!towerLook) return; e.preventDefault(); zoomTo(cam.frustum.fov*(1+e.deltaY*0.001)); }, {passive:false});
+  cv.addEventListener('wheel', e => {
+    if (towerLook){ e.preventDefault(); zoomTo(cam.frustum.fov*(1+e.deltaY*0.001)); }
+    else if (camMode === 'tower' && selected){ e.preventDefault(); towerZoom = Math.max(0.15, Math.min(4, towerZoom*(1+e.deltaY*0.001))); }
+  }, {passive:false});
   // keyboard zoom: + and -
   addEventListener('keydown', e => { if (!towerLook) return; if (e.key === '+' || e.key === '=') zoomTo(cam.frustum.fov/1.15); if (e.key === '-') zoomTo(cam.frustum.fov*1.15); });
 }
@@ -1765,7 +1807,7 @@ function updateCamera(){
     const right = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(dir,up0,new Cesium.Cartesian3()),new Cesium.Cartesian3());
     const up = Cesium.Cartesian3.cross(right,dir,new Cesium.Cartesian3());
     cam.position = from; cam.direction = dir; cam.up = up; cam.right = right;
-    cam.frustum.fov = Math.max(0.12, Math.min(1.0, Math.atan2(80*s, Cesium.Cartesian3.distance(from,a.cart))*6));
+    cam.frustum.fov = Math.max(0.05, Math.min(1.4, Math.max(0.12, Math.min(1.0, Math.atan2(80*s, Cesium.Cartesian3.distance(from,a.cart))*6)) * towerZoom)); updBino();
   }
   if (camMode !== 'tower' && cam.frustum.fov !== Cesium.Math.PI_OVER_THREE) cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
 }
