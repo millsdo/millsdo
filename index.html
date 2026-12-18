@@ -1327,7 +1327,7 @@ function updateAircraft(){
 const acPts = scene.primitives.add(new Cesium.PointPrimitiveCollection());
 const ACL = {red:Cesium.Color.fromCssColorString('#ff2b2b'), grn:Cesium.Color.fromCssColorString('#2bff6a'), wht:Cesium.Color.WHITE,
   nose:Cesium.Color.fromCssColorString('#fff4d6'), glare:Cesium.Color.fromCssColorString('#fff4d6').withAlpha(0.28), off:Cesium.Color.TRANSPARENT};
-const ACSC = new Cesium.NearFarScalar(150, 1.4, 30000, 0.3), _e = new Cesium.Cartesian3(), _n = new Cesium.Cartesian3(), _u = new Cesium.Cartesian3(), _m4 = new Cesium.Matrix4();
+const ACSC = new Cesium.NearFarScalar(150, 1.4, 30000, 0.3), _e = new Cesium.Cartesian3(), _n = new Cesium.Cartesian3(), _u = new Cesium.Cartesian3(), _m4 = new Cesium.Matrix4(), _lp = new Cesium.Cartesian3();
 function lightSet(){
   const P = o => acPts.add(Object.assign({pixelSize:4, scaleByDistance:ACSC, show:false, disableDepthTestDistance:0}, o));
   return {l:P({color:ACL.red}), r:P({color:ACL.grn}), t:P({color:ACL.wht, pixelSize:3}), b:P({color:ACL.red, pixelSize:5}),
@@ -1355,11 +1355,11 @@ function updateAcLights(now){
     Cesium.Matrix4.getColumn(_m4, 0, _e); Cesium.Matrix4.getColumn(_m4, 1, _n); Cesium.Matrix4.getColumn(_m4, 2, _u);
     const h = a.disp.trk * D2R, fx = Math.sin(h), fy = Math.cos(h);
     const at = (fw, rt, up, k) => {   // a point on the airplane: fw forward, rt to the right, up (meters)
-      const p = L[k].position || new Cesium.Cartesian3();
+      const p = _lp;   // a scratch point: Cesium copies it, and only notices a move when handed a different value
       p.x = a.cart.x + _e.x*(fx*fw + fy*rt) + _n.x*(fy*fw - fx*rt) + _u.x*up;
       p.y = a.cart.y + _e.y*(fx*fw + fy*rt) + _n.y*(fy*fw - fx*rt) + _u.y*up;
       p.z = a.cart.z + _e.z*(fx*fw + fy*rt) + _n.z*(fy*fw - fx*rt) + _u.z*up;
-      L[k].position = p; L[k].show = true; return p;
+      L[k].position = p; L[k].show = true; return L[k].position;
     };
     const parked = a.ground && a.gs < 2 && !a.sim;
     at(-half*0.05, -span, ht, 'l'); at(-half*0.05, span, ht, 'r'); at(-half*0.98, 0, ht*1.6, 't');
