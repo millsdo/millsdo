@@ -30,3 +30,5 @@ ec130.glb: Eurocopter EC130 B4 by the FlightGear ec130 project (github.com/FGMEM
 crj9_aal.glb, crj9_ual.glb: FlightGear CRJ700-family CRJ900 (GPL), American Eagle and United Express style paint added by MEM Approach.
 b763_ups.glb: FlightGear 767-300 (GPL), UPS style paint added by MEM Approach.
 a320_aay.glb: FlightGear A320-family (GPL), Allegiant style paint added by MEM Approach.
+
+b748f_gti.glb, b748f_clx.glb, b748f_white.glb: Boeing 747-8F from FlightGear (https://github.com/FGMEMBERS/747-8i), GPL. Atlas Air and Cargolux paint from the same repository's liveries; white version repainted by MEM Approach.
