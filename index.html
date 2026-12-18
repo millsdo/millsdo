@@ -169,6 +169,33 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   #sel #bClose{flex:0 0 auto}
 }
 #k3 .gp{color:#ffb347} #k3 .gp.ok{color:#7CFC9A}
+
+#det{position:fixed;left:12px;top:104px;bottom:44px;width:340px;z-index:5;background:rgba(18,18,22,.94);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.5);font-family:"JetBrains Mono",monospace;color:var(--ink)}
+#det[hidden]{display:none}
+#det .hd{padding:12px 14px 10px;background:#101014;border-bottom:1px solid var(--line);position:relative}
+#det .hd .cs{font-size:22px;font-weight:800;color:var(--amb);letter-spacing:.5px}
+#det .hd .bd{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:5px;background:#2b4a66;color:#cfe6ff;font-size:12px;font-weight:700;vertical-align:4px}
+#det .hd .al{font-size:13px;margin-top:3px;color:var(--ink)} #det .hd .op{font-size:12px;color:var(--dim)}
+#det .hd .x{position:absolute;right:10px;top:8px;background:none;border:0;color:var(--ink);font-size:20px;cursor:pointer}
+#det .sc{overflow:auto;flex:1}
+#det .ph{position:relative;background:#000;min-height:60px} #det .ph img{display:block;width:100%;height:auto}
+#det .ph .cr{position:absolute;left:8px;bottom:6px;font-size:11px;color:#fff;text-shadow:0 1px 3px #000}
+#det .ph .cr a{color:#fff}
+#det .ph .none{padding:22px;text-align:center;color:var(--dim);font-size:12px}
+#det .rt{display:grid;grid-template-columns:1fr 40px 1fr;align-items:center;padding:12px 10px 6px;text-align:center}
+#det .rt .c{font-size:30px;font-weight:800;line-height:1} #det .rt .n{font-size:11px;color:var(--dim);margin-top:4px;text-transform:uppercase}
+#det .rt .pl{width:34px;height:34px;border-radius:50%;background:var(--amb);color:#141414;display:flex;align-items:center;justify-content:center;font-size:18px;margin:auto}
+#det .pg{padding:4px 14px 12px} #det .pg .bar{height:5px;border-radius:3px;background:#333;position:relative;overflow:hidden}
+#det .pg .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--amb)} #det .pg .lb{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:5px}
+#det h5{margin:0;padding:8px 14px;background:#1e3550;color:#d7e9ff;font-size:12px;letter-spacing:.6px}
+#det .gr{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:10px 14px 12px}
+#det .gr .k{font-size:10px;color:var(--dim);letter-spacing:.5px} #det .gr .v{font-size:14px;font-weight:700;margin-top:2px}
+#det .gr .w{grid-column:1/-1}
+#det .gp svg{display:block;width:100%;height:90px} #det .gp .lg{display:flex;gap:14px;padding:4px 14px 10px;font-size:11px;color:var(--dim)}
+#det .bt{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:#101014}
+#det .bt button{background:none;border:0;color:var(--ink);padding:10px 2px;font:600 12px "JetBrains Mono",monospace;cursor:pointer}
+#det .bt button:hover{color:var(--amb)}
+@media (max-width:820px){#det{display:none!important}}
 </style>
 </head>
 <body>
@@ -240,6 +267,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <div id="count"></div>
 </aside>
 
+<aside id="det" hidden aria-label="Flight details"></aside>
 <div id="callout"><div class="box"><div class="l1" id="k1"></div><div class="l2" id="k2"></div><div class="l3" id="k3"></div></div><div class="stem" id="stem"></div></div>
 
 <div id="bottom">
@@ -1656,6 +1684,8 @@ function ingest(list){
     const oldDisp = a.disp, oldType = a.type, oldCs = a.cs;
     a.cs = String(s.flight || s.r || hex).trim().toUpperCase();
     a.reg = s.r || ''; a.type = s.t || ''; a.desc = s.desc || ''; a.op = s.ownOp || '';
+    a.x = {geom:s.alt_geom, ias:s.ias, tas:s.tas, mach:s.mach, wd:s.wd, ws:s.ws, oat:s.oat, mcp:s.nav_altitude_mcp ?? s.nav_altitude_fms,
+      year:s.year, src:s.type, gr:s.geom_rate, br:s.baro_rate};
     const wasGround = isNew ? null : a.ground;
     a.ground = s.alt_baro === 'ground';
     { const [np, nd] = nearestApt(s.lat, s.lon); a.near = np; a.ndist = nd; a.fieldFt = nd < 6 ? np.elevFt : 300; }
@@ -1693,6 +1723,8 @@ function ingest(list){
     a.trail.push(Cesium.Cartesian3.fromDegrees(a.lon,a.lat,(a.ground?groundAt(a.lat,a.lon):Math.max(groundAt(a.lat,a.lon),altToH(a.altFt)))+(a.lift||0)));
     if (a.trail.length > 120) a.trail.shift();
     if (a.entity && a === selected && OPT.trail && a.trail.length > 1) a.entity.polyline.positions = a.trail.slice();
+    { const G = a.graph || (a.graph = []); if (!G.length || now - G[G.length-1].t > 5000){ G.push({t:now, alt:a.ground ? 0 : Math.max(0, a.altFt - (a.fieldFt ?? 0)), gs:a.gs}); if (G.length > 360) G.shift(); } }
+    if (PEND_HEX && a.hex === PEND_HEX && a.entity){ PEND_HEX = null; setTimeout(() => select(a), 0); }
     if (/^[A-Z]{3}\d/.test(a.cs) && !routes.has(a.cs)) routeQueue.add(a.cs);
   }
   // A plane on final that drops off the feed keeps flying its approach until touchdown, then rolls out and taxis
@@ -1761,6 +1793,105 @@ function legFor(a){
 function tagText(a){
   return a.cs;   // route shows in the side panel and when the plane is clicked
 }
+
+/* ===================== FLIGHT DETAILS PANEL (desktop) ===================== */
+// The full card for the selected flight: photo of the actual airplane (Planespotters.net, credited), route with progress,
+// aircraft facts from the feed's aircraft database, live data, and a speed/altitude graph built while the page is open.
+let PEND_HEX = null;
+{ const m = location.hash.match(/\/([0-9a-f]{6})$/i); if (m) PEND_HEX = m[1].toLowerCase(); }
+const PHOTOS = new Map();
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function photoFor(a){
+  if (PHOTOS.has(a.hex)) return PHOTOS.get(a.hex);
+  PHOTOS.set(a.hex, null);
+  for (const u of [`https://api.planespotters.net/pub/photos/hex/${a.hex}`, a.reg ? `https://api.planespotters.net/pub/photos/reg/${encodeURIComponent(a.reg)}` : null]){
+    if (!u) continue;
+    try{ const j = await (await fetch(u)).json(); const p = j.photos && j.photos[0];
+      if (p){ const v = {src:(p.thumbnail_large || p.thumbnail).src, link:p.link, by:p.photographer}; PHOTOS.set(a.hex, v); return v; } }catch(e){}
+  }
+  return null;
+}
+function regCountry(hex){
+  const h = parseInt(hex, 16); if (!Number.isFinite(h)) return '';
+  const R = [[0xA00000,0xAFFFFF,'United States'],[0xC00000,0xC3FFFF,'Canada'],[0x0D0000,0x0D7FFF,'Mexico'],[0x400000,0x43FFFF,'United Kingdom'],
+    [0x3C0000,0x3FFFFF,'Germany'],[0x380000,0x3BFFFF,'France'],[0x4CA000,0x4CAFFF,'Ireland'],[0x480000,0x487FFF,'Netherlands'],[0x4B0000,0x4B7FFF,'Switzerland'],
+    [0x840000,0x87FFFF,'Japan'],[0x780000,0x7BFFFF,'China'],[0x7C0000,0x7FFFFF,'Australia'],[0x710000,0x717FFF,'Saudi Arabia'],[0x896000,0x896FFF,'UAE'],
+    [0x4D0000,0x4D03FF,'Luxembourg'],[0x0C0000,0x0C3FFF,'Panama'],[0xE40000,0xE7FFFF,'Brazil'],[0x060000,0x0603FF,'Qatar']];
+  for (const [lo, hi, n] of R) if (h >= lo && h <= hi) return n;
+  return '';
+}
+const nmBetween = (p, q) => distTo(p.lat, p.lon, q);
+const fmtN = (v, u = '') => v == null || v === '' || !Number.isFinite(+v) ? 'N/A' : Math.round(+v).toLocaleString() + u;
+let detFor = null, detT = 0;
+function detGraph(a){
+  const G = a.graph || []; if (G.length < 3) return '<div class="gr"><div class="w"><div class="v" style="font-size:12px;color:var(--dim)">Builds while you watch (one point every 5 seconds)</div></div></div>';
+  const W = 320, H = 86, n = G.length, mA = Math.max(500, ...G.map(g => g.alt)), mS = Math.max(50, ...G.map(g => g.gs));
+  const line = (f, m) => G.map((g, i) => `${(i/(n-1)*W).toFixed(1)},${(H - 4 - f(g)/m*(H-10)).toFixed(1)}`).join(' ');
+  const mins = Math.round((G[n-1].t - G[0].t)/60000);
+  return `<div class="gp"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline fill="none" stroke="#f2c46b" stroke-width="2" points="${line(g => g.alt, mA)}"/>
+    <polyline fill="none" stroke="#58c4ff" stroke-width="2" points="${line(g => g.gs, mS)}"/></svg>
+    <div class="lg"><span style="color:#f2c46b">Height ${fmtN(mA,' ft')} max</span><span style="color:#58c4ff">Speed ${fmtN(mS,' kt')} max</span><span>last ${mins || '<1'} min</span></div></div>`;
+}
+function renderDet(a, force){
+  const box = $('det');
+  if (!a || innerWidth <= 820 || isVehicle(a)){ if (!box.hidden) box.hidden = true; detFor = null; return; }
+  const now = performance.now(); if (!force && detFor === a && now - detT < 1000) return; detT = now;
+  const first = detFor !== a; detFor = a; box.hidden = false;
+  const lv = a.livery || {}, r = routes.get(a.cs) || {}, lg = legFor(a);
+  const x = a.x || {}, yr = +x.year, age = yr > 1900 ? (new Date().getFullYear() - yr) : null;
+  const [oC, dC] = (r.txt || (lg ? lg.icao.replace('-', ' → ') : '???? → ????')).split(' → ');
+  const [oN, dN] = ((lg && lg.cities) || r.cities || ' → ').split(' → ');
+  let prog = '';
+  if (r.op && r.dp){ const tot = nmBetween(r.op, r.dp), fl = nmBetween(r.op, a), rem = nmBetween(a, r.dp), pc = Math.max(0, Math.min(100, fl/(fl+rem)*100));
+    prog = `<div class="pg"><div class="bar"><i style="width:${pc.toFixed(1)}%"></i></div><div class="lb"><span>${fmtN(fl,' NM')} flown</span><span>${fmtN(rem,' NM')} to go</span></div></div>`; }
+  const vs = a.ground ? 0 : (x.br ?? x.gr ?? a.vs);
+  const wind = x.wd != null && x.ws != null ? `${String(Math.round(x.wd)).padStart(3,'0')}° / ${Math.round(x.ws)} kt` : 'N/A';
+  const src = /mlat/i.test(x.src || '') ? 'MLAT' : /tisb/i.test(x.src || '') ? 'TIS-B' : a.sim ? 'Estimated (left the feed)' : 'ADS-B';
+  const cnty = regCountry(a.hex);
+  const html = `
+   <div class="hd"><span class="cs">${esc(a.cs)}</span><span class="bd">${esc(a.type || '----')}</span>
+     <div class="al">${esc(lv.name || a.op || '')}</div>${a.op && lv.name ? `<div class="op">Registered to ${esc(a.op)}</div>` : ''}
+     <button class="x" aria-label="Close" id="detX">✕</button></div>
+   <div class="sc">
+     <div class="ph" id="detPh">${(PHOTOS.get(a.hex) ? `<img alt="Photo of ${esc(a.reg || a.cs)}" src="${esc(PHOTOS.get(a.hex).src)}"><div class="cr">© <a href="${esc(PHOTOS.get(a.hex).link)}" target="_blank" rel="noopener">${esc(PHOTOS.get(a.hex).by)}</a> · Planespotters.net</div>` : `<div class="none">${PHOTOS.has(a.hex) ? 'No photo of this airplane yet' : 'Looking for a photo…'}</div>`)}</div>
+     <div class="rt"><div><div class="c">${esc(oC || '????')}</div><div class="n">${esc(oN || '')}</div></div><div class="pl">✈</div><div><div class="c">${esc(dC || '????')}</div><div class="n">${esc(dN || '')}</div></div></div>
+     ${lg && lg.tag ? `<div style="text-align:center;font-size:11px;color:var(--amb);margin-top:-2px;padding-bottom:6px">${esc(lg.tag)}</div>` : ''}
+     ${prog}
+     <h5>AIRCRAFT</h5>
+     <div class="gr"><div class="w"><div class="k">AIRCRAFT TYPE (${esc(a.type || '----')})</div><div class="v">${esc(a.desc || a.type || 'Unknown')}</div></div>
+       <div><div class="k">REGISTRATION</div><div class="v">${esc(a.reg || 'N/A')}</div></div><div><div class="k">COUNTRY OF REG.</div><div class="v">${esc(cnty || 'N/A')}</div></div>
+       <div><div class="k">YEAR BUILT</div><div class="v">${yr > 1900 ? yr : 'N/A'}</div></div><div><div class="k">AGE</div><div class="v">${age != null ? age + (age === 1 ? ' year' : ' years') : 'N/A'}</div></div>
+       ${a.op ? `<div class="w"><div class="k">REGISTERED OWNER</div><div class="v" style="font-size:12px">${esc(a.op)}</div></div>` : ''}</div>
+     <h5>LIVE DATA</h5>
+     <div class="gr"><div><div class="k">BAROMETRIC ALT.</div><div class="v">${a.ground ? 'Ground' : fmtN(a.altFt,' ft')}</div></div><div><div class="k">VERTICAL SPEED</div><div class="v">${vs ? (vs > 0 ? '+' : '') + fmtN(vs,' fpm') : '0 fpm'}</div></div>
+       <div><div class="k">GPS ALTITUDE</div><div class="v">${fmtN(x.geom,' ft')}</div></div><div><div class="k">TRACK</div><div class="v">${fmtN(a.track,'°')}</div></div>
+       <div><div class="k">GROUND SPEED</div><div class="v">${fmtN(a.gs,' kt')}</div></div><div><div class="k">TRUE AIRSPEED</div><div class="v">${fmtN(x.tas,' kt')}</div></div>
+       <div><div class="k">INDICATED AIRSPEED</div><div class="v">${fmtN(x.ias,' kt')}</div></div><div><div class="k">MACH</div><div class="v">${x.mach ? (+x.mach).toFixed(3) : 'N/A'}</div></div>
+       <div><div class="k">WIND</div><div class="v">${wind}</div></div><div><div class="k">TEMPERATURE</div><div class="v">${x.oat != null ? Math.round(x.oat) + '°C' : 'N/A'}</div></div>
+       <div><div class="k">SELECTED ALT.</div><div class="v">${fmtN(x.mcp,' ft')}</div></div><div><div class="k">SQUAWK</div><div class="v">${esc(a.sq || 'N/A')}</div></div>
+       <div class="w"><div class="k">AIR TRAFFIC CONTROL</div><div class="v">${a.ground ? 'Memphis Ground / Tower' : (a.altFt < 17000 && a.dist < 45) ? 'Memphis Approach (TRACON)' : 'Memphis Center (ZME)'}</div></div></div>
+     <h5>SPEED &amp; ALTITUDE</h5>
+     ${detGraph(a)}
+     <h5>DATA SOURCE</h5>
+     <div class="gr"><div><div class="k">SOURCE</div><div class="v">${src}</div></div><div><div class="k">ICAO 24-BIT</div><div class="v">${esc(a.hex.toUpperCase())}</div></div></div>
+   </div>
+   <div class="bt"><button id="detF">Follow</button><button id="detT">Tower</button><button id="det2">2D map</button><button id="detS">Share</button></div>`;
+  if (!first && box._html === html) return;      // nothing changed
+  const sc = box.querySelector('.sc'), top = sc ? sc.scrollTop : 0, oldImg = box.querySelector('#detPh img');
+  box.innerHTML = html; box._html = html;
+  const ni = box.querySelector('#detPh img'); if (oldImg && ni && oldImg.src === ni.src) ni.replaceWith(oldImg);   // keep the loaded photo (no flicker)
+  if (!first) box.querySelector('.sc').scrollTop = top;
+  $('detX').onclick = () => { deselect(); renderDet(null); };
+  $('detF').onclick = () => { $('cam').value = 'chase'; setCam('chase'); };
+  $('detT').onclick = () => { $('cam').value = 'tower'; setCam('tower'); };
+  $('det2').onclick = () => { if (!V2D.on) enter2d(); };
+  $('detS').onclick = async () => {
+    const url = `${location.origin}/#${APT.id.toLowerCase()}/${a.hex}`;
+    try{ if (navigator.share) await navigator.share({title:`${a.cs} on MEM Approach`, url}); else { await navigator.clipboard.writeText(url); $('detS').textContent = 'Copied!'; setTimeout(() => { const b = $('detS'); if (b) b.textContent = 'Share'; }, 1500); } }catch(e){}
+  };
+  if (first && !PHOTOS.has(a.hex)) photoFor(a).then(() => { if (detFor === a) renderDet(a, true); });
+}
+setInterval(() => renderDet(selected), 1000);
 /* Route lookup (best effort; shows "LIKELY" when the route is plausible) */
 const routeQueue = new Set();
 async function routeTick(){
@@ -1865,11 +1996,11 @@ function select(a){
   $('selName').textContent = `${a.cs} · ${a.mem || APT.id}`; setTimeout(placeWx, 0);
   if (innerWidth < 820) $('panel').classList.add('hide');
   setCam($('cam').value);
-  renderList();
+  renderList(); renderDet(a, true);
 }
 function deselect(){
   if (selected && selected.entity) selected.entity.polyline.show = false;
-  exitTowerLook(); selected = null; $('sel').style.display = 'none'; setTimeout(placeWx, 0);
+  exitTowerLook(); selected = null; $('sel').style.display = 'none'; setTimeout(placeWx, 0); renderDet(null);
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
   renderList();
 }
@@ -2592,14 +2723,14 @@ function updateOrbit(fdt){
 function setApt(id, fly=true){
   APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KMEM);
   $('apt').value = APT.id; try{ localStorage.setItem('memApt', APT.id); }catch(e){}
-  if (location.hash !== '#'+APT.id.toLowerCase()) history.replaceState(null,'','#'+APT.id.toLowerCase());
+  if (location.hash !== '#'+APT.id.toLowerCase() && !PEND_HEX) history.replaceState(null,'','#'+APT.id.toLowerCase());
   $('bTower').title = (APT.big || APT.all) ? 'View from the tower' : 'View from beside the runway';
   renderList(); updateWx(); loadRoads(APT); if (innerWidth < 820 && fly) $('panel').classList.remove('hide');
   if (fly && V2D.on){ const v = view2d(); V2D.follow = false; V2D.map.flyTo({center:v.c, zoom:v.z, duration:1200}); }
   else if (fly){ orbit = null; overview(); orbitNow = true; orbitAt = Date.now() + 2300; }
 }
 $('apt').onchange = e => setApt(e.target.value);
-{ const h = location.hash.slice(1).toUpperCase(); let saved = null; try{ saved = localStorage.getItem('memApt'); }catch(e){}
+{ const h = location.hash.slice(1).split('/')[0].toUpperCase(); let saved = null; try{ saved = localStorage.getItem('memApt'); }catch(e){}
   const pick = (h && (AIRPORTS[h] || h==='ALL')) ? h : 'KMEM'; /* always start at Memphis unless the link names an airport */ setApt(pick, false); showLoader(APT); preloadModels(); }
 
 overview();
