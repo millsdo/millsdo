@@ -168,6 +168,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   #selTxt b{display:inline;overflow:hidden;text-overflow:ellipsis}
   #sel #bClose{flex:0 0 auto}
 }
+#k3 .gp{color:#ffb347} #k3 .gp.ok{color:#7CFC9A}
 </style>
 </head>
 <body>
@@ -220,6 +221,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Road traffic<input type="checkbox" data-opt="cars"></label>
   <label>Weather effects (clouds, rain, fog)<input type="checkbox" data-opt="wx"></label>
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
+  <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
 </div>
 <div id="aptTip" hidden role="dialog"><b>Change the airport here</b>Tap the airport name in the top left corner to switch between KMEM, KNQA, 2M8, M01, KOLV or all area airports.<br><button id="aptTipOk">Got it</button></div>
 
@@ -918,6 +920,66 @@ function onFinalFor(a){
   return false;
 }
 
+
+/* ===================== APPROACH PATHS ===================== */
+// The 3-degree glidepath down to each Memphis runway: a dashed line 10 NM out along the extended centerline, from 55 ft
+// over the threshold, with distance and altitude marks. Shown for the runways that arrivals are using, and the selected
+// arrival gets a line to the path and a HIGH / LOW / ON PATH readout.
+const GP_DEG = 3, GP_TCH = 55, GP_NM = 10, GP_TAN = Math.tan(GP_DEG*D2R);
+const gpFt = (t, dNm) => t.el + GP_TCH + dNm*6076.1*GP_TAN;       // path altitude, ft MSL, dNm out from the threshold
+function llOut(t, brg, dNm){ const b = brg*D2R, r = dNm/60; return {lat:t.lat + r*Math.cos(b), lon:t.lon + r*Math.sin(b)/Math.cos(t.lat*D2R)}; }
+const GP = [];
+for (const r of AIRPORTS.KMEM.rwys) for (const [t, o] of [[r.a, r.b], [r.b, r.a]]){
+  if (!t.gs) continue;
+  const hdg = brgTo(t.lat, t.lon, o), back = (hdg + 180) % 360, pts = [];
+  for (let d = 0; d <= GP_NM; d += 0.5){ const p = llOut(t, back, d); pts.push(Cesium.Cartesian3.fromDegrees(p.lon, p.lat, altToH(gpFt(t, d)))); }
+  const col = Cesium.Color.fromCssColorString('#5fd3ff');
+  const ents = [viewer.entities.add({show:false, polyline:{positions:pts, width:2.5, arcType:Cesium.ArcType.NONE,
+    material:new Cesium.PolylineDashMaterialProperty({color:col.withAlpha(0.85), gapColor:Cesium.Color.TRANSPARENT, dashLength:18})}})];
+  for (const d of [2, 4, 6, 8, 10]){ const p = llOut(t, back, d), ft = gpFt(t, d);
+    ents.push(viewer.entities.add({show:false, position:Cesium.Cartesian3.fromDegrees(p.lon, p.lat, altToH(ft)),
+      point:{pixelSize:5, color:col, disableDepthTestDistance:Number.POSITIVE_INFINITY},
+      label:{text:`${d} NM · ${(Math.round(ft/10)*10).toLocaleString()}`, font:'600 11px "JetBrains Mono", monospace', fillColor:col,
+        outlineColor:Cesium.Color.BLACK, outlineWidth:3, style:Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset:new Cesium.Cartesian2(8, -8),
+        horizontalOrigin:Cesium.HorizontalOrigin.LEFT, disableDepthTestDistance:Number.POSITIVE_INFINITY,
+        distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0, 30000)}}));
+  }
+  GP.push({id:t.id, t, hdg, ents, used:0});
+}
+// Which runway end an arrival is lined up with (within 15 degrees and 700 m of the centerline, 0 to 12 NM out)
+function gpFor(a, d){
+  if (!d || a.ground) return null;
+  for (const g of GP){
+    if (Math.abs(angDiff(d.trk, g.hdg)) > 15) continue;
+    const toThr = brgTo(d.lat, d.lon, g.t), dNm = distTo(d.lat, d.lon, g.t);
+    if (dNm > 12 || Math.abs(angDiff(toThr, g.hdg)) > 60) continue;
+    if (Math.abs(Math.sin(angDiff(toThr, g.hdg)*D2R)) * dNm * 1852 > 700) continue;
+    const along = Math.cos(angDiff(toThr, g.hdg)*D2R) * dNm;
+    return {g, dNm:along, dev:d.alt - gpFt(g.t, along)};
+  }
+  return null;
+}
+function gpText(x){
+  const dot = Math.max(40, x.dNm*6076.1*Math.tan(0.35*D2R));    // about one dot of glideslope at this distance
+  return Math.abs(x.dev) < dot ? 'ON GLIDEPATH' : `${x.dev > 0 ? 'HIGH' : 'LOW'} ${Math.round(Math.abs(x.dev)/10)*10} FT`;
+}
+const gpLink = viewer.entities.add({show:false, polyline:{width:2, arcType:Cesium.ArcType.NONE, positions:[Cesium.Cartesian3.ZERO, Cesium.Cartesian3.UNIT_Z],
+  material:Cesium.Color.fromCssColorString('#7CFC9A')}});
+setInterval(() => {
+  const now = Date.now(), on = OPT.app && APT.id === 'KMEM' && !V2D.on;
+  for (const a of ac.values()){ const x = !a.ground && a.phase === 'FINAL' && gpFor(a, a.disp); if (x) x.g.used = now; }
+  let sx = null;
+  if (on && selected && selected.disp && !selected.ground){ sx = gpFor(selected, selected.disp); if (sx) sx.g.used = now; }
+  for (const g of GP){ const show = on && (now - g.used < 15*60000 || (sx && sx.g === g)); for (const e of g.ents) if (e.show !== show) e.show = show; }
+  if (sx && selected.cart){
+    const p = llOut(sx.g.t, (sx.g.hdg + 180) % 360, sx.dNm), path = Cesium.Cartesian3.fromDegrees(p.lon, p.lat, altToH(gpFt(sx.g.t, sx.dNm)));
+    const ok = gpText(sx) === 'ON GLIDEPATH';
+    gpLink.polyline.positions = [Cesium.Cartesian3.clone(selected.cart), path];
+    gpLink.polyline.material = Cesium.Color.fromCssColorString(ok ? '#7CFC9A' : '#ffb347');
+    gpLink.show = true;
+  } else if (gpLink.show) gpLink.show = false;
+}, 500);
+
 /* ===================== PAVEMENT HEIGHTS ===================== */
 // Real 3D-ground height at every taxiway/runway node, measured once in the background, kept in a coarse grid
 const PAVE = new Map(); let paving = false;
@@ -1210,7 +1272,7 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true},
   (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
 // v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
 try{ if (localStorage.getItem('memOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('memOptsV', '2'); } }catch(e){}
@@ -1768,6 +1830,8 @@ function drawCallout(){
   const altTxt = a.ground ? 'GROUND' : (Math.round((a.disp ? a.disp.alt : a.altFt)/25)*25).toLocaleString()+' FT';
   const ev = evtText(a);
   k3.append(ph, ` · ${altTxt} · ${Math.round(a.gs)} KT${ev ? ' · ' + ev : ''}`);
+  const gx = OPT.app && APT.id === 'KMEM' && gpFor(a, a.disp);
+  if (gx){ const g = document.createElement('span'); const t = gpText(gx); g.className = 'gp' + (t === 'ON GLIDEPATH' ? ' ok' : ''); g.textContent = ` · ${gx.g.id} ${t}`; k3.append(g); }
 }
 function select(a){
   if (selected && selected !== a && selected.entity) selected.entity.polyline.show = false;
