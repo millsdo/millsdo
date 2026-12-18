@@ -27,3 +27,6 @@ Added December 2026 (all GNU GPL v2 or later, from the FlightGear aircraft colle
 Some types without a free model are drawn with the closest of these, scaled to the real length.
 
 ec130.glb: Eurocopter EC130 B4 by the FlightGear ec130 project (github.com/FGMEMBERS/ec130), GPL v2, exterior converted to glTF, white livery.
+crj9_aal.glb, crj9_ual.glb: FlightGear CRJ700-family CRJ900 (GPL), American Eagle and United Express style paint added by MEM Approach.
+b763_ups.glb: FlightGear 767-300 (GPL), UPS style paint added by MEM Approach.
+a320_aay.glb: FlightGear A320-family (GPL), Allegiant style paint added by MEM Approach.
