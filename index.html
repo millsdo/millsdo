@@ -138,7 +138,18 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   .seg button{padding:4px 10px;min-height:30px}
   #top #light{display:none}
   #bList{background:var(--amb)!important;color:#16161a!important;font-weight:800}
-  #panel{height:38vh}
+  #panel{height:auto;max-height:31vh;bottom:84px}
+  #panel .tools{flex-wrap:nowrap;overflow-x:auto;padding:6px 8px;gap:5px;scrollbar-width:none}
+  #panel .tools::-webkit-scrollbar{display:none}
+  #panel .tools #q{flex:0 0 130px;min-width:0;font-size:13px;padding:6px 8px}
+  #panel .tools button{flex:0 0 auto;padding:5px 9px;font-size:12px;min-height:30px}
+  #list li{padding:6px 10px}
+  #count{display:none}
+  #wx{padding:5px 10px;font-size:12px}
+  #wx:not(.open) .top{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #wx:not(.open) .top>*{flex:0 0 auto}
+  .toast{font-size:12px;padding:5px 10px;white-space:normal;max-width:88vw;text-align:center}
+  #live .s{font-size:13px}#clock{font-size:15px}#credit{font-size:9px}
   #opts .mlight{display:flex}
 }
 #opts .mlight{display:none;align-items:center;justify-content:space-between;gap:10px}
@@ -1812,7 +1823,12 @@ setInterval(()=>{ $('clock').firstChild.textContent = new Date().toISOString().s
 // and show the flight list on first load so it's obvious where it is.
 { const L = document.createElement('label'); L.className = 'mlight'; L.textContent = 'Lighting';
   const sel = $('light').cloneNode(true); sel.id = 'light2'; sel.onchange = e => { $('light').value = e.target.value; setLight(e.target.value); }; L.append(sel); $('opts').append(L); }
-function placeWx(){ if (innerWidth >= 820){ $('wx').style.top = ''; return; } const b = $('top').getBoundingClientRect().bottom; $('wx').style.top = Math.round(b + 6) + 'px'; }
+function placeWx(){ if (innerWidth >= 820){ $('wx').style.top = ''; $('toasts').style.top = ''; return; }
+  const b = $('top').getBoundingClientRect().bottom; $('wx').style.top = Math.round(b + 6) + 'px';
+  const w = $('wx').hidden ? b : $('wx').getBoundingClientRect().bottom; $('toasts').style.top = Math.round(w + 6) + 'px'; }
+setInterval(placeWx, 2000);
+// Phones: touching the map hides the flight list so the view is clear (Flights brings it back)
+for (const id of ['globe', 'map2d']) $(id).addEventListener('pointerdown', () => { if (innerWidth < 820) $('panel').classList.add('hide'); }, {passive:true});
 addEventListener('resize', placeWx); setTimeout(placeWx, 0); setTimeout(placeWx, 1500);
 function listLabel(){ const n = [...ac.values()].filter(a => a.mem).length; $('bList').textContent = innerWidth < 820 ? `Flights · ${n}` : 'Flights'; }
 setInterval(listLabel, 3000);
