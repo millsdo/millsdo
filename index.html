@@ -877,11 +877,30 @@ let tilesReady = false, osmReady = false, snapping = false;
 // all over the airport for minutes after loading, which is what made everything stutter.
 const BAKED = new Map(); let bakedReady = null;
 const bkKey = (la, lo) => Math.round(la*1e5) + ',' + Math.round(lo*1e5);
+const RWYH = [];   // runway surfaces re-measured at full 3D detail (heights-rwy.json); these replace the older readings on the runways
 function loadBaked(){
-  if (!bakedReady) bakedReady = fetch('heights-kmem.json').then(r => r.ok ? r.json() : null).then(j => {
-    if (j) for (const [a, b, h] of j.p) BAKED.set(a + ',' + b, h/10);
-  }).catch(() => {});
+  if (!bakedReady) bakedReady = Promise.all([
+    fetch('heights-kmem.json').then(r => r.ok ? r.json() : null).then(j => { if (j) for (const [a, b, h] of j.p) BAKED.set(a + ',' + b, h/10); }).catch(() => {}),
+    fetch('heights-rwy.json?v=1').then(r => r.ok ? r.json() : null).then(j => { if (j) for (const [a, b, h] of j.p) RWYH.push([a/1e5, b/1e5, h/10]); }).catch(() => {})
+  ]);
   return bakedReady;
+}
+// Runway surface height from the re-measured points: the lower half of the nearest few (bad readings are always high)
+function rwyAt(la, lo){
+  const near = [];
+  for (const [a, b, h] of RWYH){ const dy = (a - la)*111320, dx = (b - lo)*91200, d = dx*dx + dy*dy; if (d < 40*40) near.push([d, h]); }
+  if (!near.length) return null;
+  near.sort((x, y) => x[0] - y[0]); const hs = near.slice(0, 6).map(x => x[1]).sort((x, y) => x - y);
+  return hs[Math.floor((hs.length - 1) * 0.3)];
+}
+// On (or just beside) a KMEM runway: within 30 m of a centerline, from 70 m before one end to 70 m past the other
+function onRunwayKMEM(la, lo){
+  for (const r of AIRPORTS.KMEM.rwys){
+    const dy = (r.b.lat - r.a.lat)*111320, dx = (r.b.lon - r.a.lon)*91200, L = Math.hypot(dx, dy);
+    const py = (la - r.a.lat)*111320, px = (lo - r.a.lon)*91200, s = (px*dx + py*dy)/L, o = Math.abs(px*dy - py*dx)/L;
+    if (o < 30 && s > -70 && s < L + 70) return true;
+  }
+  return false;
 }
 const baked = (la, lo) => BAKED.get(bkKey(la, lo));
 loadBaked();
@@ -890,7 +909,7 @@ async function snapLights(){
   snapping = true; await loadBaked();
   const all = [];
   for (let i = 0; i < lights.length; i++){ const p = lights.get(i); if (!p._ll || p._snapped) continue;
-    const h = baked(p._ll[0], p._ll[1]);
+    const h = (APT.id === 'KMEM' && RWYH.length > 1000 && onRunwayKMEM(p._ll[0], p._ll[1])) ? rwyAt(p._ll[0], p._ll[1]) : baked(p._ll[0], p._ll[1]);
     if (h != null && Math.abs(h - groundAt(p._ll[0], p._ll[1])) < 30){ p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], h + 0.4); p._snapped = true; }
     else if (!BAKED.size || APT.id !== 'KMEM') all.push(p); }   // anything not in the table (other airports) is measured live
   for (let i = 0; i < all.length; i += 300){
@@ -990,8 +1009,13 @@ async function snapPavement(){
   const nodes = [];
   // every measured point at the field (runway/taxiway lights and taxiway nodes, thousands of them) feeds the table,
   // so one bad measurement can be outvoted by its neighbors
-  if (APT.id === 'KMEM') for (const [k, h] of BAKED){ const [a, b] = k.split(','), la = a/1e5, lo = b/1e5;
-    const key = paveKey(la, lo); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([la, lo, h]); }
+  if (APT.id === 'KMEM'){
+    const rw = RWYH.length > 1000;
+    for (const [k, h] of BAKED){ const [a, b] = k.split(','), la = a/1e5, lo = b/1e5;
+      if (rw && onRunwayKMEM(la, lo)) continue;
+      const key = paveKey(la, lo); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([la, lo, h]); }
+    for (const [la, lo, h] of RWYH){ const key = paveKey(la, lo); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([la, lo, h]); }
+  }
   for (const q of TG.pos.values()){ const h = baked(q.lat, q.lon);
     if (h != null){ const key = paveKey(q.lat, q.lon); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([q.lat, q.lon, h]); }
     else if (!BAKED.size) nodes.push(q); }
