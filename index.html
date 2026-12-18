@@ -249,6 +249,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Weather effects (clouds, rain, fog)<input type="checkbox" data-opt="wx"></label>
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
   <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
+  <label>Points of interest (Graceland, Pyramid…)<input type="checkbox" data-opt="poi"></label>
 </div>
 <div id="aptTip" hidden role="dialog"><b>Change the airport here</b>Tap the airport name in the top left corner to switch between KMEM, KNQA, 2M8, M01, KOLV or all area airports.<br><button id="aptTipOk">Got it</button></div>
 
@@ -804,12 +805,13 @@ function placeTower(lat,lon){
 placeTower(TOWER.lat,TOWER.lon);
 
 // Landmarks around Memphis
+const POI_ENTS = [];
 for (const [name,lat,lon] of LANDMARKS){
-  viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,groundAt(35.04)+60),
+  POI_ENTS.push(viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon,lat,groundAt(35.04)+60),
     point:{pixelSize:5,color:C('#f2c46b'),disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:new Cesium.DistanceDisplayCondition(3000,140000)},
     label:{text:name.toUpperCase(),font: LOW_POWER ? '600 10px "JetBrains Mono", monospace' : '600 12px "JetBrains Mono", monospace',fillColor:C('#f2c46b'),outlineColor:Cesium.Color.BLACK,outlineWidth:3,
       style:Cesium.LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cesium.Cartesian2(0,-14),
-      distanceDisplayCondition:new Cesium.DistanceDisplayCondition(3000,140000),disableDepthTestDistance:Number.POSITIVE_INFINITY}});
+      distanceDisplayCondition:new Cesium.DistanceDisplayCondition(3000,140000),disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
 }
 
 // Taxiways, terminals, hangars and the tower location from OpenStreetMap (loaded live, best effort)
@@ -1327,7 +1329,7 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true},
   (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
 // v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
 try{ if (localStorage.getItem('memOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('memOptsV', '2'); } }catch(e){}
@@ -2586,12 +2588,14 @@ function applyOpts(){
   hazeStage.enabled = OPT.wx && !!WX.hazeOn; precipStage.enabled = OPT.wx && !!WX.precipOn;
   if (WX.clouds) WX.clouds.show = OPT.wx; WX.dim = OPT.wx ? (WX.dimRaw ?? 1) : 1;
   if (!OPT.cars) cars.show = false;
+  for (const e of POI_ENTS) e.show = OPT.poi;
   updateDaylight(); scene.requestRender && scene.requestRender();
 }
 document.querySelectorAll('#opts input[data-opt]').forEach(cb => {
   cb.checked = !!OPT[cb.dataset.opt];
   cb.onchange = () => { OPT[cb.dataset.opt] = cb.checked; applyOpts(); };
 });
+for (const e of POI_ENTS) e.show = OPT.poi;
 $('bOpt').onclick = e => { e.stopPropagation(); const p = $('opts'); p.hidden = !p.hidden; $('bOpt').setAttribute('aria-expanded', String(!p.hidden)); };
 document.addEventListener('pointerdown', e => { const p = $('opts'); if (!p.hidden && !p.contains(e.target) && e.target !== $('bOpt')) p.hidden = true; });
 // First visit: a note pointing at the airport picker; it stays until "Got it" is clicked
