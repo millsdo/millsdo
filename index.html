@@ -2127,7 +2127,7 @@ function overview(){
 }
 async function towerView(){
   if (CONFIG.GOOGLE_KEY && towerTop == null) measureTower().then(() => { if (towerLook) applyTower(); });   // refine the eye height in the background; don't wait on it
-  orbit = null; orbitNow = false;
+  orbit = null; orbitNow = false; lastInput = Date.now();
   if (selected){ $('cam').value='tower'; setCam('tower'); return; }
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
   scene.screenSpaceCameraController.enableInputs = false; orbit = null;
