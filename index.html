@@ -412,7 +412,9 @@ const FLEET = [
   {re:/^(C5[0-6]|C25|C510|C501|LJ|E50P|E55P|HDJT|PRM1|H25)/, len:15, by:{}, def:'c550'},
   {re:/^(FA[1-8]|F900|F2TH)/,                     len:19, by:{}, def:'fa50'},
   {re:/^(BE20|BE30|B350|BE9L|BE9T|BE10|B190)/,    len:14, by:{}, def:'be20'},
-  {re:/^(PC12|TBM[789])/,                         len:14, by:{}, def:'pc12'},   // TBM 700-960: no free model, PC-12 scaled to TBM size stands in
+  {re:/^(PC12|TBM[789])/,                         len:14, by:{}, def:'pc12'},
+  // helicopters: Airbus EC130 (H130) model, scaled for the other common types (medevac, news, police, tours)
+  {re:/^(EC[0-9]{2}|AS[0-9]{2}|H1[0-9]{2}|H[0-9]{2}|B06|B47|B4[0-9]{2}|B505|R22|R44|R66|A1[0-9]{2}|AW[0-9]{2,3}|S76|S92|UH1|BK17|EH10|NH90|MD[0-9]{3})/, len:12.7, by:{}, def:'ec130'},   // TBM 700-960: no free model, PC-12 scaled to TBM size stands in
   {re:/^AT[4-7]/,              len:27, by:{FDX:'atr72f_fdx'}, def:'atr72f_fdx'},
   // Airbus A319/A320/A321 (one A320 model, stretched or shrunk to each length)
   {re:/^A319|^A19N/,           len:34, sc:0.90, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual'}, def:'a320_blank'},
@@ -443,6 +445,7 @@ const TYPE_SCALE = {E140:0.955, E135:0.884, E35L:0.884, E190:1.012, E195:1.08, E
   C680:0.88, C68A:0.87, C700:1.02, C560:1.03, C56X:1.1, C501:0.92, C500:0.92, C525:0.9, C25B:1.08, C25C:1.13, C25M:0.9, C510:0.86,
   LJ35:1.03, LJ40:1.23, LJ45:1.23, LJ60:1.24, LJ75:1.23, E50P:0.89, E55P:1.1, HDJT:0.9, PRM1:0.97, H25B:1.08, H25C:1.08,
   FA50:0.975, FA10:0.73, FA20:0.9, F900:1.06, F2TH:1.06, FA7X:1.22, FA8X:1.29, FA6X:1.35,
+  EC20:0.72, EC30:1, H130:1, AS50:0.95, AS55:0.97, H125:0.95, EC35:0.95, H135:0.95, EC45:1.04, H145:1.04, B06:0.95, B407:1.0, B427:1.0, B429:1.0, B412:1.35, B505:0.9, R22:0.68, R44:0.73, R66:0.8, A109:1.0, A119:1.0, A139:1.3, AW09:0.95, S76:1.3, S92:1.36, H60:1.55, UH1:1.37, BK17:1.02, MD52:0.75, MD60:0.75, MD90:0.9, EH10:1.8,
   BE20:0.95, BE9L:0.77, BE9T:0.8, BE10:0.87, B190:1.25, TBM7:0.74, TBM8:0.745, TBM9:0.745};
 
 /* ===================== glTF BUILDER ===================== */
@@ -1246,7 +1249,8 @@ function updateAircraft(){
     a.h = (a.ground ? gH : Math.max(gH, altToH(d.alt))) + lift;
     a.cart = Cesium.Cartesian3.fromDegrees(d.lon,d.lat,a.h,undefined,a.cart);
     const v = Math.max(a.gs*KT,30);
-    const tp = a.ground ? 0 : Math.atan2(a.vs*0.00508, v)/D2R + ((a.altFt-(a.fieldFt??KMEM.elevFt))<6000 ? 3 : 1.5);
+    const heli = /ec130/.test(a.uri || '');   // helicopters fly level and lean forward a little with speed
+    const tp = a.ground ? 0 : heli ? -Math.min(7, a.gs/18) : Math.atan2(a.vs*0.00508, v)/D2R + ((a.altFt-(a.fieldFt??KMEM.elevFt))<6000 ? 3 : 1.5);
     const tr = a.ground ? 0 : (a.roll != null ? a.roll : Math.atan(v*(a.trackRate||0)*D2R/9.81)/D2R);
     a.pitchS += (tp-a.pitchS)*Math.min(1,fdt*1.5);
     a.rollS += (Math.max(-35,Math.min(35,tr))-a.rollS)*Math.min(1,fdt*1.5);

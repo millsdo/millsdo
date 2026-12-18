@@ -25,3 +25,5 @@ Added December 2026 (all GNU GPL v2 or later, from the FlightGear aircraft colle
 - be20.glb: Beechcraft King Air by Emmanuel Baranger
 - pc12.glb: Pilatus PC-12 by Emmanuel Baranger
 Some types without a free model are drawn with the closest of these, scaled to the real length.
+
+ec130.glb: Eurocopter EC130 B4 by the FlightGear ec130 project (github.com/FGMEMBERS/ec130), GPL v2, exterior converted to glTF, white livery.
