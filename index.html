@@ -617,11 +617,19 @@ function sunElevDeg(){
     return Math.asin(Cesium.Cartesian3.dot(d, up)) / D2R; }catch(e){ return 30; }
 }
 var WX = {dim:1, light:1, k:0, max:0, rain:0, snow:0, clouds:null, key:''};
+// painted taxiway centerlines: the lines are drawn unlit, so dim them with the daylight or they glow at night
+var TAXI_LINES = null, taxiShade = -1;
+function shadeTaxiLines(L){
+  if (!TAXI_LINES) return; const f = Math.round(Math.min(1, 0.22 + 0.9 * L) * 50) / 50; if (f === taxiShade) return; taxiShade = f;
+  const c = new Cesium.Color(0.95 * f, 0.79 * f, 0.30 * f, 0.4 + 0.35 * f);
+  for (let i = 0; i < TAXI_LINES.length; i++) TAXI_LINES.get(i).material.uniforms.color = c;
+}
 function updateDaylight(){
   const e = sunElevDeg(), k = Math.min(1, Math.max(0, (e + 9) / 17));   // -9 deg (dark) .. +8 deg (full day)
   const L = (0.14 + 0.86 * k*k*(3-2*k)) * WX.dim; tileShade.setUniform('u_light', L); WX.light = L;
   if (WX.clouds) for (let i = 0; i < WX.clouds.length; i++) WX.clouds.get(i).brightness = Math.max(0.12, L*1.05);
   dimLights(0.62 + 0.38 * k);   // airport lights a bit softer once it's dark
+  shadeTaxiLines(L);
   try{ lights.show = OPT.lights && k < 0.8; }catch(e){}   // runway and taxiway lights switch on from dusk to dawn
 }
 let lightDim = 1, lightN = 0;
@@ -762,7 +770,7 @@ async function loadOsm(){
     try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements) && j.elements.length){ data = j; try{ localStorage.setItem(OSM_KEY, JSON.stringify({t:Date.now(), d:j})); }catch(e){} break; } } }catch(e){}
   }
   if (!data){ loadStep('map'); loadOsm.tries = (loadOsm.tries || 0) + 1; if (loadOsm.tries < 8) setTimeout(loadOsm, 15000 * loadOsm.tries); return; }
-  const taxiLines = scene.primitives.add(new Cesium.PolylineCollection());
+  const taxiLines = TAXI_LINES = scene.primitives.add(new Cesium.PolylineCollection());
   buildTaxiGraph(data.elements);
   setTimeout(() => { osmReady = true; snapLights(); }, 1500);
   loadStep('map');
