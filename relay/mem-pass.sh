@@ -4,6 +4,6 @@ IP=$(cat ~/mem_relay_ip); S="ssh -i $HOME/.ssh/mem_relay -o StrictHostKeyCheckin
 echo "Waiting for the VM to finish installing..."
 until $S test -f SETUP_DONE 2>/dev/null; do sleep 15; echo -n .; done; echo
 $S tail -3 setup.log
-read -rs -p "Paste the SWIFT connection password, then press Enter: " P; echo
+read -rs -p "Paste the SWIFT connection password, then press Enter: " P </dev/tty; echo
 printf '%s' "$P" | $S 'python3 millsdo/relay/set-password.py' && unset P
 $S 'sudo systemctl enable --now mem-swim; sleep 20; journalctl -u mem-swim -n 30 --no-pager'
