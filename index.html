@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#121216">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MEM Approach">
 <title>MEM Approach | Live Memphis flights in 3D</title>
 <meta name="description" content="Watch real flights at Memphis International Airport (KMEM) live in 3D. Follow FedEx heavies and airliners from final approach to the ramp, in their airline colors.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Widgets/widgets.css">
@@ -196,6 +204,19 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 #det .bt button{background:none;border:0;color:var(--ink);padding:10px 2px;font:600 12px "JetBrains Mono",monospace;cursor:pointer}
 #det .bt button:hover{color:var(--amb)}
 @media (max-width:820px){#det{display:none!important}}
+
+#hub{padding:10px 12px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(77,20,140,.35),rgba(77,20,140,.08));font-family:"JetBrains Mono",monospace}
+#hub .t{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;letter-spacing:.6px;color:#e7dcff;font-weight:700}
+#hub .t .st{font-size:11px;padding:2px 7px;border-radius:5px;background:#ff6600;color:#141414}
+#hub .t .st.q{background:#444;color:#ddd}
+#hub .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;text-align:center}
+#hub .nums b{display:block;font-size:22px;color:#fff} #hub .nums span{font-size:10px;color:var(--dim);letter-spacing:.5px}
+#hub .bars{display:flex;align-items:flex-end;gap:3px;height:46px;margin-top:10px}
+#hub .bars i{flex:1;background:#7b3fd1;border-radius:2px 2px 0 0;min-height:2px;position:relative}
+#hub .bars i.pk{background:#ff6600}
+#hub .ax{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);margin-top:3px}
+#hub .nx{font-size:11px;margin-top:7px;color:#ddd} #hub .nx b{color:#ffb070}
+#hub .nt{font-size:10px;color:var(--dim);margin-top:5px}
 </style>
 </head>
 <body>
@@ -250,6 +271,8 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
   <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
   <label>Points of interest (Graceland, Pyramid…)<input type="checkbox" data-opt="poi"></label>
+  <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install MEM Approach as an app</button>
+  <div id="iosInstall" hidden style="margin-top:8px;font-size:12px;color:var(--dim)">To install on iPhone or iPad: tap Share, then <b>Add to Home Screen</b>.</div>
 </div>
 <div id="aptTip" hidden role="dialog"><b>Change the airport here</b>Tap the airport name in the top left corner to switch between KMEM, KNQA, 2M8, M01, KOLV or all area airports.<br><button id="aptTipOk">Got it</button></div>
 
@@ -264,6 +287,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
     <button id="fDep">Departures</button>
     <button id="bOver">Overview</button>
   </div>
+  <div id="hub" hidden></div>
   <ul id="list"></ul>
   <div id="count"></div>
 </aside>
@@ -1847,6 +1871,63 @@ function tagText(a){
   return a.cs;   // route shows in the side panel and when the plane is clicked
 }
 
+
+
+/* ===================== INSTALL AS AN APP ===================== */
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+{
+  let promptEv = null;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEv = e; if (!standalone) $('bInstall').hidden = false; });
+  $('bInstall').onclick = async () => { if (!promptEv) return; promptEv.prompt(); await promptEv.userChoice.catch(() => {}); promptEv = null; $('bInstall').hidden = true; };
+  window.addEventListener('appinstalled', () => { $('bInstall').hidden = true; });
+  if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) $('iosInstall').hidden = false;
+}
+
+/* ===================== FEDEX HUB (bank tracker) ===================== */
+// FedEx traffic at the Memphis hub: inbound flights seen up to 250 NM out (a separate FedEx-only look every 30 s, so the
+// tracker sees ~45 minutes ahead instead of the 40 NM main feed), arrivals expected in each 5-minute slot for the next hour,
+// the peak, and FedEx landings and departures in the last hour (logged from the runway events, kept across reloads).
+const HUBLOG = (() => { try{ return JSON.parse(localStorage.getItem('memHubLog') || '[]').filter(e => Date.now() - e.t < 3*3600e3); }catch(e){ return []; } })();
+function hubLog(kind, cs){ HUBLOG.push({k:kind, t:Date.now(), cs}); while (HUBLOG.length && Date.now() - HUBLOG[0].t > 3*3600e3) HUBLOG.shift(); try{ localStorage.setItem('memHubLog', JSON.stringify(HUBLOG)); }catch(e){} }
+let HUBIN = [], hubAt = 0;
+async function hubFetch(){
+  if (APT.id !== 'KMEM') return;
+  try{
+    const j = await (await fetch(`/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/250`)).json();
+    const out = [];
+    for (const x of (j.ac || j.aircraft || [])){
+      const cs = (x.flight || '').trim(); if (!/^FDX\d/.test(cs) || x.lat == null || x.alt_baro === 'ground') continue;
+      const d = distTo(x.lat, x.lon, KMEM), b = brgTo(x.lat, x.lon, KMEM), gs = Math.max(140, x.gs || 0);
+      if (d < 2 || Math.abs(angDiff(x.track ?? 0, b)) > 35) continue;                    // pointed at Memphis
+      if (d < 60 && (x.baro_rate ?? 0) > 500 && (x.alt_baro ?? 0) < 15000) continue;     // a departure still turning out
+      const eta = d / gs * 60 + (d > 40 ? 7 : d / 40 * 7);                               // cruise, plus the arrival and approach
+      out.push({cs, type:x.t || '', d, eta, hex:x.hex});
+    }
+    HUBIN = out.sort((p, q) => p.eta - q.eta); hubAt = Date.now();
+  }catch(e){}
+  renderHub();
+}
+const ctTime = ms => new Date(ms).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Chicago'});
+function renderHub(){
+  const box = $('hub'); const show = filters.fdx && APT.id === 'KMEM';
+  box.hidden = !show; if (!show) return;
+  const now = Date.now(), hr = 3600e3;
+  const landed = HUBLOG.filter(e => e.k === 'Landed' && now - e.t < hr).length, dep = HUBLOG.filter(e => e.k === 'Departed' && now - e.t < hr).length;
+  const bins = new Array(12).fill(0); for (const f of HUBIN) if (f.eta < 60) bins[Math.floor(f.eta/5)]++;
+  const mx = Math.max(1, ...bins), pk = bins.indexOf(Math.max(...bins)), soon = HUBIN.filter(f => f.eta < 60).length;
+  const status = soon >= 8 || landed >= 10 ? 'ARRIVAL PUSH' : dep >= 8 ? 'DEPARTURE PUSH' : soon + landed + dep >= 4 ? 'BUSY' : 'QUIET';
+  const nx = HUBIN[0];
+  box.innerHTML = `<div class="t"><span>FEDEX HUB · MEMPHIS</span><span class="st${status === 'QUIET' ? ' q' : ''}">${status}</span></div>
+    <div class="nums"><div><b>${HUBIN.length}</b><span>INBOUND</span></div><div><b>${landed}</b><span>LANDED · 1 HR</span></div><div><b>${dep}</b><span>DEPARTED · 1 HR</span></div></div>
+    <div class="bars" title="FedEx arrivals expected in each 5 minutes">${bins.map((n, i) => `<i class="${n && i === pk ? 'pk' : ''}" style="height:${Math.round(n/mx*100)}%" title="${ctTime(now + i*5*60e3)}: ${n}"></i>`).join('')}</div>
+    <div class="ax"><span>Now</span><span>+30 min</span><span>+60 min</span></div>
+    ${bins[pk] ? `<div class="nx">Peak <b>${ctTime(now + pk*5*60e3)}–${ctTime(now + (pk+1)*5*60e3)}</b> · ${bins[pk]} arrival${bins[pk] > 1 ? 's' : ''}</div>` : ''}
+    ${nx ? `<div class="nx">Next in: <b>${esc(nx.cs)}</b> ${esc(nx.type)} · ${nx.eta < 1 ? 'landing now' : '~' + Math.round(nx.eta) + ' min'} · ${Math.round(nx.d)} NM</div>` : '<div class="nx">No FedEx flights inbound right now</div>'}
+    <div class="nt">Arrival times are estimates from distance and speed. Landings and departures are counted while the site is open.</div>`;
+}
+setInterval(hubFetch, 30000); setTimeout(hubFetch, 4000); setInterval(renderHub, 15000);
+
 /* ===================== FLIGHT DETAILS PANEL (desktop) ===================== */
 // The full card for the selected flight: photo of the actual airplane (Planespotters.net, credited), route with progress,
 // aircraft facts from the feed's aircraft database, live data, and a speed/altitude graph built while the page is open.
@@ -2196,7 +2277,7 @@ viewer.screenSpaceEventHandler.setInputAction(c=>{
   if (a) select(a);
 }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
-const tog = (id,key) => $(id).onclick = () => { filters[key] = !filters[key]; $(id).classList.toggle('on',filters[key]); renderList(); };
+const tog = (id,key) => $(id).onclick = () => { filters[key] = !filters[key]; $(id).classList.toggle('on',filters[key]); renderList(); if (key === 'fdx') renderHub(); };
 tog('fFdx','fdx'); tog('fArr','arr'); tog('fDep','dep');
 $('q').oninput = renderList;
 $('bOver').onclick = overview;
@@ -2566,6 +2647,7 @@ function runwayEvent(a, kind){
   let r = null; for (const p of tries) if (p && (r = runwayAt(p.lat, p.lon, p.trk, aptId))) break;
   if (!r) return;
   a.evt = {kind, rwy:r.id, apt:r.apt, t:now};
+  if (r.apt === 'KMEM' && /^FDX\d/.test(a.cs)) hubLog(kind, a.cs);
   if (APT.all || r.apt === APT.id) setTimeout(() => toast(a, kind, r), a.hist ? DELAY : 0);   // in step with the delayed picture
 }
 Object.assign(window.MEMV, {viewer, playPos, snapTaxi, DELAY, runwayAt, runwayEvent, mergeSwim, routes});
