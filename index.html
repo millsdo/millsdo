@@ -1732,7 +1732,15 @@ function setPlanRoute(cs, dep, dest){
   if (cur && cur.filed && cur.icao === d + '-' + a) return;
   routes.set(cs, {txt:`${d} → ${a}`, icao:`${d}-${a}`, cities:`${d} → ${a}`, filed:true});
 }
+let pollT = 0, polling = false;
 async function poll(){
+  if (polling) return; polling = true; clearTimeout(pollT);
+  try{ await pollOnce(); }catch(e){ console.warn('poll', e); } finally { polling = false; }
+  pollT = setTimeout(poll, Math.max(document.hidden ? 15000 : 0, fails ? Math.min(30000, 5000*fails) : CONFIG.POLL_MS));   // ease off while the tab is in the background
+}
+// coming back to the tab: refresh right away instead of waiting out the background interval
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+async function pollOnce(){
   // Merge every feed: for each aircraft keep the freshest position report from any network
   const swimP = fetch('/api/swim', {cache:'no-store', signal:tmo(8000)}).then(r => r.ok ? r.json() : null).catch(() => null);
   const res = await Promise.allSettled(FEEDS.map(u => fetch(u, {cache:'no-store', signal:tmo(8000)}).then(r => { if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); })));
@@ -1751,7 +1759,6 @@ async function poll(){
   if (swim && !swim.stale && swim.t) mergeSwim(swim, best);
   if (ok){ ingest([...best.values()]); fails = 0; if (!LOAD.flights) loadStep('flights'); $('dot').className = ''; $('stxt').textContent = `Live · ${[...ac.values()].filter(x=>x.mem && !isVehicle(x)).length} ${APT.all ? 'Memphis area' : APT.id} flights`; }
   else { fails++; if (fails > 2){ $('dot').className = 'err'; $('stxt').textContent = 'Reconnecting'; } }
-  setTimeout(poll, Math.max(document.hidden ? 15000 : 0, fails ? Math.min(30000, 5000*fails) : CONFIG.POLL_MS));   // ease off while the tab is in the background
 }
 function ingest(list){
   const now = Date.now(), seen = new Set();
@@ -2768,7 +2775,7 @@ async function loadRoads(ap){
   const ck = 'memRoads_v2_' + key; let data = null;
   try{ const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now()-c.t < 14*86400000) data = c.d; }catch(e){}
   for (let tries = 0; !data && tries < 4; tries++){
-    for (const url of OVERPASS){ try{ const res = await fetch(url, {method:'POST', body:'data='+encodeURIComponent(q), signal:tmo(60000)}); if (res.ok){ const j = await res.json(); if (Array.isArray(j.elements) && j.elements.length){ data = {elements:j.elements.map(e => ({tags:{highway:e.tags.highway, oneway:e.tags.oneway, maxspeed:e.tags.maxspeed, tunnel:e.tags.tunnel, covered:e.tags.covered}, geometry:e.geometry}))}; try{ localStorage.setItem(ck, JSON.stringify({t:Date.now(), d:data})); }catch(e){} break; } } }catch(e){} }
+    for (const url of OVERPASS){ try{ const res = await fetch(url, {method:'POST', body:'data='+encodeURIComponent(q), signal:tmo(60000)}); if (res.ok){ const j = await res.json(); if (Array.isArray(j.elements) && j.elements.length){ data = {elements:j.elements.filter(e => e && e.tags && Array.isArray(e.geometry)).map(e => ({tags:{highway:e.tags.highway, oneway:e.tags.oneway, maxspeed:e.tags.maxspeed, tunnel:e.tags.tunnel, covered:e.tags.covered}, geometry:e.geometry}))}; try{ localStorage.setItem(ck, JSON.stringify({t:Date.now(), d:data})); }catch(e){} break; } } }catch(e){} }
     if (!data) await new Promise(r => setTimeout(r, 8000));
   }
   if (!data || roadsFor !== key){ loadStep('roads'); return; }

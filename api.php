@@ -32,8 +32,9 @@ if (!is_string($path) || strlen($path) > 300 || !preg_match('#^[A-Za-z0-9._-]+(/
 $q = $_GET; unset($q['svc'], $q['path']);
 $url = $base . $path . ($q ? '?' . http_build_query($q) : '');
 
-$post = $_SERVER['REQUEST_METHOD'] === 'POST';
-if ($svc === 'osm' ? !$post : $_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); header('Allow: ' . ($svc === 'osm' ? 'POST' : 'GET')); exit('method not allowed'); }   // map data is POST only, everything else GET only
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
+$post = $method === 'POST';
+if ($svc === 'osm' ? !$post : $method !== 'GET') { http_response_code(405); header('Allow: ' . ($svc === 'osm' ? 'POST' : 'GET')); exit('method not allowed'); }   // map data is POST only, everything else GET only
 $body = null;
 if ($post) {
   $body = file_get_contents('php://input', false, null, 0, 200001);
@@ -84,12 +85,13 @@ function relay($url, $post, $body, $timeout){
   curl_close($ch);
   return [$data, $code, $ctype];
 }
+$jsonOk = false;
 if ($svc === 'osm') {
   $t0 = time(); $data = false; $code = 502; $ctype = 'text/plain';
   foreach ($OSM_MIRRORS as $m) {
     $left = 50 - (time() - $t0); if ($left < 5) break;            // never hold a worker more than ~50 s in all
     [$data, $code, $ctype] = relay($m, true, $body ?? '', min(25, $left));
-    if ($data !== false && $code === 200 && json_decode($data) !== null) break;         // a real JSON answer
+    if ($data !== false && $code === 200 && json_decode($data) !== null){ $jsonOk = true; break; }   // a real JSON answer
     $data = false;                                                   // this mirror failed: don't pass its error page on
   }
 } else {
@@ -100,5 +102,5 @@ http_response_code($code);
 header('Content-Type: ' . safe_type($ctype, $SAFE_TYPES));
 // only keep good answers: non-empty, and JSON where the service is a JSON service
 $jsonSvc = in_array($svc, ['adsb', 'adsbfi', 'routes', 'osm'], true) || stripos($url, 'json') !== false;
-if ($code === 200 && $ttl > 0 && strlen($data) > 0 && (!$jsonSvc || json_decode($data) !== null)) cache_write($key, $ctype, $data);
+if ($code === 200 && $ttl > 0 && strlen($data) > 0 && (!$jsonSvc || $jsonOk || json_decode($data) !== null)) cache_write($key, $ctype, $data);
 echo $data;

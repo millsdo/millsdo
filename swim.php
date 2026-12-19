@@ -31,4 +31,5 @@ if ($method === 'POST') {
 }
 header('Content-Type: application/json');
 if (!is_file($file) || time() - filemtime($file) > 60) { http_response_code(503); echo '{"stale":true}'; exit; }
+if ($method === 'HEAD') exit;
 readfile($file);
