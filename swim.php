@@ -2,11 +2,15 @@
 // FAA SWIM relay endpoint for MEM Approach.
 // POST (from our own relay server, with the shared token): stores the latest Memphis snapshot.
 // GET (from the site): returns it. Only aircraft data the relay already filtered is ever stored.
-require __DIR__ . '/swim-token.php';
 header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+if (!in_array($method, ['GET', 'HEAD', 'POST'], true)) { http_response_code(405); header('Allow: GET, HEAD, POST'); exit('method not allowed'); }
+if (!is_file(__DIR__ . '/swim-token.php')) { http_response_code(503); exit('not configured'); }
+require __DIR__ . '/swim-token.php';
 $dir = __DIR__ . '/data';
 $file = $dir . '/swim.json';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($method === 'POST') {
   $tok = $_SERVER['HTTP_X_FEED_TOKEN'] ?? '';
   if (!is_string($tok) || !hash_equals(SWIM_TOKEN, $tok)) { http_response_code(403); exit('forbidden'); }
   $body = file_get_contents('php://input', false, null, 0, 3000001);
@@ -24,6 +28,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   echo 'ok'; exit;
 }
 header('Content-Type: application/json');
-header('Cache-Control: no-store');
 if (!is_file($file) || time() - filemtime($file) > 60) { http_response_code(503); echo '{"stale":true}'; exit; }
 readfile($file);

@@ -623,7 +623,10 @@ const LOW_POWER = matchMedia('(pointer: coarse)').matches || Math.min(screen.wid
 // No 3D graphics on this device (WebGL off or unsupported): say so plainly instead of leaving a blank page
 { const t = document.createElement('canvas'); if (!(t.getContext('webgl2') || t.getContext('webgl'))){
     document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:#121216;color:#eee;font:15px system-ui;padding:24px;text-align:center">MEM Approach needs 3D graphics (WebGL), which this browser or device has turned off. Try Chrome, Safari or Edge with hardware acceleration on.</div>');
+    throw new Error('MEM Approach: no WebGL on this device');   // stop here rather than fail inside Cesium
 } }
+// a time limit for network requests (left off on older browsers that can't do it)
+const tmo = ms => (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 const viewer = new Cesium.Viewer('globe',{
   baseLayer:new Cesium.ImageryLayer(new Cesium.UrlTemplateImageryProvider({
     url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -633,7 +636,6 @@ const viewer = new Cesium.Viewer('globe',{
   msaaSamples: LOW_POWER ? 1 : 4
 });
 const scene = viewer.scene, cam = viewer.camera;
-if (LOW_POWER){ scene.postProcessStages.fxaa.enabled = true; }   // full resolution keeps tags sharp
 window.MEMV = {viewer, scene, cam};
 scene.globe.enableLighting = true;
 scene.globe.depthTestAgainstTerrain = false;
@@ -1732,8 +1734,8 @@ function setPlanRoute(cs, dep, dest){
 }
 async function poll(){
   // Merge every feed: for each aircraft keep the freshest position report from any network
-  const swimP = fetch('/api/swim', {cache:'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
-  const res = await Promise.allSettled(FEEDS.map(u => fetch(u, {cache:'no-store'}).then(r => { if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); })));
+  const swimP = fetch('/api/swim', {cache:'no-store', signal:tmo(8000)}).then(r => r.ok ? r.json() : null).catch(() => null);
+  const res = await Promise.allSettled(FEEDS.map(u => fetch(u, {cache:'no-store', signal:tmo(8000)}).then(r => { if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); })));
   const swim = await swimP;
   const best = new Map(); let ok = 0;
   res.forEach((r, fi) => { if (r.status !== 'fulfilled') return; ok++;
@@ -1749,7 +1751,7 @@ async function poll(){
   if (swim && !swim.stale && swim.t) mergeSwim(swim, best);
   if (ok){ ingest([...best.values()]); fails = 0; if (!LOAD.flights) loadStep('flights'); $('dot').className = ''; $('stxt').textContent = `Live · ${[...ac.values()].filter(x=>x.mem && !isVehicle(x)).length} ${APT.all ? 'Memphis area' : APT.id} flights`; }
   else { fails++; if (fails > 2){ $('dot').className = 'err'; $('stxt').textContent = 'Reconnecting'; } }
-  setTimeout(poll, fails ? Math.min(30000, 5000*fails) : CONFIG.POLL_MS);
+  setTimeout(poll, fails ? Math.min(30000, 5000*fails) : document.hidden ? 15000 : CONFIG.POLL_MS);   // ease off while the tab is in the background
 }
 function ingest(list){
   const now = Date.now(), seen = new Set();
@@ -1887,7 +1889,8 @@ if ('serviceWorker' in navigator){ const reg = () => navigator.serviceWorker.reg
   let promptEv = null;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEv = e; if (!standalone) $('bInstall').hidden = false; });
-  $('bInstall').onclick = async () => { if (!promptEv) return; promptEv.prompt(); const c = await promptEv.userChoice.catch(() => null); promptEv = null; if (c && c.outcome === 'accepted') $('bInstall').hidden = true; };
+  // the browser's install prompt can only be shown once; after that the button hides until the browser offers it again
+  $('bInstall').onclick = async () => { if (!promptEv) return; try{ promptEv.prompt(); await promptEv.userChoice; }catch(e){} promptEv = null; $('bInstall').hidden = true; };
   window.addEventListener('appinstalled', () => { $('bInstall').hidden = true; });
   if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) $('iosInstall').hidden = false;
 }
@@ -1902,7 +1905,7 @@ let HUBIN = [], hubAt = 0;
 async function hubFetch(){
   if (APT.id !== 'KMEM') return;
   try{
-    const r = await fetch(`/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/250`, {signal:AbortSignal.timeout(15000)});
+    const r = await fetch(`/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/250`, {signal:tmo(15000)});
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     const out = [];
@@ -1952,7 +1955,7 @@ async function photoFor(a){
   PHOTOS.set(a.hex, null);
   for (const u of [`https://api.planespotters.net/pub/photos/hex/${a.hex}`, a.reg ? `https://api.planespotters.net/pub/photos/reg/${encodeURIComponent(a.reg)}` : null]){
     if (!u) continue;
-    try{ const r = await fetch(u, {signal:AbortSignal.timeout(10000)}); if (!r.ok) continue;
+    try{ const r = await fetch(u, {signal:tmo(10000)}); if (!r.ok) continue;
       const j = await r.json(); const p = j.photos && j.photos[0];
       const src = p && httpsUrl((p.thumbnail_large || p.thumbnail || {}).src), link = p && httpsUrl(p.link);
       if (src && link){ const v = {src, link, by:String(p.photographer || 'Planespotters.net')}; PHOTOS.set(a.hex, v); return v; } }catch(e){}
@@ -2491,7 +2494,7 @@ async function getMetar(id){
   });
 }
 async function getTaf(id){
-  return cached('t'+id, async () => { const r = await fetch(`/api/wx/taf?ids=${id}&format=json`, {cache:'no-store'}); if (!r.ok) return null; const j = (await r.json())[0]; return j ? j.rawTAF : null; });
+  return cached('t'+id, async () => { const r = await fetch(`/api/wx/taf?ids=${id}&format=json`, {cache:'no-store', signal:tmo(10000)}); if (!r.ok) return null; const j = (await r.json())[0]; return j ? j.rawTAF : null; });
 }
 function parseMetar(raw){
   const body = String(raw).split(' RMK')[0], t = body.split(/\s+/), o = {clouds:[]};
