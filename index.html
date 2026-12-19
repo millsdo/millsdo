@@ -2022,31 +2022,18 @@ async function nasFetch(){
 }
 const NAS_KIND = {GS:'GROUND STOP', GDP:'GROUND DELAY PROGRAM', AD:'DELAYS', CL:'CLOSED', AFP:'FLOW PROGRAM', PCL:'PARTLY CLOSED'};
 const NAS_ORDER = {GS:0, CL:1, GDP:2, AD:3, AFP:4, PCL:5};
-function nasHere(){ return (APT.iata || 'MEM').toUpperCase(); }
 function renderNas(){
-  const box = $('nas'), here = nasHere(), name = APT.iata ? APT.name : 'Memphis Intl';
-  if (!NAS.data){ box.className = ''; $('nasTtl').textContent = NAS.err ? 'FAA airport status unavailable right now' : 'Checking FAA airport status…'; $('nasBody').innerHTML = ''; return; }
-  const list = NAS.data.list, mine = list.filter(x => x.a.toUpperCase() === here), others = list.filter(x => x.a.toUpperCase() !== here);
-  // which of the flights on the map are coming from or going to an airport with a program?
-  const legs = new Map();
-  for (const a of ac.values()){ if (!a.mem || isVehicle(a)) continue; const lg = legFor(a); if (!lg || !/^[A-Z?]{4}-[A-Z?]{4}$/.test(lg.icao)) continue;
-    for (const ic of lg.icao.split('-')){ if (ic.includes('?') || ic === APT.id) continue; const k = ic.replace(/^K(?=[A-Z]{3}$)/,''); if (!legs.has(k)) legs.set(k, []); legs.get(k).push(a.cs); } }
-  mine.sort((p, q) => NAS_ORDER[p.k] - NAS_ORDER[q.k]);
+  // Memphis Intl only, whichever airport is picked
+  const box = $('nas');
+  if (!NAS.data){ box.className = ''; $('nasTtl').textContent = NAS.err ? 'FAA status for MEM unavailable right now' : 'Checking FAA status for MEM…'; $('nasBody').innerHTML = ''; return; }
+  const mine = NAS.data.list.filter(x => x.a.toUpperCase() === 'MEM').sort((p, q) => NAS_ORDER[p.k] - NAS_ORDER[q.k]);
   const bad = mine.some(x => x.k === 'GS' || x.k === 'CL' || x.k === 'GDP');
   box.className = mine.length ? (bad ? 'bad' : 'warn') : 'ok';
-  const hits = others.filter(x => legs.has(x.a.toUpperCase()));
-  $('nasTtl').innerHTML = mine.length ? `<b>${esc(here)}: ${esc(NAS_KIND[mine[0].k])}</b>${mine.length > 1 ? ' +' + (mine.length - 1) : ''}`
-    : `<b>${esc(here)}: no FAA delays</b>${others.length ? ` · ${others.length} elsewhere${hits.length ? `, ${hits.length} affect flights here` : ''}` : ''}`;
-  const row = x => { const cs = legs.get(x.a.toUpperCase()); return `<div class="row${cs ? ' hit' : ''}"><b>${esc(x.a)}</b> ${esc(x.txt)}${x.why ? ' (' + esc(x.why.toLowerCase()) + ')' : ''}${cs ? `<br>↳ ${esc(cs.slice(0,6).join(', '))}${cs.length > 6 ? ' and ' + (cs.length - 6) + ' more' : ''}` : ''}</div>`; };
-  let h = mine.length ? `<div class="mem">${mine.map(x => `<b>${esc(NAS_KIND[x.k])}</b>: ${esc(x.txt)}${x.why ? '<br>Reason: ' + esc(x.why) : ''}`).join('<br><br>')}</div>`
-                      : `<div class="row">No ground stops, delay programs or closures reported for ${esc(name)}.</div>`;
-  if (others.length){
-    const sorted = [...others].sort((p, q) => (legs.has(q.a.toUpperCase()) - legs.has(p.a.toUpperCase())) || (NAS_ORDER[p.k] - NAS_ORDER[q.k]));
-    h += `<h4>ELSEWHERE IN THE US${hits.length ? ' · ORANGE = A FLIGHT HERE IS TO OR FROM THERE' : ''}</h4>` + sorted.map(row).join('');
-  } else h += `<h4>ELSEWHERE IN THE US</h4><div class="row">Nothing reported.</div>`;
+  $('nasTtl').innerHTML = mine.length ? `<b>MEM: ${esc(NAS_KIND[mine[0].k])}</b>${mine.length > 1 ? ' +' + (mine.length - 1) : ''}` : '<b>MEM: no FAA delays</b>';
   const age = Math.round((Date.now() - NAS.at) / 60000);
-  h += `<div class="src">From the FAA's National Airspace System status page${NAS.data.upd ? ', updated ' + esc(NAS.data.upd) : ''}. Checked ${age < 1 ? 'just now' : age + ' min ago'}. Airline delays that aren't FAA programs won't show here. <a href="https://nasstatus.faa.gov/" target="_blank" rel="noopener">nasstatus.faa.gov</a></div>`;
-  $('nasBody').innerHTML = h;
+  $('nasBody').innerHTML = (mine.length ? `<div class="mem">${mine.map(x => `<b>${esc(NAS_KIND[x.k])}</b>: ${esc(x.txt)}${x.why ? '<br>Reason: ' + esc(x.why) : ''}`).join('<br><br>')}</div>`
+      : `<div class="row">No ground stops, delay programs, delays or closures reported for Memphis Intl.</div>`)
+    + `<div class="src">From the FAA's National Airspace System status page${NAS.data.upd ? ', updated ' + esc(NAS.data.upd) : ''}. Checked ${age < 1 ? 'just now' : age + ' min ago'}. Airline delays that aren't FAA programs won't show here. <a href="https://nasstatus.faa.gov/" target="_blank" rel="noopener">nasstatus.faa.gov</a></div>`;
 }
 $('nasBtn').onclick = () => { NAS.open = !NAS.open; $('nasBody').hidden = !NAS.open; $('nasCv').textContent = NAS.open ? '▴' : '▾'; $('nasBtn').setAttribute('aria-expanded', NAS.open); renderNas(); };
 setTimeout(nasFetch, 2500); setInterval(() => { if (!document.hidden) nasFetch(); }, 120000); setInterval(() => { if (NAS.open && !document.hidden) renderNas(); }, 20000);
@@ -3093,7 +3080,6 @@ function updateOrbit(fdt){
 function setApt(id, fly=true){
   APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KMEM);
   $('apt').value = APT.id; try{ localStorage.setItem('memApt', APT.id); }catch(e){}
-  try{ renderNas(); }catch(e){}
   if (location.hash !== '#'+APT.id.toLowerCase() && !PEND_HEX) history.replaceState(null,'','#'+APT.id.toLowerCase());
   $('bTower').title = (APT.big || APT.all) ? 'View from the tower' : 'View from beside the runway';
   renderList(); updateWx(); loadRoads(APT); if (innerWidth < 820 && fly) $('panel').classList.remove('hide');
