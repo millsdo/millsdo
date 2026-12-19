@@ -1483,7 +1483,7 @@ function updateAircraft(){
     hpr.heading = (d.trk-90)*D2R; hpr.pitch = a.pitchS*D2R; hpr.roll = a.rollS*D2R;
     a.q = Cesium.Transforms.headingPitchRollQuaternion(a.cart,hpr,undefined,undefined,a.q);
   }
-  try{ updateAcLights(now); }catch(e){}
+  acLightNow = now;   // lights are placed after Cesium moves the models this frame (see dsd.update below)
 }
 
 /* ===================== AIRCRAFT LIGHTS (night) ===================== */
@@ -1520,6 +1520,7 @@ function modelWorld(a){
   a._W = Cesium.Matrix4.clone(_W, a._W); a._Wt = performance.now();
   return _W;
 }
+let acLightNow = Date.now();
 function updateAcLights(now){
   const night = OPT.lights && DAYK < 0.8 && !V2D.on;
   const beams = [];
@@ -1647,7 +1648,7 @@ function updateStars(){
 }
 { // run right before Cesium updates the entity models, so they're drawn where the camera and tag think they are
   const dsd = viewer.dataSourceDisplay, upd = dsd.update;
-  dsd.update = function(time){ updateAircraft(); return upd.call(this, time); };
+  dsd.update = function(time){ updateAircraft(); const r = upd.call(this, time); try{ updateAcLights(acLightNow); }catch(e){} return r; };
 }
 scene.preUpdate.addEventListener(()=>{
   const fdt = fdtNow;
