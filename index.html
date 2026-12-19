@@ -225,7 +225,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 #meAsk .row{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
 #meAsk button{padding:9px 14px;border-radius:9px;border:1px solid var(--line);background:#25252c;color:var(--ink);font-weight:700;cursor:pointer}
 #meAsk #meYes{background:#f2c46b;color:#141414;border-color:#f2c46b}
-#meBar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:8;display:flex;gap:8px;align-items:center;
+#meBar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:12;display:flex;gap:8px;align-items:center;
   background:rgba(18,18,22,.94);border:1px solid var(--line);border-radius:12px;padding:7px 8px 7px 12px;font:600 12px "JetBrains Mono",monospace;color:var(--ink);max-width:94vw}
 #meBar[hidden]{display:none}
 #meBar #meTxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2271,6 +2271,7 @@ function meStart(){
   $('bMe').classList.add('on'); $('meBar').hidden = false; $('meTxt').textContent = 'Finding your location…';
   exitTowerLook(); viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); orbit = null;
   scene.screenSpaceCameraController.enableInputs = false; cam.frustum.near = 0.5; cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
+  if (innerWidth <= 820){ $('panel').classList.add('hide'); try{ placeWx(); }catch(e){} }   // phones: fold the flight list so the view and the My view bar are clear
   ME.watch = navigator.geolocation.watchPosition(meFix, meErr, {enableHighAccuracy:true, maximumAge:1000, timeout:30000});
 }
 function meStop(){
