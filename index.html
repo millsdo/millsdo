@@ -859,7 +859,7 @@ async function loadOsm(){
   let data = null;
   try{ const c = JSON.parse(localStorage.getItem(OSM_KEY) || 'null'); if (c && Date.now() - c.t < 7*86400000) data = c.d; }catch(e){}
   for (const url of data ? [] : OVERPASS){
-    try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements) && j.elements.length){ data = j; try{ localStorage.setItem(OSM_KEY, JSON.stringify({t:Date.now(), d:j})); }catch(e){} break; } } }catch(e){}
+    try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q),signal:tmo(60000)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements) && j.elements.length){ data = j; try{ localStorage.setItem(OSM_KEY, JSON.stringify({t:Date.now(), d:j})); }catch(e){} break; } } }catch(e){}
   }
   if (!data){ loadStep('map'); loadOsm.tries = (loadOsm.tries || 0) + 1; if (loadOsm.tries < 8) setTimeout(loadOsm, 15000 * loadOsm.tries); return; }
   const taxiLines = TAXI_LINES = scene.primitives.add(new Cesium.PolylineCollection());
@@ -1751,7 +1751,7 @@ async function poll(){
   if (swim && !swim.stale && swim.t) mergeSwim(swim, best);
   if (ok){ ingest([...best.values()]); fails = 0; if (!LOAD.flights) loadStep('flights'); $('dot').className = ''; $('stxt').textContent = `Live · ${[...ac.values()].filter(x=>x.mem && !isVehicle(x)).length} ${APT.all ? 'Memphis area' : APT.id} flights`; }
   else { fails++; if (fails > 2){ $('dot').className = 'err'; $('stxt').textContent = 'Reconnecting'; } }
-  setTimeout(poll, fails ? Math.min(30000, 5000*fails) : document.hidden ? 15000 : CONFIG.POLL_MS);   // ease off while the tab is in the background
+  setTimeout(poll, Math.max(document.hidden ? 15000 : 0, fails ? Math.min(30000, 5000*fails) : CONFIG.POLL_MS));   // ease off while the tab is in the background
 }
 function ingest(list){
   const now = Date.now(), seen = new Set();
@@ -2051,7 +2051,7 @@ async function routeTick(){
   for (const c of batch){
     routeQueue.delete(c); routes.set(c, null);
     try{
-      const r = await fetch(`${ROUTE_API}/${encodeURIComponent(c)}`);
+      const r = await fetch(`${ROUTE_API}/${encodeURIComponent(c)}`, {signal:tmo(10000)});
       if (!r.ok) continue;
       const fr = (await r.json())?.response?.flightroute;
       if (!fr || !fr.origin || !fr.destination) continue;
@@ -2486,10 +2486,10 @@ async function getMetar(id){
   return cached('m'+id, async () => {
     if (WX_SRC[id] === 'iem'){
       const [stn, net] = IEM_STN[id] || [id, 'TN_ASOS'];
-      const r = await fetch(`/api/iem/json/current.py?station=${encodeURIComponent(stn)}&network=${net}`, {cache:'no-store'});
+      const r = await fetch(`/api/iem/json/current.py?station=${encodeURIComponent(stn)}&network=${net}`, {cache:'no-store', signal:tmo(10000)});
       if (!r.ok) throw new Error('HTTP '+r.status); return findRaw(await r.json());
     }
-    const r = await fetch(`/api/wx/metar?ids=${id}&format=json`, {cache:'no-store'});
+    const r = await fetch(`/api/wx/metar?ids=${id}&format=json`, {cache:'no-store', signal:tmo(10000)});
     if (!r.ok) throw new Error('HTTP '+r.status); const j = (await r.json())[0]; return j ? j.rawOb : null;
   });
 }
@@ -2768,7 +2768,7 @@ async function loadRoads(ap){
   const ck = 'memRoads_v2_' + key; let data = null;
   try{ const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now()-c.t < 14*86400000) data = c.d; }catch(e){}
   for (let tries = 0; !data && tries < 4; tries++){
-    for (const url of OVERPASS){ try{ const res = await fetch(url, {method:'POST', body:'data='+encodeURIComponent(q)}); if (res.ok){ const j = await res.json(); if (Array.isArray(j.elements) && j.elements.length){ data = {elements:j.elements.map(e => ({tags:{highway:e.tags.highway, oneway:e.tags.oneway, maxspeed:e.tags.maxspeed, tunnel:e.tags.tunnel, covered:e.tags.covered}, geometry:e.geometry}))}; try{ localStorage.setItem(ck, JSON.stringify({t:Date.now(), d:data})); }catch(e){} break; } } }catch(e){} }
+    for (const url of OVERPASS){ try{ const res = await fetch(url, {method:'POST', body:'data='+encodeURIComponent(q), signal:tmo(60000)}); if (res.ok){ const j = await res.json(); if (Array.isArray(j.elements) && j.elements.length){ data = {elements:j.elements.map(e => ({tags:{highway:e.tags.highway, oneway:e.tags.oneway, maxspeed:e.tags.maxspeed, tunnel:e.tags.tunnel, covered:e.tags.covered}, geometry:e.geometry}))}; try{ localStorage.setItem(ck, JSON.stringify({t:Date.now(), d:data})); }catch(e){} break; } } }catch(e){} }
     if (!data) await new Promise(r => setTimeout(r, 8000));
   }
   if (!data || roadsFor !== key){ loadStep('roads'); return; }

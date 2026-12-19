@@ -33,7 +33,7 @@ $q = $_GET; unset($q['svc'], $q['path']);
 $url = $base . $path . ($q ? '?' . http_build_query($q) : '');
 
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
-if ($svc === 'osm' ? !$post : $_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); exit('method not allowed'); }   // map data is POST only, everything else GET only
+if ($svc === 'osm' ? !$post : $_SERVER['REQUEST_METHOD'] !== 'GET') { http_response_code(405); header('Allow: ' . ($svc === 'osm' ? 'POST' : 'GET')); exit('method not allowed'); }   // map data is POST only, everything else GET only
 $body = null;
 if ($post) {
   $body = file_get_contents('php://input', false, null, 0, 200001);
@@ -89,7 +89,7 @@ if ($svc === 'osm') {
   foreach ($OSM_MIRRORS as $m) {
     $left = 50 - (time() - $t0); if ($left < 5) break;            // never hold a worker more than ~50 s in all
     [$data, $code, $ctype] = relay($m, true, $body ?? '', min(25, $left));
-    if ($data !== false && $code === 200 && stripos($ctype, 'json') !== false) break;
+    if ($data !== false && $code === 200 && json_decode($data) !== null) break;         // a real JSON answer
     $data = false;                                                   // this mirror failed: don't pass its error page on
   }
 } else {
@@ -99,6 +99,6 @@ if ($data === false) { http_response_code(502); exit('upstream unreachable'); }
 http_response_code($code);
 header('Content-Type: ' . safe_type($ctype, $SAFE_TYPES));
 // only keep good answers: non-empty, and JSON where the service is a JSON service
-$jsonSvc = in_array($svc, ['adsb', 'adsbfi', 'routes', 'osm'], true) || strpos((string)$path, 'json') !== false;
+$jsonSvc = in_array($svc, ['adsb', 'adsbfi', 'routes', 'osm'], true) || stripos($url, 'json') !== false;
 if ($code === 200 && $ttl > 0 && strlen($data) > 0 && (!$jsonSvc || json_decode($data) !== null)) cache_write($key, $ctype, $data);
 echo $data;

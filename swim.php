@@ -4,10 +4,12 @@
 // GET (from the site): returns it. Only aircraft data the relay already filtered is ever stored.
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
+header('Content-Type: text/plain; charset=utf-8');   // error messages; the snapshot itself is sent as JSON below
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if (!in_array($method, ['GET', 'HEAD', 'POST'], true)) { http_response_code(405); header('Allow: GET, HEAD, POST'); exit('method not allowed'); }
 if (!is_file(__DIR__ . '/swim-token.php')) { http_response_code(503); exit('not configured'); }
 require __DIR__ . '/swim-token.php';
+if (!defined('SWIM_TOKEN') || !is_string(SWIM_TOKEN) || SWIM_TOKEN === '') { http_response_code(503); exit('not configured'); }
 $dir = __DIR__ . '/data';
 $file = $dir . '/swim.json';
 if ($method === 'POST') {
