@@ -1874,7 +1874,7 @@ function tagText(a){
 
 
 /* ===================== INSTALL AS AN APP ===================== */
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+if ('serviceWorker' in navigator){ const reg = () => navigator.serviceWorker.register('/sw.js').catch(() => {}); if (document.readyState === 'complete') reg(); else window.addEventListener('load', reg); }
 {
   let promptEv = null;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
