@@ -217,6 +217,21 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 #hub .ax{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);margin-top:3px}
 #hub .nx{font-size:11px;margin-top:7px;color:#ddd} #hub .nx b{color:#ffb070}
 #hub .nt{font-size:10px;color:var(--dim);margin-top:5px}
+
+#meAsk{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px}
+#meAsk[hidden]{display:none}
+#meAsk .box{max-width:420px;background:#17171c;border:1px solid var(--line);border-radius:14px;padding:18px 18px 14px;color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+#meAsk h3{margin:0 0 8px;font-size:17px} #meAsk p{margin:0 0 9px;color:#cfcfd6} #meAsk .warn{color:#ffb347;font-weight:700}
+#meAsk .row{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
+#meAsk button{padding:9px 14px;border-radius:9px;border:1px solid var(--line);background:#25252c;color:var(--ink);font-weight:700;cursor:pointer}
+#meAsk #meYes{background:#f2c46b;color:#141414;border-color:#f2c46b}
+#meBar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:8;display:flex;gap:8px;align-items:center;
+  background:rgba(18,18,22,.94);border:1px solid var(--line);border-radius:12px;padding:7px 8px 7px 12px;font:600 12px "JetBrains Mono",monospace;color:var(--ink);max-width:94vw}
+#meBar[hidden]{display:none}
+#meBar #meTxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#meBar button{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#25252c;color:var(--ink);font:700 12px "JetBrains Mono",monospace;cursor:pointer;white-space:nowrap}
+#meBar #meTrack.on{background:#2b4a66;color:#cfe6ff}
+#bMe.on{background:#f2c46b;color:#141414}
 </style>
 </head>
 <body>
@@ -251,6 +266,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   </div>
   <div class="seg"><button id="b2d">2D</button><button id="b3d" class="on">3D</button></div>
   <button id="bTower" title="View from the tower">Tower</button>
+  <button id="bMe" title="See the airplanes from where you are (asks for your location)">My view</button>
   <select id="light" title="Lighting" aria-label="Lighting">
     <option value="live">Light: live</option>
     <option value="dusk">Light: golden hour</option>
@@ -293,6 +309,14 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 </aside>
 
 <aside id="det" hidden aria-label="Flight details"></aside>
+<div id="meAsk" hidden role="dialog" aria-modal="true" aria-labelledby="meAskT"><div class="box">
+  <h3 id="meAskT">See the airplanes from where you are</h3>
+  <p>MEM Approach will ask your browser for your location and put the 3D view at your spot. As you move, the view moves with you.</p>
+  <p>Your location stays on this device. It is never sent to us or saved, and it stops the moment you press Stop or close the page.</p>
+  <p class="warn">Passengers only. Never use this while driving.</p>
+  <div class="row"><button id="meNo">Cancel</button><button id="meYes">Use my location</button></div>
+</div></div>
+<div id="meBar" hidden><span id="meTxt">Finding your location…</span><button id="meTrack" hidden>Keep plane in view</button><button id="meStop">Stop</button></div>
 <div id="callout"><div class="box"><div class="l1" id="k1"></div><div class="l2" id="k2"></div><div class="l3" id="k3"></div></div><div class="stem" id="stem"></div></div>
 
 <div id="bottom">
@@ -1693,11 +1717,12 @@ scene.preUpdate.addEventListener(()=>{
   // never Cesium's own camera controls, which would back the camera away from the tower
   const twr = towerLook || (camMode === 'tower' && selected), ssc = scene.screenSpaceCameraController;
   if (twr && ssc.enableInputs){ ssc.enableInputs = false; twrOff = true; }
-  else if (!twr && twrOff){ ssc.enableInputs = true; twrOff = false; }
+  else if (!twr && twrOff){ ssc.enableInputs = !ME.on; twrOff = false; }
   animateLights();
   try{ updateStars(); }catch(e){}
   updateCars(fdt);
   updateOrbit(fdt);
+  try{ updateMe(fdt); }catch(e){}
   updateCamera();
 });
 scene.postRender.addEventListener(drawCallout);
@@ -2163,7 +2188,8 @@ function deselect(){
   renderList();
 }
 function setCam(mode){
-  camMode = mode; exitTowerLook();
+  camMode = mode; if (ME.on){ ME.track = true; return; }   // in My view, choosing a camera just re-aims at the plane
+  exitTowerLook();
   if (mode === 'tower' && CONFIG.GOOGLE_KEY && towerTop == null) measureTower();
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
   if (!selected) return;
@@ -2231,9 +2257,119 @@ function updBino(){ $('bino').classList.toggle('on', !!towerLook && cam.frustum.
   addEventListener('keydown', e => { if (!towerLook) return; if (e.key === '+' || e.key === '=') zoomTo(cam.frustum.fov/1.15); if (e.key === '-') zoomTo(cam.frustum.fov*1.15); });
 }
 
+
+/* ===================== MY VIEW (the viewer's own position) ===================== */
+// Only after the viewer presses "My view" and agrees: the browser's location is watched and the 3D camera sits at their spot
+// (eye height of a car seat), gliding between GPS fixes along their speed and direction of travel. They can drag to look
+// around and pinch or scroll to zoom; tapping a plane keeps it in view. The location never leaves the page.
+const ME = {on:false, watch:null, fix:null, pos:null, h:null, p:-2, gh:null, ghAt:0, dragAt:0, track:true, lastTxt:0};
+const ME_EYE = 1.6;
+function meStart(){
+  if (!('geolocation' in navigator)){ alert('This browser can’t share your location.'); return; }
+  $('meAsk').hidden = true;
+  ME.on = true; ME.fix = null; ME.pos = null; ME.h = null; ME.p = -2; ME.track = true;
+  $('bMe').classList.add('on'); $('meBar').hidden = false; $('meTxt').textContent = 'Finding your location…';
+  exitTowerLook(); viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); orbit = null;
+  scene.screenSpaceCameraController.enableInputs = false; cam.frustum.near = 0.5; cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
+  ME.watch = navigator.geolocation.watchPosition(meFix, meErr, {enableHighAccuracy:true, maximumAge:1000, timeout:30000});
+}
+function meStop(){
+  if (ME.watch != null) navigator.geolocation.clearWatch(ME.watch);
+  ME.watch = null; ME.on = false; ME.fix = null; ME.pos = null;
+  $('bMe').classList.remove('on'); $('meBar').hidden = true;
+  scene.screenSpaceCameraController.enableInputs = true; cam.frustum.near = 1; cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
+  if (selected) setCam($('cam').value); else overview();
+}
+function meErr(e){
+  const msg = e.code === 1 ? 'Location permission was turned down. You can allow it in your browser’s site settings.' : 'Can’t get your location right now.';
+  $('meTxt').textContent = msg;
+  if (e.code === 1){ setTimeout(() => { if (ME.on && !ME.fix) meStop(); }, 6000); }
+}
+function meFix(p){
+  const c = p.coords, now = performance.now();
+  const f = {lat:c.latitude, lon:c.longitude, acc:c.accuracy, spd:Number.isFinite(c.speed) ? c.speed : null, hdg:Number.isFinite(c.heading) ? c.heading : null, t:now};
+  const prev = ME.fix;
+  // the browser doesn't always give speed and heading: work them out from the last fix
+  if (prev && (f.spd == null || f.hdg == null)){
+    const dt = (now - prev.t)/1000, dm = distTo(prev.lat, prev.lon, f)*1852;
+    if (dt > 0.3){ if (f.spd == null) f.spd = dm/dt; if (f.hdg == null && dm > 3) f.hdg = brgTo(prev.lat, prev.lon, f); }
+  }
+  if (f.hdg == null && prev) f.hdg = prev.hdg;
+  ME.fix = f;
+  if (!ME.pos){ ME.pos = {lat:f.lat, lon:f.lon}; ME.h = f.hdg ?? brgTo(f.lat, f.lon, KMEM); ME.gh = null; ME.ghAt = 0;
+    const nm = distTo(f.lat, f.lon, KMEM);
+    if (nm > 60) toastText(`You're about ${Math.round(nm*1.151)} miles from Memphis, so the airport traffic will be far away.`);
+  }
+}
+function toastText(t){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; $('toasts').append(d); setTimeout(() => d.remove(), 7000); }
+// one camera update per frame, before the plane cameras (they stand aside while My view is on)
+function updateMe(fdt){
+  if (!ME.on || !ME.fix || !ME.pos) return;
+  const f = ME.fix, age = Math.min(3, (performance.now() - f.t)/1000), moving = (f.spd ?? 0) > 1.5 && f.hdg != null;
+  // where they should be now: the last fix carried forward along their travel, then eased toward it (GPS comes about once a second)
+  let tlat = f.lat, tlon = f.lon;
+  if (moving){ const d = f.spd*age, b = f.hdg*D2R; tlat += d*Math.cos(b)/111320; tlon += d*Math.sin(b)/(111320*Math.cos(f.lat*D2R)); }
+  const k = Math.min(1, fdt*4);
+  ME.pos.lat += (tlat - ME.pos.lat)*k; ME.pos.lon += (tlon - ME.pos.lon)*k;
+  if (Math.abs(tlat - ME.pos.lat) > 0.002 || Math.abs(tlon - ME.pos.lon) > 0.002){ ME.pos.lat = tlat; ME.pos.lon = tlon; }   // a big jump: snap
+  // ground under them, from the 3D scenery once a second
+  const now = performance.now();
+  if (now - ME.ghAt > 1000){ ME.ghAt = now;
+    let g = null; try{ g = scene.sampleHeight(Cesium.Cartographic.fromDegrees(ME.pos.lon, ME.pos.lat), [...viewer.entities.values]); }catch(e){}
+    const base = groundAt(ME.pos.lat, ME.pos.lon);
+    ME.gh = (g != null && Math.abs(g - base) < 40) ? (ME.gh == null ? g : ME.gh + (g - ME.gh)*0.5) : (ME.gh ?? base);
+  }
+  const eye = Cesium.Cartesian3.fromDegrees(ME.pos.lon, ME.pos.lat, (ME.gh ?? groundAt(ME.pos.lat, ME.pos.lon)) + ME_EYE);
+  // which way to look: at the selected plane, else where they dragged, else the way they're going
+  let h = ME.h, p = ME.p;
+  if (selected && ME.track && selected.cart){
+    const enu = Cesium.Transforms.eastNorthUpToFixedFrame(eye), inv = Cesium.Matrix4.inverse(enu, new Cesium.Matrix4());
+    const v = Cesium.Matrix4.multiplyByPoint(inv, selected.cart, new Cesium.Cartesian3());
+    h = Math.atan2(v.x, v.y)/D2R; p = Math.atan2(v.z, Math.hypot(v.x, v.y))/D2R; ME.h = h; ME.p = Math.max(-30, Math.min(70, p));
+  } else if (moving && now - ME.dragAt > 8000){
+    let dh = ((f.hdg - h + 540) % 360) - 180; h = (h + dh*Math.min(1, fdt*1.5) + 360) % 360; ME.h = h;
+  }
+  cam.setView({destination:eye, orientation:{heading:h*D2R, pitch:Math.max(-30, Math.min(70, p))*D2R, roll:0}});
+  if (now - ME.lastTxt > 500){ ME.lastTxt = now; meStatus(); }
+}
+function meStatus(){
+  const f = ME.fix; if (!f) return;
+  const mph = f.spd != null ? Math.round(f.spd*2.23694) : null;
+  let t = `MY VIEW · ${mph != null && mph >= 2 ? mph + ' mph' : 'stopped'}${f.acc > 50 ? ` · GPS ±${Math.round(f.acc*3.281)} ft` : ''}`;
+  if (selected && selected.cart){
+    const d = distTo(ME.pos.lat, ME.pos.lon, selected.disp || selected) * 1.151, b = brgTo(ME.pos.lat, ME.pos.lon, selected.disp || selected);
+    const dir = ['N','NE','E','SE','S','SW','W','NW'][Math.round(b/45) % 8];
+    t += ` · ${selected.cs} ${d < 10 ? d.toFixed(1) : Math.round(d)} mi ${dir}, ${selected.ground ? 'on the ground' : Math.round(selected.altFt).toLocaleString() + ' ft'}`;
+  } else t += ' · tap a plane to watch it';
+  $('meTxt').textContent = t;
+  $('meTrack').hidden = !selected; $('meTrack').classList.toggle('on', ME.track);
+}
+$('bMe').onclick = () => { if (ME.on) meStop(); else $('meAsk').hidden = false; };
+$('meNo').onclick = () => { $('meAsk').hidden = true; };
+$('meYes').onclick = meStart;
+$('meStop').onclick = meStop;
+$('meTrack').onclick = () => { ME.track = !ME.track; meStatus(); };
+{ // look around (drag) and zoom (pinch, wheel) while in My view
+  const cv = scene.canvas; let drag = null; const pts = new Map(); let pinch = null;
+  const zoom = f => { cam.frustum.fov = Math.max(0.08, Math.min(1.4, f)); };
+  cv.addEventListener('pointerdown', e => { if (!ME.on) return; pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = {d:Math.hypot(a.x-b.x, a.y-b.y), fov:cam.frustum.fov}; drag = null; } else drag = {x:e.clientX, y:e.clientY, moved:false}; });
+  cv.addEventListener('pointermove', e => { if (!ME.on) return; if (pts.has(e.pointerId)) pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pinch && pts.size === 2){ const [a, b] = [...pts.values()], d = Math.hypot(a.x-b.x, a.y-b.y); if (d > 10) zoom(pinch.fov*pinch.d/d); return; }
+    if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) < 3 && !drag.moved) return;
+    drag.moved = true; const k = 0.2*cam.frustum.fov/Cesium.Math.PI_OVER_THREE;
+    ME.h = ((ME.h ?? 0) - dx*k + 360) % 360; ME.p = Math.max(-30, Math.min(70, ME.p + dy*k)); ME.dragAt = performance.now();
+    if (ME.track && selected){ ME.track = false; meStatus(); }       // looking away from the plane: stop following it
+    drag.x = e.clientX; drag.y = e.clientY; });
+  const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; drag = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { if (!ME.on) return; e.preventDefault(); zoom(cam.frustum.fov*(1 + e.deltaY*0.001)); }, {passive:false});
+}
+addEventListener('pagehide', () => { if (ME.on && ME.watch != null) navigator.geolocation.clearWatch(ME.watch); });
+
 const _camOff = new Cesium.Cartesian3(), _camT = new Cesium.Matrix4();
 function updateCamera(){
-  if (!selected || scene.mode !== Cesium.SceneMode.SCENE3D) return;
+  if (ME.on || !selected || scene.mode !== Cesium.SceneMode.SCENE3D) return;
   const a = selected, d = a.disp, s = a.scale;
   if (camMode === 'orbit'){
     if (towerLook || !a.cart) return;
@@ -2272,6 +2408,7 @@ function updateCamera(){
 }
 function rwyMid(ap){ const r = ap.rwys[0]; return {lat:(r.a.lat+r.b.lat)/2, lon:(r.a.lon+r.b.lon)/2, hdg:brgTo(r.b.lat,r.b.lon,{lat:r.a.lat,lon:r.a.lon})}; }
 function overview(){
+  if (ME.on) return;   // My view keeps the camera at the viewer's spot
   if (V2D.on){ if (selected) deselect(); const v = view2d(); V2D.follow = false; V2D.map.flyTo({center:v.c, zoom:v.z, duration:1000}); return; }
   deselect(); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
   if (APT.all) return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(-89.95,34.86,groundAt(35.04)+52000),orientation:{heading:0,pitch:-45*D2R,roll:0},duration:1.8});
@@ -2282,6 +2419,7 @@ function overview(){
 }
 async function towerView(){
   if (CONFIG.GOOGLE_KEY && towerTop == null) measureTower().then(() => { if (towerLook) applyTower(); });   // refine the eye height in the background; don't wait on it
+  if (ME.on) meStop();
   orbit = null; orbitNow = false; lastInput = Date.now();
   if (selected){ $('cam').value='tower'; setCam('tower'); return; }
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
@@ -2872,7 +3010,7 @@ for (const ev of ['pointerdown','wheel','keydown','touchstart'])
   window.addEventListener(ev, () => { lastInput = Date.now(); if (orbit){ orbit = null; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); } }, {passive:true});
 function updateOrbit(fdt){
   if (!orbit){
-    if (selected || towerLook || loaderShown || document.hidden || Date.now() < orbitAt || (window.__tiles && !window.__tiles.tilesLoaded && !orbitWaited(fdt)) || (Date.now() - lastInput < 20000 && !orbitNow)) return;
+    if (ME.on || selected || towerLook || loaderShown || document.hidden || Date.now() < orbitAt || (window.__tiles && !window.__tiles.tilesLoaded && !orbitWaited(fdt)) || (Date.now() - lastInput < 20000 && !orbitNow)) return;
     orbitNow = false;
     const c = APT.all ? {lat:35.20, lon:-89.95} : APT.big ? KMEM : rwyMid(APT);
     orbit = {center:Cesium.Cartesian3.fromDegrees(c.lon, c.lat, groundAt(c.lat, c.lon)), h:cam.heading, p:-24*D2R, r:APT.all ? 60000 : APT.big ? 9000 : 3800, k:0};
