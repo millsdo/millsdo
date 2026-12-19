@@ -13,10 +13,11 @@ $UP = [
 $OSM_MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
                 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 // what we pass back to the browser; anything else is sent as plain text, so an upstream page can never run as ours
-$SAFE_TYPES = ['application/json', 'application/geo+json', 'text/plain', 'text/csv', 'text/xml', 'application/xml'];
+$SAFE_TYPES = ['application/json', 'application/geo+json', 'application/osm3s+json', 'text/plain', 'text/csv', 'text/xml', 'application/xml'];
 
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
+header('Content-Type: text/plain; charset=utf-8');   // error messages are plain text; replaced below for real data
 
 $svc = $_GET['svc'] ?? '';
 if (!is_string($svc) || !isset($UP[$svc])) { http_response_code(404); exit('unknown service'); }
