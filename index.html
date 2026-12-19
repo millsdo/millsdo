@@ -205,6 +205,16 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 #det .bt button:hover{color:var(--amb)}
 @media (max-width:820px){#det{display:none!important}}
 
+#nas{border-bottom:1px solid var(--line);font-family:"JetBrains Mono",monospace;font-size:11px}
+#nas>button{all:unset;box-sizing:border-box;display:flex;gap:8px;align-items:center;width:100%;padding:8px 12px;cursor:pointer}
+#nas .lt{width:9px;height:9px;border-radius:50%;background:#555;flex:none}
+#nas.ok .lt{background:#3ecf6e} #nas.warn .lt{background:#ffb000} #nas.bad .lt{background:#ff3b3b}
+#nas .ttl{flex:1;color:#ddd} #nas .ttl b{color:#fff} #nas .cv{color:var(--dim)}
+#nas .body{padding:0 12px 10px;color:#ccc;line-height:1.45}
+#nas .mem{padding:6px 8px;border-radius:6px;background:rgba(255,59,59,.14);margin-bottom:8px;color:#fff}
+#nas h4{margin:8px 0 3px;font-size:10px;letter-spacing:.6px;color:var(--dim);font-weight:600}
+#nas .row{padding:2px 0} #nas .row b{color:#fff} #nas .row.hit{color:#ffb070}
+#nas .src{margin-top:8px;font-size:10px;color:var(--dim)} #nas .src a{color:#9cc8ff}
 #hub{padding:10px 12px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(77,20,140,.35),rgba(77,20,140,.08));font-family:"JetBrains Mono",monospace}
 #hub .t{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;letter-spacing:.6px;color:#e7dcff;font-weight:700}
 #hub .t .st{font-size:11px;padding:2px 7px;border-radius:5px;background:#ff6600;color:#141414}
@@ -303,6 +313,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
     <button id="fDep">Departures</button>
     <button id="bOver">Overview</button>
   </div>
+  <div id="nas"><button id="nasBtn" aria-expanded="false"><span class="lt"></span><span class="ttl" id="nasTtl">Checking FAA airport status…</span><span class="cv" id="nasCv">▾</span></button><div class="body" id="nasBody" hidden></div></div>
   <div id="hub" hidden></div>
   <ul id="list"></ul>
   <div id="count"></div>
@@ -1981,6 +1992,58 @@ let PEND_HEX = null;
 { const m = location.hash.match(/\/([0-9a-f]{6})$/i); if (m) PEND_HEX = m[1].toLowerCase(); }
 const PHOTOS = new Map();
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ===================== FAA AIRPORT STATUS (nasstatus.faa.gov, the site fly.faa.gov now points to) ===================== */
+const NAS = {open:false, data:null, at:0, err:false};
+function nasParse(xml){
+  const d = new DOMParser().parseFromString(xml, 'text/xml'); if (d.querySelector('parsererror')) throw new Error('bad xml');
+  const tx = (n, sel) => (n.querySelector(sel)?.textContent || '').trim();
+  const out = [];
+  d.querySelectorAll('Ground_Stop_List > Program').forEach(n => out.push({k:'GS', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`Ground stop until ${tx(n,'End_Time') || 'further notice'}`}));
+  d.querySelectorAll('Ground_Delay_List > Ground_Delay').forEach(n => out.push({k:'GDP', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`Departure delays to it average ${tx(n,'Avg')}${tx(n,'Max') ? ', up to ' + tx(n,'Max') : ''}`}));
+  d.querySelectorAll('Arrival_Departure_Delay_List > Delay').forEach(n => n.querySelectorAll('Arrival_Departure').forEach(ad => {
+    const mn = tx(ad,'Min'), mx = tx(ad,'Max'), tr = tx(ad,'Trend');
+    out.push({k:'AD', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`${ad.getAttribute('Type') || 'Arrival/departure'} delays ${mn}${mx && mx !== mn ? ' to ' + mx : ''}${tr ? ' and ' + tr.toLowerCase() : ''}`}); }));
+  d.querySelectorAll('Airport_Closure_List > Airport').forEach(n => out.push({k:'CL', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`Closed${tx(n,'Reopen') ? ', reopens ' + tx(n,'Reopen').replace(/\.$/,'') : ''}`}));
+  d.querySelectorAll('Airspace_Flow_List > Airspace_Flow').forEach(n => out.push({k:'AFP', a:tx(n,'CTL_Element') || 'Airspace', why:tx(n,'Reason'), txt:`Airspace flow program${tx(n,'Avg') ? ', average delay ' + tx(n,'Avg') : ''}`}));
+  return {list:out, upd:tx(d,'Update_Time')};
+}
+async function nasFetch(){
+  try{
+    const r = await fetch('/api/nas/api/airport-status-information', {cache:'no-store', signal:tmo(15000)});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    NAS.data = nasParse(await r.text()); NAS.at = Date.now(); NAS.err = false;
+  }catch(e){ NAS.err = true; }
+  renderNas();
+}
+const NAS_KIND = {GS:'GROUND STOP', GDP:'GROUND DELAY PROGRAM', AD:'DELAYS', CL:'CLOSED', AFP:'FLOW PROGRAM'};
+function nasHere(){ return (APT.iata || 'MEM').toUpperCase(); }
+function renderNas(){
+  const box = $('nas'), here = nasHere(), name = APT.iata ? APT.name : 'Memphis Intl';
+  if (!NAS.data){ box.className = ''; $('nasTtl').textContent = NAS.err ? 'FAA airport status unavailable right now' : 'Checking FAA airport status…'; $('nasBody').innerHTML = ''; return; }
+  const list = NAS.data.list, mine = list.filter(x => x.a.toUpperCase() === here), others = list.filter(x => x.a.toUpperCase() !== here);
+  // which of the flights on the map are coming from or going to an airport with a program?
+  const legs = new Map();
+  for (const a of ac.values()){ if (!a.mem || isVehicle(a)) continue; const lg = legFor(a); if (!lg || !/^[A-Z?]{4}-[A-Z?]{4}$/.test(lg.icao)) continue;
+    for (const ic of lg.icao.split('-')){ if (ic.includes('?') || ic === APT.id) continue; const k = ic.replace(/^K(?=[A-Z]{3}$)/,''); if (!legs.has(k)) legs.set(k, []); legs.get(k).push(a.cs); } }
+  const bad = mine.some(x => x.k === 'GS' || x.k === 'CL' || x.k === 'GDP');
+  box.className = mine.length ? (bad ? 'bad' : 'warn') : 'ok';
+  const hits = others.filter(x => legs.has(x.a.toUpperCase()));
+  $('nasTtl').innerHTML = mine.length ? `<b>${esc(here)}: ${esc(NAS_KIND[mine[0].k])}</b>${mine.length > 1 ? ' +' + (mine.length - 1) : ''}`
+    : `<b>${esc(here)}: no FAA delays</b>${others.length ? ` · ${others.length} elsewhere${hits.length ? `, ${hits.length} affect flights here` : ''}` : ''}`;
+  const row = x => { const cs = legs.get(x.a.toUpperCase()); return `<div class="row${cs ? ' hit' : ''}"><b>${esc(x.a)}</b> ${esc(x.txt)}${x.why ? ' (' + esc(x.why.toLowerCase()) + ')' : ''}${cs ? `<br>↳ ${esc(cs.slice(0,6).join(', '))}${cs.length > 6 ? ' and ' + (cs.length - 6) + ' more' : ''}` : ''}</div>`; };
+  let h = mine.length ? `<div class="mem">${mine.map(x => `<b>${esc(NAS_KIND[x.k])}</b>: ${esc(x.txt)}${x.why ? '<br>Reason: ' + esc(x.why) : ''}`).join('<br><br>')}</div>`
+                      : `<div class="row">No ground stops, delay programs or closures reported for ${esc(name)}.</div>`;
+  if (others.length){
+    const sorted = [...others].sort((p, q) => (legs.has(q.a.toUpperCase()) - legs.has(p.a.toUpperCase())) || p.k.localeCompare(q.k));
+    h += `<h4>ELSEWHERE IN THE US${hits.length ? ' · ORANGE = A FLIGHT HERE IS TO OR FROM THERE' : ''}</h4>` + sorted.map(row).join('');
+  } else h += `<h4>ELSEWHERE IN THE US</h4><div class="row">Nothing reported.</div>`;
+  const age = Math.round((Date.now() - NAS.at) / 60000);
+  h += `<div class="src">From the FAA's National Airspace System status page${NAS.data.upd ? ', updated ' + esc(NAS.data.upd) : ''}. Checked ${age < 1 ? 'just now' : age + ' min ago'}. Airline delays that aren't FAA programs won't show here. <a href="https://nasstatus.faa.gov/" target="_blank" rel="noopener">nasstatus.faa.gov</a></div>`;
+  $('nasBody').innerHTML = h;
+}
+$('nasBtn').onclick = () => { NAS.open = !NAS.open; $('nasBody').hidden = !NAS.open; $('nasCv').textContent = NAS.open ? '▴' : '▾'; $('nasBtn').setAttribute('aria-expanded', NAS.open); renderNas(); };
+setTimeout(nasFetch, 2500); setInterval(() => { if (!document.hidden) nasFetch(); }, 120000); setInterval(() => { if (NAS.open && !document.hidden) renderNas(); }, 20000);
 const httpsUrl = u => { try{ const x = new URL(u); return x.protocol === 'https:' ? x.href : ''; }catch(e){ return ''; } };
 async function photoFor(a){
   if (PHOTOS.has(a.hex)) return PHOTOS.get(a.hex);
@@ -3024,6 +3087,7 @@ function updateOrbit(fdt){
 function setApt(id, fly=true){
   APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KMEM);
   $('apt').value = APT.id; try{ localStorage.setItem('memApt', APT.id); }catch(e){}
+  try{ renderNas(); }catch(e){}
   if (location.hash !== '#'+APT.id.toLowerCase() && !PEND_HEX) history.replaceState(null,'','#'+APT.id.toLowerCase());
   $('bTower').title = (APT.big || APT.all) ? 'View from the tower' : 'View from beside the runway';
   renderList(); updateWx(); loadRoads(APT); if (innerWidth < 820 && fly) $('panel').classList.remove('hide');

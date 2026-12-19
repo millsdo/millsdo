@@ -8,6 +8,7 @@ $UP = [
   'iem'    => ['https://mesonet.agron.iastate.edu/', 300],
   'routes' => ['https://api.adsbdb.com/', 21600],
   'osm'    => ['https://overpass-api.de/api/interpreter', 86400],
+  'nas'    => ['https://nasstatus.faa.gov/', 60],
 ];
 // map data has several public mirrors; try each until one answers
 $OSM_MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
