@@ -987,14 +987,14 @@ function lightGrid(){
     const k = lgKey(p._ll[0], p._ll[1]); if (!LGRID.has(k)) LGRID.set(k, []); LGRID.get(k).push(p); }
   return LGRID;
 }
-function inOutline(A, x, z){
+function inOutline(A, x, z, m = 0){   // m: extra margin fore and aft (model units) for a fast-moving plane
   const xt = Math.abs(A.l[0]), len = A.n[2] - A.t[2], ax = Math.abs(x);
-  if (ax < Math.max(1.2, len*0.055) && z > A.t[2] - 0.5 && z < A.n[2] + 0.5) return true;              // fuselage
+  if (ax < Math.max(1.2, len*0.055) && z > A.t[2] - 0.5 - m && z < A.n[2] + 0.5 + m) return true;      // fuselage
   if (ax <= xt + 0.3){                                                                                    // wings (swept)
-    const f = ax / xt, le = (A.l[2] + 0.4*xt) * (1 - f) + (A.l[2] + 1) * f, te = (A.l[2] + 0.4*xt - len*0.2) * (1 - f) + (A.l[2] - 1.2) * f;
-    if (z < le && z > te) return true;
+    const f = ax / xt, le = (A.l[2] + 0.4*xt) * (1 - f) + (A.l[2] + 1) * f, te = (A.l[2] + 0.4*xt - len*0.22) * (1 - f) + (A.l[2] - 1.5) * f;
+    if (z < le + m && z > te - m) return true;
   }
-  if (ax < xt*0.36 && z > A.t[2] && z < A.t[2] + len*0.14) return true;                                // tailplane
+  if (ax < xt*0.36 && z > A.t[2] - m && z < A.t[2] + len*0.14 + m) return true;                        // tailplane
   return false;
 }
 setInterval(() => {
@@ -1006,17 +1006,18 @@ setInterval(() => {
     if (Cesium.Cartesian3.distance(cam, a.cart) > 4000) continue;
     const A = ANCH[((a.uri || '').match(/models\/([^.?]+)/) || [])[1]]; if (!A || !a.disp) continue;
     Cesium.Matrix4.inverse(a._W, _inv);
+    const mg = (a.gs || 0) * 0.5144 * 0.12 / Cesium.Matrix4.getMaximumScale(a._W);   // distance covered between checks
     const r = Math.max(Math.abs(A.l[0]), A.n[2] - A.t[2]) * Cesium.Matrix4.getMaximumScale(a._W) * 0.6 / 111320;
     const la0 = Math.floor((a.disp.lat - r)*1000), la1 = Math.floor((a.disp.lat + r)*1000);
     const rl = r / Math.cos(a.disp.lat*D2R), lo0 = Math.floor((a.disp.lon - rl)*1000), lo1 = Math.floor((a.disp.lon + rl)*1000);
     for (let i = la0; i <= la1; i++) for (let j = lo0; j <= lo1; j++){
       const cell = G.get(i + ',' + j); if (!cell) continue;
-      for (const p of cell){ Cesium.Matrix4.multiplyByPoint(_inv, p.position, _lq); if (_lq.y < A.b[1] && inOutline(A, _lq.x, _lq.z)) keep.add(p); }
+      for (const p of cell){ Cesium.Matrix4.multiplyByPoint(_inv, p.position, _lq); if (_lq.y < A.b[1] && inOutline(A, _lq.x, _lq.z, mg)) keep.add(p); }
     }
   }
   for (const p of LHID) if (!keep.has(p)){ p.show = true; LHID.delete(p); }
   for (const p of keep) if (!LHID.has(p)){ p.show = false; LHID.add(p); }
-}, 200);
+}, 100);
 
 /* ===================== APPROACH PATHS ===================== */
 // The 3-degree glidepath down to each Memphis runway: a dashed line 10 NM out along the extended centerline, from 55 ft
