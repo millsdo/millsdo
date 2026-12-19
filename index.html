@@ -2000,11 +2000,15 @@ function nasParse(xml){
   const tx = (n, sel) => (n.querySelector(sel)?.textContent || '').trim();
   const out = [];
   d.querySelectorAll('Ground_Stop_List > Program').forEach(n => out.push({k:'GS', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`Ground stop until ${tx(n,'End_Time') || 'further notice'}`}));
-  d.querySelectorAll('Ground_Delay_List > Ground_Delay').forEach(n => out.push({k:'GDP', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`Departure delays to it average ${tx(n,'Avg')}${tx(n,'Max') ? ', up to ' + tx(n,'Max') : ''}`}));
+  d.querySelectorAll('Ground_Delay_List > Ground_Delay').forEach(n => out.push({k:'GDP', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`Flights headed there are held on the ground an average of ${tx(n,'Avg')}${tx(n,'Max') ? ', up to ' + tx(n,'Max') : ''}`}));
   d.querySelectorAll('Arrival_Departure_Delay_List > Delay').forEach(n => n.querySelectorAll('Arrival_Departure').forEach(ad => {
     const mn = tx(ad,'Min'), mx = tx(ad,'Max'), tr = tx(ad,'Trend');
     out.push({k:'AD', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`${ad.getAttribute('Type') || 'Arrival/departure'} delays ${mn}${mx && mx !== mn ? ' to ' + mx : ''}${tr ? ' and ' + tr.toLowerCase() : ''}`}); }));
-  d.querySelectorAll('Airport_Closure_List > Airport').forEach(n => out.push({k:'CL', a:tx(n,'ARPT'), why:tx(n,'Reason'), txt:`Closed${tx(n,'Reopen') ? ', reopens ' + tx(n,'Reopen').replace(/\.$/,'') : ''}`}));
+  d.querySelectorAll('Airport_Closure_List > Airport').forEach(n => {
+    const why = tx(n,'Reason'), re = tx(n,'Reopen').replace(/\.$/,''), part = /clsd to (.+?)(?: exc\b| \d{3}-|\s\d{10}|$)/i.exec(why);
+    // most "closures" are NOTAMs closing the field only to certain traffic (transient GA, VTOL): say so instead of "Closed"
+    if (part) out.push({k:'PCL', a:tx(n,'ARPT'), why:'', txt:`Closed to ${part[1].toLowerCase().replace(/\bacft\b/g,'aircraft').replace(/\bnon sked\b/g,'unscheduled').replace(/\bga\b/g,'GA').replace(/\bvtol\b/g,'VTOL').replace(/\bv-22\b/g,'V-22').replace(/\bf-35\b/g,'F-35')}${re ? ' until ' + re : ''}`});
+    else out.push({k:'CL', a:tx(n,'ARPT'), why, txt:`Closed${re ? ', reopens ' + re : ''}`}); });
   d.querySelectorAll('Airspace_Flow_List > Airspace_Flow').forEach(n => out.push({k:'AFP', a:tx(n,'CTL_Element') || 'Airspace', why:tx(n,'Reason'), txt:`Airspace flow program${tx(n,'Avg') ? ', average delay ' + tx(n,'Avg') : ''}`}));
   return {list:out, upd:tx(d,'Update_Time')};
 }
@@ -2016,7 +2020,8 @@ async function nasFetch(){
   }catch(e){ NAS.err = true; }
   renderNas();
 }
-const NAS_KIND = {GS:'GROUND STOP', GDP:'GROUND DELAY PROGRAM', AD:'DELAYS', CL:'CLOSED', AFP:'FLOW PROGRAM'};
+const NAS_KIND = {GS:'GROUND STOP', GDP:'GROUND DELAY PROGRAM', AD:'DELAYS', CL:'CLOSED', AFP:'FLOW PROGRAM', PCL:'PARTLY CLOSED'};
+const NAS_ORDER = {GS:0, CL:1, GDP:2, AD:3, AFP:4, PCL:5};
 function nasHere(){ return (APT.iata || 'MEM').toUpperCase(); }
 function renderNas(){
   const box = $('nas'), here = nasHere(), name = APT.iata ? APT.name : 'Memphis Intl';
@@ -2026,6 +2031,7 @@ function renderNas(){
   const legs = new Map();
   for (const a of ac.values()){ if (!a.mem || isVehicle(a)) continue; const lg = legFor(a); if (!lg || !/^[A-Z?]{4}-[A-Z?]{4}$/.test(lg.icao)) continue;
     for (const ic of lg.icao.split('-')){ if (ic.includes('?') || ic === APT.id) continue; const k = ic.replace(/^K(?=[A-Z]{3}$)/,''); if (!legs.has(k)) legs.set(k, []); legs.get(k).push(a.cs); } }
+  mine.sort((p, q) => NAS_ORDER[p.k] - NAS_ORDER[q.k]);
   const bad = mine.some(x => x.k === 'GS' || x.k === 'CL' || x.k === 'GDP');
   box.className = mine.length ? (bad ? 'bad' : 'warn') : 'ok';
   const hits = others.filter(x => legs.has(x.a.toUpperCase()));
@@ -2035,7 +2041,7 @@ function renderNas(){
   let h = mine.length ? `<div class="mem">${mine.map(x => `<b>${esc(NAS_KIND[x.k])}</b>: ${esc(x.txt)}${x.why ? '<br>Reason: ' + esc(x.why) : ''}`).join('<br><br>')}</div>`
                       : `<div class="row">No ground stops, delay programs or closures reported for ${esc(name)}.</div>`;
   if (others.length){
-    const sorted = [...others].sort((p, q) => (legs.has(q.a.toUpperCase()) - legs.has(p.a.toUpperCase())) || p.k.localeCompare(q.k));
+    const sorted = [...others].sort((p, q) => (legs.has(q.a.toUpperCase()) - legs.has(p.a.toUpperCase())) || (NAS_ORDER[p.k] - NAS_ORDER[q.k]));
     h += `<h4>ELSEWHERE IN THE US${hits.length ? ' · ORANGE = A FLIGHT HERE IS TO OR FROM THERE' : ''}</h4>` + sorted.map(row).join('');
   } else h += `<h4>ELSEWHERE IN THE US</h4><div class="row">Nothing reported.</div>`;
   const age = Math.round((Date.now() - NAS.at) / 60000);
