@@ -620,6 +620,10 @@ function modelUri(v,lv){
 Cesium.Ion.defaultAccessToken = CONFIG.ION_TOKEN || '';
 // Phones and tablets have far less graphics memory (iOS Safari reloads the page if it runs out): lighter everything
 const LOW_POWER = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
+// No 3D graphics on this device (WebGL off or unsupported): say so plainly instead of leaving a blank page
+{ const t = document.createElement('canvas'); if (!(t.getContext('webgl2') || t.getContext('webgl'))){
+    document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:#121216;color:#eee;font:15px system-ui;padding:24px;text-align:center">MEM Approach needs 3D graphics (WebGL), which this browser or device has turned off. Try Chrome, Safari or Edge with hardware acceleration on.</div>');
+} }
 const viewer = new Cesium.Viewer('globe',{
   baseLayer:new Cesium.ImageryLayer(new Cesium.UrlTemplateImageryProvider({
     url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -634,6 +638,10 @@ window.MEMV = {viewer, scene, cam};
 scene.globe.enableLighting = true;
 scene.globe.depthTestAgainstTerrain = false;
 scene.highDynamicRange = false;
+// If the graphics card resets (common on phones when memory runs low), offer a reload instead of a frozen picture
+scene.canvas.addEventListener('webglcontextlost', e => { e.preventDefault();
+  if (!document.getElementById('glLost')) document.body.insertAdjacentHTML('beforeend', '<button id="glLost" onclick="location.reload()" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:99;padding:14px 20px;border-radius:12px;border:0;background:#f2c46b;color:#141414;font:700 15px system-ui;cursor:pointer">The 3D view stopped. Tap to reload</button>');
+}, false);
 // Desktop: draw at the screen's real sharpness (up to 2x on high-density screens) with 4x MSAA edges, and no FXAA blur pass.
 // Phones keep the lighter settings.
 if (!LOW_POWER){ viewer.useBrowserRecommendedResolution = false; const dpr = window.devicePixelRatio || 1; viewer.resolutionScale = Math.min(2, dpr)/dpr; scene.postProcessStages.fxaa.enabled = false; }
@@ -1022,7 +1030,7 @@ function inOutline(A, x, z, m = 0){   // m: extra margin fore and aft (model uni
   return false;
 }
 setInterval(() => {
-  if (!lights.show) return;
+  if (!lights.show || document.hidden || V2D.on) return;
   const now = performance.now(), cam = scene.camera.positionWC, G = lightGrid(), keep = new Set();
   for (const a of ac.values()){
     if (!a._W || now - a._Wt > 1000 || !a.cart || !a.entity || !a.entity.show || isVehicle(a)) continue;
@@ -1627,7 +1635,7 @@ function helio(el, T){
   return [(cw*cO - sw*sO*cI)*x1 + (-sw*cO - cw*sO*cI)*y1, (cw*sO + sw*cO*cI)*x1 + (-sw*sO + cw*cO*cI)*y1, (sw*sI)*x1 + (cw*sI)*y1];
 }
 let STARS = null, skyAt = 0, skyOn = false, stockSky = scene.skyBox, mySky = null;
-fetch('stars.json').then(r => r.json()).then(j => { STARS = j; skyAt = 0; }).catch(() => {});
+fetch('stars.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => { STARS = j; skyAt = 0; }).catch(() => {});
 const SKY_N = LOW_POWER ? 1536 : 2048, SKY_FLIP = true;
 // Which faces a direction lands on (WebGL cube map rules), and where
 const FACES = [['positiveX',0,1],['negativeX',0,-1],['positiveY',1,1],['negativeY',1,-1],['positiveZ',2,1],['negativeZ',2,-1]];
@@ -1879,7 +1887,7 @@ if ('serviceWorker' in navigator){ const reg = () => navigator.serviceWorker.reg
   let promptEv = null;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEv = e; if (!standalone) $('bInstall').hidden = false; });
-  $('bInstall').onclick = async () => { if (!promptEv) return; promptEv.prompt(); await promptEv.userChoice.catch(() => {}); promptEv = null; $('bInstall').hidden = true; };
+  $('bInstall').onclick = async () => { if (!promptEv) return; promptEv.prompt(); const c = await promptEv.userChoice.catch(() => null); promptEv = null; if (c && c.outcome === 'accepted') $('bInstall').hidden = true; };
   window.addEventListener('appinstalled', () => { $('bInstall').hidden = true; });
   if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) $('iosInstall').hidden = false;
 }
@@ -1894,18 +1902,20 @@ let HUBIN = [], hubAt = 0;
 async function hubFetch(){
   if (APT.id !== 'KMEM') return;
   try{
-    const j = await (await fetch(`/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/250`)).json();
+    const r = await fetch(`/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/250`, {signal:AbortSignal.timeout(15000)});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
     const out = [];
     for (const x of (j.ac || j.aircraft || [])){
-      const cs = (x.flight || '').trim(); if (!/^FDX\d/.test(cs) || x.lat == null || x.alt_baro === 'ground') continue;
+      const cs = (x.flight || '').trim(); if (!/^FDX\d/.test(cs) || !Number.isFinite(x.lat) || !Number.isFinite(x.lon) || !Number.isFinite(x.track) || x.alt_baro === 'ground') continue;
       const d = distTo(x.lat, x.lon, KMEM), b = brgTo(x.lat, x.lon, KMEM), gs = Math.max(140, x.gs || 0);
-      if (d < 2 || Math.abs(angDiff(x.track ?? 0, b)) > 35) continue;                    // pointed at Memphis
+      if (d < 2 || Math.abs(angDiff(x.track, b)) > 35) continue;                         // pointed at Memphis
       if (d < 60 && (x.baro_rate ?? 0) > 500 && (x.alt_baro ?? 0) < 15000) continue;     // a departure still turning out
       const eta = d / gs * 60 + (d > 40 ? 7 : d / 40 * 7);                               // cruise, plus the arrival and approach
-      out.push({cs, type:x.t || '', d, eta, hex:x.hex});
+      if (Number.isFinite(eta) && eta >= 0) out.push({cs, type:x.t || '', d, eta, hex:x.hex});
     }
     HUBIN = out.sort((p, q) => p.eta - q.eta); hubAt = Date.now();
-  }catch(e){}
+  }catch(e){ console.warn('FedEx hub lookup failed', e); }
   renderHub();
 }
 const ctTime = ms => new Date(ms).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Chicago'});
@@ -1916,7 +1926,8 @@ function renderHub(){
   const landed = HUBLOG.filter(e => e.k === 'Landed' && now - e.t < hr).length, dep = HUBLOG.filter(e => e.k === 'Departed' && now - e.t < hr).length;
   const bins = new Array(12).fill(0); for (const f of HUBIN) if (f.eta < 60) bins[Math.floor(f.eta/5)]++;
   const mx = Math.max(1, ...bins), pk = bins.indexOf(Math.max(...bins)), soon = HUBIN.filter(f => f.eta < 60).length;
-  const status = soon >= 8 || landed >= 10 ? 'ARRIVAL PUSH' : dep >= 8 ? 'DEPARTURE PUSH' : soon + landed + dep >= 4 ? 'BUSY' : 'QUIET';
+  const arr = soon >= 8 || landed >= 10, dpush = dep >= 8;
+  const status = arr && dpush ? 'ARRIVALS + DEPARTURES' : arr ? 'ARRIVAL PUSH' : dpush ? 'DEPARTURE PUSH' : soon + landed + dep >= 4 ? 'BUSY' : 'QUIET';
   const nx = HUBIN[0];
   box.innerHTML = `<div class="t"><span>FEDEX HUB · MEMPHIS</span><span class="st${status === 'QUIET' ? ' q' : ''}">${status}</span></div>
     <div class="nums"><div><b>${HUBIN.length}</b><span>INBOUND</span></div><div><b>${landed}</b><span>LANDED · 1 HR</span></div><div><b>${dep}</b><span>DEPARTED · 1 HR</span></div></div>
@@ -1924,9 +1935,9 @@ function renderHub(){
     <div class="ax"><span>Now</span><span>+30 min</span><span>+60 min</span></div>
     ${bins[pk] ? `<div class="nx">Peak <b>${ctTime(now + pk*5*60e3)}–${ctTime(now + (pk+1)*5*60e3)}</b> · ${bins[pk]} arrival${bins[pk] > 1 ? 's' : ''}</div>` : ''}
     ${nx ? `<div class="nx">Next in: <b>${esc(nx.cs)}</b> ${esc(nx.type)} · ${nx.eta < 1 ? 'landing now' : '~' + Math.round(nx.eta) + ' min'} · ${Math.round(nx.d)} NM</div>` : '<div class="nx">No FedEx flights inbound right now</div>'}
-    <div class="nt">Arrival times are estimates from distance and speed. Landings and departures are counted while the site is open.</div>`;
+    <div class="nt">Arrival times are estimates from distance and speed. Landings and departures are counted while the site is open.${hubAt ? ' Updated ' + ctTime(hubAt) + '.' : ''}${hubAt && now - hubAt > 120e3 ? ' (inbound list is out of date)' : ''}</div>`;
 }
-setInterval(hubFetch, 30000); setTimeout(hubFetch, 4000); setInterval(renderHub, 15000);
+setInterval(() => { if (!document.hidden) hubFetch(); }, 30000); setTimeout(hubFetch, 4000); setInterval(() => { if (filters.fdx && APT.id === 'KMEM' && !document.hidden) renderHub(); }, 15000);
 
 /* ===================== FLIGHT DETAILS PANEL (desktop) ===================== */
 // The full card for the selected flight: photo of the actual airplane (Planespotters.net, credited), route with progress,
@@ -1934,14 +1945,17 @@ setInterval(hubFetch, 30000); setTimeout(hubFetch, 4000); setInterval(renderHub,
 let PEND_HEX = null;
 { const m = location.hash.match(/\/([0-9a-f]{6})$/i); if (m) PEND_HEX = m[1].toLowerCase(); }
 const PHOTOS = new Map();
-const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const httpsUrl = u => { try{ const x = new URL(u); return x.protocol === 'https:' ? x.href : ''; }catch(e){ return ''; } };
 async function photoFor(a){
   if (PHOTOS.has(a.hex)) return PHOTOS.get(a.hex);
   PHOTOS.set(a.hex, null);
   for (const u of [`https://api.planespotters.net/pub/photos/hex/${a.hex}`, a.reg ? `https://api.planespotters.net/pub/photos/reg/${encodeURIComponent(a.reg)}` : null]){
     if (!u) continue;
-    try{ const j = await (await fetch(u)).json(); const p = j.photos && j.photos[0];
-      if (p){ const v = {src:(p.thumbnail_large || p.thumbnail).src, link:p.link, by:p.photographer}; PHOTOS.set(a.hex, v); return v; } }catch(e){}
+    try{ const r = await fetch(u, {signal:AbortSignal.timeout(10000)}); if (!r.ok) continue;
+      const j = await r.json(); const p = j.photos && j.photos[0];
+      const src = p && httpsUrl((p.thumbnail_large || p.thumbnail || {}).src), link = p && httpsUrl(p.link);
+      if (src && link){ const v = {src, link, by:String(p.photographer || 'Planespotters.net')}; PHOTOS.set(a.hex, v); return v; } }catch(e){}
   }
   return null;
 }

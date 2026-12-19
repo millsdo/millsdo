@@ -1,48 +1,81 @@
 <?php
 // MEM Approach data relay for Hostinger (replaces the Netlify proxy rules).
-// Only these upstream services can be reached, so the relay can't be abused as an open proxy.
+// Only these upstream services can be reached, with plain paths only, so the relay can't be abused as an open proxy.
 $UP = [
   'adsb'   => ['https://api.adsb.lol/', 3],
   'adsbfi' => ['https://opendata.adsb.fi/', 3],
   'wx'     => ['https://aviationweather.gov/api/data/', 300],
   'iem'    => ['https://mesonet.agron.iastate.edu/', 300],
   'routes' => ['https://api.adsbdb.com/', 21600],
-  'osm'    => ['https://overpass-api.de/api/interpreter', 0],
+  'osm'    => ['https://overpass-api.de/api/interpreter', 86400],
 ];
 // map data has several public mirrors; try each until one answers
 $OSM_MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
                 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// what we pass back to the browser; anything else is sent as plain text, so an upstream page can never run as ours
+$SAFE_TYPES = ['application/json', 'application/geo+json', 'text/plain', 'text/csv', 'text/xml', 'application/xml'];
+
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
+
 $svc = $_GET['svc'] ?? '';
-if (!isset($UP[$svc])) { http_response_code(404); exit('unknown service'); }
+if (!is_string($svc) || !isset($UP[$svc])) { http_response_code(404); exit('unknown service'); }
 [$base, $ttl] = $UP[$svc];
 
+// Paths are plain: letters, digits, dot, dash, underscore and slashes between them. No "..", no "//", no "@", no "\",
+// no percent-encoding, nothing that could turn into another host or climb out of the service's base address.
 $path = $_GET['path'] ?? '';
-if (strpos($path, '..') !== false || preg_match('#^[a-z]+:#i', $path)) { http_response_code(400); exit('bad path'); }
+if (!is_string($path) || strlen($path) > 300 || !preg_match('#^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$|^$#', $path) || strpos($path, '..') !== false) {
+  http_response_code(400); exit('bad path');
+}
 $q = $_GET; unset($q['svc'], $q['path']);
 $url = $base . $path . ($q ? '?' . http_build_query($q) : '');
 
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
-$body = $post ? file_get_contents('php://input') : null;
+if ($post && $svc !== 'osm') { http_response_code(405); exit('method not allowed'); }
+$body = null;
+if ($post) {
+  $body = file_get_contents('php://input', false, null, 0, 200001);
+  if ($body === false || strlen($body) > 200000) { http_response_code(413); exit('request too large'); }
+}
 
 // Short shared cache: many viewers share one upstream request every few seconds
 $cacheDir = sys_get_temp_dir() . '/memapproach';
 @mkdir($cacheDir, 0700, true);
-$key = $cacheDir . '/' . sha1($url . '|' . $body);
-if ($ttl > 0 && is_file($key) && time() - filemtime($key) < $ttl) {
-  [$ctype, $data] = explode("\n", file_get_contents($key), 2);
-  header('Content-Type: ' . $ctype); header('X-Relay-Cache: hit'); echo $data; exit;
+$key = $cacheDir . '/' . sha1($svc === 'osm' ? 'osm|' . $body : $url);
+function cache_read($key, $ttl){
+  if ($ttl <= 0 || !is_file($key) || time() - filemtime($key) >= $ttl) return null;
+  $raw = @file_get_contents($key);
+  if ($raw === false || strpos($raw, "\n") === false) return null;
+  return explode("\n", $raw, 2);
+}
+function cache_write($key, $ctype, $data){
+  $tmp = $key . '.' . getmypid() . '.tmp';
+  if (@file_put_contents($tmp, $ctype . "\n" . $data) !== false) @rename($tmp, $key); else @unlink($tmp);
+}
+// now and then, clear cache files older than two days
+if (mt_rand(1, 200) === 1) foreach ((array)glob($cacheDir . '/*') as $f) if (is_file($f) && time() - filemtime($f) > 172800) @unlink($f);
+
+function safe_type($ctype, $safe){
+  $base = strtolower(trim(explode(';', (string)$ctype)[0]));
+  return in_array($base, $safe, true) ? $ctype : 'text/plain; charset=utf-8';
+}
+if ($hit = cache_read($key, $ttl)) {
+  header('Content-Type: ' . safe_type($hit[0], $SAFE_TYPES)); header('X-Relay-Cache: hit'); echo $hit[1]; exit;
 }
 
-function relay($url, $post, $body){
+function relay($url, $post, $body, $timeout){
   $ch = curl_init($url);
   curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40,
+    CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
+    CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+    CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $timeout,
     CURLOPT_ENCODING => '', CURLOPT_USERAGENT => 'MEM-Approach/1.0 (live Memphis flight map; memapproach.com)',
   ]);
   if ($post) {
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: ' . ($_SERVER['CONTENT_TYPE'] ?? 'application/x-www-form-urlencoded'), 'Accept: application/json']);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json']);
   }
   $data = curl_exec($ch);
   $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE) ?: 502;
@@ -51,16 +84,17 @@ function relay($url, $post, $body){
   return [$data, $code, $ctype];
 }
 if ($svc === 'osm') {
-  // map data rarely changes: cache a day
-  $ttl = 86400;
-  if (is_file($key) && time() - filemtime($key) < $ttl) { [$ctype, $data] = explode("\n", file_get_contents($key), 2); header('Content-Type: '.$ctype); echo $data; exit; }
-  foreach ($OSM_MIRRORS as $m) { [$data, $code, $ctype] = relay($m, $post, $body); if ($data !== false && $code === 200 && strpos($ctype, 'json') !== false) break; }
+  $t0 = time(); $data = false; $code = 502; $ctype = 'text/plain';
+  foreach ($OSM_MIRRORS as $m) {
+    $left = 50 - (time() - $t0); if ($left < 5) break;            // never hold a worker more than ~50 s in all
+    [$data, $code, $ctype] = relay($m, true, $body ?? '', min(25, $left));
+    if ($data !== false && $code === 200 && stripos($ctype, 'json') !== false) break;
+  }
 } else {
-  [$data, $code, $ctype] = relay($url, $post, $body);
+  [$data, $code, $ctype] = relay($url, false, null, 15);
 }
 if ($data === false) { http_response_code(502); exit('upstream unreachable'); }
 http_response_code($code);
-header('Content-Type: ' . $ctype);
-header('Cache-Control: no-store');
-if ($code === 200 && $ttl > 0) @file_put_contents($key, $ctype . "\n" . $data, LOCK_EX);
+header('Content-Type: ' . safe_type($ctype, $SAFE_TYPES));
+if ($code === 200 && $ttl > 0) cache_write($key, $ctype, $data);
 echo $data;
