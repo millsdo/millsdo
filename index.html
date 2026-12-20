@@ -3130,6 +3130,8 @@ async function ttUpdate(){
   TT.at = Date.now();
 }
 setInterval(() => { if (!document.hidden) ttUpdate(); }, 120000);
+// for checking from the console: how many road stretches are jammed and how many cars are out
+Object.assign(window.MEMV, {traffic:() => { let seg = [0,0,0,0,0,0], on = 0; for (const rd of roads) for (const f of rd.fac || []) seg[f >= 1 ? 0 : f >= 0.55 ? 1 : f >= 0.25 ? 2 : 3]++; for (const c of carList) if (c.on) on++; return {free:seg[0], slow:seg[1], heavy:seg[2], jam:seg[3], cars:on, pool:carList.length, at:TT.at}; }});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - TT.at > 120000) ttUpdate(); });
 
 /* ===================== IDLE ORBIT ===================== */
