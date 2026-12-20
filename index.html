@@ -709,7 +709,7 @@ if (CONFIG.GOOGLE_KEY){
    Google's photographed buildings melt into blobs up close. At the airports, cut each building out of Google's
    3D city and stand a clean model in its place: OpenStreetMap footprints, with heights measured from Google's
    own 3D data (airport-bldg.json). The ground around them stays Google's. */
-const APTB = {clip:null, prim:null, lines:null, parts:[], shade:-1};
+const APTB = {clip:null, prim:null, lines:null};
 function offsetRing(ll, d){
   // push a footprint outward by d metres (enough to swallow the edge of Google's blob), in local metres
   const lat0 = ll[0][0], lon0 = ll[0][1], mx = 111320*Math.cos(lat0*D2R), my = 111320;
@@ -741,16 +741,13 @@ async function loadAptBldg(ts){
     const g = b.g/10, h = Math.max(3, b.h/10), k = b.k;
     polys.push(new Cesium.ClippingPolygon({positions:pos}));
     // walls go a few metres below the ground so nothing shows through the cut-out
-    const wid = 'bw' + inst.length, rid = 'br' + roofs.length;
-    APTB.parts.push({id:wid, roof:false, c:C(WALL[k] || WALL.industrial)}, {id:rid, roof:true, c:C(ROOF[k] || ROOF.industrial)});
-    inst.push(new Cesium.GeometryInstance({id:wid, geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(pos), height:g - 4, extrudedHeight:g + h, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+    inst.push(new Cesium.GeometryInstance({geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(pos), height:g - 4, extrudedHeight:g + h, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
       attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(C(WALL[k] || WALL.industrial))}}));
-    roofs.push(new Cesium.GeometryInstance({id:rid, geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(pos), height:g + h, extrudedHeight:g + h + 0.35, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+    roofs.push(new Cesium.GeometryInstance({geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(pos), height:g + h, extrudedHeight:g + h + 0.35, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
       attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(C(ROOF[k] || ROOF.industrial))}}));
-    if (k === 'terminal' && h > 7){   // a glass band along the terminal fronts: dark by day, lit from inside at night
-      const gid = 'bg' + inst.length; APTB.parts.push({id:gid, glass:true, c:C('#3b4f63')});
-      inst.push(new Cesium.GeometryInstance({id:gid, geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(offsetRing(ring, 0.15).map(([la, lo]) => Cesium.Cartesian3.fromDegrees(lo, la))), height:g + h*0.35, extrudedHeight:g + h*0.8, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
-        attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(C('#3b4f63'))}})); }
+    if (k === 'terminal' && h > 7)   // a dark glass band along the terminal fronts
+      inst.push(new Cesium.GeometryInstance({geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(offsetRing(ring, 0.15).map(([la, lo]) => Cesium.Cartesian3.fromDegrees(lo, la))), height:g + h*0.35, extrudedHeight:g + h*0.8, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+        attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(C('#3b4f63'))}}));
     // crisp roof edge, like an architect's model
     edges.add({positions:[...ring, ring[0]].map(([la, lo]) => Cesium.Cartesian3.fromDegrees(lo, la, g + h + 0.4)), width:1.2, material:edgeMat});
   }
@@ -758,27 +755,10 @@ async function loadAptBldg(ts){
   APTB.clip = new Cesium.ClippingPolygonCollection({polygons:polys}); ts.clippingPolygons = APTB.clip;
   const ap = new Cesium.PerInstanceColorAppearance({translucent:false, flat:false});
   APTB.prim = new Cesium.PrimitiveCollection();
-  APTB.walls = APTB.prim.add(new Cesium.Primitive({geometryInstances:inst, appearance:ap, asynchronous:true, shadows:Cesium.ShadowMode.DISABLED}));
-  APTB.roofs = APTB.prim.add(new Cesium.Primitive({geometryInstances:roofs, appearance:ap, asynchronous:true}));
-  APTB.edgeMat = edgeMat;
-  Promise.all([APTB.walls.readyPromise, APTB.roofs.readyPromise].filter(Boolean)).then(() => { APTB.shade = -1; shadeAptBldg(WX.light, DAYK); });
-  const iv = setInterval(() => { if (APTB.walls.ready && APTB.roofs.ready){ clearInterval(iv); APTB.shade = -1; shadeAptBldg(WX.light, DAYK); } }, 500);
+  APTB.prim.add(new Cesium.Primitive({geometryInstances:inst, appearance:ap, asynchronous:true, shadows:Cesium.ShadowMode.DISABLED}));
+  APTB.prim.add(new Cesium.Primitive({geometryInstances:roofs, appearance:ap, asynchronous:true}));
   scene.primitives.add(APTB.prim); APTB.lines = edges;
   showAptBldg();
-}
-// darken the clean buildings with the daylight like the rest of the scene; terminal glass glows warm at night
-function shadeAptBldg(L, k){
-  if (!APTB.walls || !APTB.walls.ready || !APTB.roofs.ready) return;
-  const f = Math.round(Math.min(1, 0.18 + 0.85 * L) * 40) / 40; if (f === APTB.shade) return; APTB.shade = f;
-  const warm = C('#f6c873'), night = 1 - (k ?? 1), tmp = new Cesium.Color();
-  for (const p of APTB.parts){
-    const prim = p.roof ? APTB.roofs : APTB.walls, at = prim.getGeometryInstanceAttributes(p.id); if (!at) continue;
-    let c;
-    if (p.glass) c = Cesium.Color.lerp(Cesium.Color.multiplyByScalar(p.c, f, tmp), warm, Math.min(1, night*1.1), new Cesium.Color());
-    else c = new Cesium.Color(p.c.red*f, p.c.green*f, p.c.blue*f, 1);
-    at.color = Cesium.ColorGeometryInstanceAttribute.toValue(c, at.color);
-  }
-  APTB.edgeMat.uniforms.color = C('#3a4148').withAlpha(0.25 + 0.3*f);
 }
 function showAptBldg(){
   if (!APTB.clip) return;
@@ -839,7 +819,6 @@ function updateDaylight(){
   if (WX.clouds) for (let i = 0; i < WX.clouds.length; i++) WX.clouds.get(i).brightness = Math.max(0.12, L*1.05);
   dimLights(0.62 + 0.38 * k);   // airport lights a bit softer once it's dark
   shadeTaxiLines(L); DAYK = k;
-  try{ shadeAptBldg(L, k); }catch(e){}
   try{ lights.show = OPT.lights && k < 0.8; }catch(e){}   // runway and taxiway lights switch on from dusk to dawn
 }
 let lightDim = 1, lightN = 0;
