@@ -293,7 +293,6 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Landing &amp; takeoff popups<input type="checkbox" data-opt="toasts"></label>
   <label>Airport vehicles (MX/OPS trucks)<input type="checkbox" data-opt="vehicles"></label>
   <label>Road traffic<input type="checkbox" data-opt="cars"></label>
-  <label>Traffic colors on roads<input type="checkbox" data-opt="tcol"></label>
   <label>Weather effects (clouds, rain, fog)<input type="checkbox" data-opt="wx"></label>
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
   <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
@@ -1445,7 +1444,7 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true, tcol:true},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true},
   (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
 // v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
 try{ if (localStorage.getItem('memOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('memOptsV', '2'); } }catch(e){}
@@ -2938,7 +2937,6 @@ function applyOpts(){
   hazeStage.enabled = OPT.wx && !!WX.hazeOn; precipStage.enabled = OPT.wx && !!WX.precipOn;
   if (WX.clouds) WX.clouds.show = OPT.wx; WX.dim = OPT.wx ? (WX.dimRaw ?? 1) : 1;
   if (!OPT.cars) cars.show = false;
-  try{ TT.lines.show = OPT.tcol && OPT.cars; }catch(e){}
   for (const e of POI_ENTS) e.show = OPT.poi;
   updateDaylight(); scene.requestRender && scene.requestRender();
 }
@@ -2986,14 +2984,19 @@ async function loadRoads(ap){
     const oneway = cls[2] || el.tags.oneway === 'yes';
     roads.push({pts, cum, len, v: mphTag(el.tags) || cls[0], gap: cls[1], oneway, hw: el.tags.highway});
   }
+  // each road gets its normal number of cars plus spares (hidden) that live traffic can switch on when it's congested
   let total = 0; const MAX = LOW_POWER ? 200 : 900;
   for (const rd of roads){
+    rd.pool = [];
     for (const dir of rd.oneway ? [1] : [1,-1]){
       const n = Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8)));
-      for (let k = 0; k < n && total < MAX; k++, total++){
-        carList.push({rd, dir, s:Math.random()*rd.len, v:rd.v*(0.85+Math.random()*0.3), i:0, paint:PAINT[(Math.random()*PAINT.length)|0],
-          p:cars.add({pixelSize:2.6, color:PAINT[0], scaleByDistance:CAR_SCALE, translucencyByDistance:CAR_FADE})});
+      const pool = [];
+      for (let k = 0; k < Math.ceil(n*2.5) && (k < n ? total < MAX : total < MAX*2.5); k++, total++){
+        const c = {rd, dir, s:Math.random()*rd.len, v:rd.v*(0.85+Math.random()*0.3), i:0, on:k < n, paint:PAINT[(Math.random()*PAINT.length)|0],
+          p:cars.add({pixelSize:2.6, color:PAINT[0], scaleByDistance:CAR_SCALE, translucencyByDistance:CAR_FADE, show:k < n})};
+        carList.push(c); pool.push(c);
       }
+      rd.pool.push({n, cars:pool});
     }
   }
   loadStep('roads');
@@ -3044,6 +3047,7 @@ function updateCars(fdt){
   cars.show = true;
   const recolor = carFrame % 4 === 0;
   for (const c of carList){
+    if (!c.on) continue;
     const rd = c.rd; if (!rd.cart) prepRoad(rd);
     c.s += c.v*dt*(rd.fac ? rd.fac[c.i] ?? 1 : 1); if (c.s > rd.len){ c.s -= rd.len; c.i = 0; }
     const s = c.dir > 0 ? c.s : rd.len - c.s;
@@ -3063,13 +3067,16 @@ function updateCars(fdt){
   }
 }
 
+function setRoadCars(rd, mult){
+  for (const d of rd.pool || []){ const want = Math.min(d.cars.length, Math.round(d.n*mult));
+    d.cars.forEach((c, k) => { const on = k < want; if (c.on !== on){ c.on = on; c.p.show = on; } }); }
+}
 /* ===================== LIVE TRAFFIC (TomTom flow tiles through our relay) =====================
    Each tile is a picture of the roads colored by how fast traffic is moving compared with normal.
-   Read the color under every stretch of road: cars slow down and bunch up where it's red. */
-const TT = {lines:scene.primitives.add(new Cesium.PolylineCollection()), tiles:new Map(), on:false, at:0};
+   Read the color under every stretch of road: where it's jammed there are more cars, moving slower. */
+const TT = {tiles:new Map(), on:false, at:0};
 const TT_Z = 13;
 const TT_COL = [[0x2E,0xAB,0x30,1], [0xF1,0xBF,0x40,0.55], [0xF1,0x82,0x37,0.25], [0xE7,0x07,0x04,0.1], [0xC1,0x27,0x2D,0.02]];
-const TT_LINE = [C('#2eab30'), C('#f1bf40'), C('#f18237'), C('#e70704'), C('#7a0f12')].map(c => Cesium.Material.fromType('Color', {color:c.withAlpha(0.85)}));
 function ttTileXY(lat, lon){ const n = 2**TT_Z, x = (lon + 180)/360*n, la = lat*D2R, y = (1 - Math.log(Math.tan(la) + 1/Math.cos(la))/Math.PI)/2*n; return [x, y]; }
 async function ttTile(tx, ty){
   const k = tx + '/' + ty, have = TT.tiles.get(k);
@@ -3106,26 +3113,18 @@ async function ttUpdate(){
   const got = await Promise.all([...need].map(k => { const [a, b] = k.split('/'); return ttTile(+a, +b); }));
   if (!got.some(Boolean)){ TT.on = false; $('ttCred').hidden = true; return; }
   TT.on = true; $('ttCred').hidden = false;
-  TT.lines.removeAll();
   for (const rd of roads){
-    const big = /^(motorway|trunk)/.test(rd.hw || '');
-    const fac = [], cls = [];
+    const fac = [];
     for (let i = 0; i < rd.pts.length - 1; i++){
-      const a = rd.pts[i], b = rd.pts[i+1], m = {lat:(a.lat + b.lat)/2, lon:(a.lon + b.lon)/2};
-      const c = ttAt(m.lat, m.lon); cls.push(c); fac.push(c < 0 ? 1 : TT_COL[c][3]);
+      const a = rd.pts[i], b = rd.pts[i+1], c = ttAt((a.lat + b.lat)/2, (a.lon + b.lon)/2);
+      fac.push(c < 0 ? 1 : TT_COL[c][3]);
     }
     rd.fac = fac.map(f => Math.max(0.06, f));
-    // colored line along the road, one piece per run of the same color (interstates and highways only)
-    if (!big) continue;
-    let st = 0;
-    for (let i = 1; i <= cls.length; i++){
-      if (i < cls.length && cls[i] === cls[st]) continue;
-      if (cls[st] >= 0){ const pos = rd.pts.slice(st, i + 1).map(p => Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.h + 2.5));
-        if (pos.length > 1) TT.lines.add({positions:pos, width:3, material:TT_LINE[cls[st]]}); }
-      st = i;
-    }
+    // more cars on a congested road: up to 2.5x the normal number when it's at a crawl, the normal number when it's flowing
+    let sum = 0, len = 0; for (let i = 0; i < fac.length; i++){ const l = rd.cum[i+1] - rd.cum[i]; sum += fac[i]*l; len += l; }
+    const avg = len ? sum/len : 1, mult = Math.min(2.5, Math.max(1, 1/Math.max(0.4, avg)));
+    setRoadCars(rd, mult);
   }
-  TT.lines.show = OPT.tcol && OPT.cars;
   TT.at = Date.now();
 }
 setInterval(() => { if (!document.hidden) ttUpdate(); }, 120000);
