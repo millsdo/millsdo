@@ -1476,7 +1476,7 @@ function makeEntity(a){
     position:new Cesium.CallbackProperty(()=>a.cart,false),
     orientation:new Cesium.CallbackProperty(()=>a.q,false),
     model:{show:new Cesium.CallbackProperty(()=>OPT.vehicles || !isVehicle(a),false), uri:new Cesium.CallbackProperty(()=>a.uri,false), scale:new Cesium.CallbackProperty(()=>a.mscale,false),
-      minimumPixelSize: isVehicle(a) ? 12 : 34, maximumScale:4000,
+      minimumPixelSize: isVehicle(a) ? 8 : 16, maximumScale:4000,   // just enough to spot a far-off plane without blowing it up
       nodeTransformations:{gear:new Cesium.NodeTransformationProperty({scale:new Cesium.CallbackProperty(()=>a.gearDown ? GEAR_DOWN : GEAR_UP, false)})},
       silhouetteColor:Cesium.Color.fromCssColorString('#f2c46b'),
       silhouetteSize:0},   // no outline: it drew a dark halo when zoomed in from the tower and cost an extra render pass
