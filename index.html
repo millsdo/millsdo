@@ -2957,7 +2957,7 @@ function hideLoader(){ if (!loaderShown) return; loaderShown = false; for (const
 const cars = scene.primitives.add(new Cesium.PointPrimitiveCollection());
 const CAR_SCALE = new Cesium.NearFarScalar(300, 1.3, 25000, 0.35), CAR_FADE = new Cesium.NearFarScalar(20000, 1, 45000, 0);
 const PAINT = ['#ececec','#1d1d1f','#8a8f96','#b3b7bc','#7d1d1d','#1f3a68','#f4f4f4','#2f3b45','#5b5f63','#c7a27a'].map(c => Cesium.Color.fromCssColorString(c));
-const HEAD = Cesium.Color.fromCssColorString('#fff6d8'), TAIL = Cesium.Color.fromCssColorString('#ff2a1a');
+const HEAD = Cesium.Color.fromCssColorString('#fff6d8'), TAIL = Cesium.Color.fromCssColorString('#ff2a1a'), BRAKE = Cesium.Color.fromCssColorString('#ff1a0d');
 const ROAD = {motorway:[29,110,1], motorway_link:[16,160,1], trunk:[25,150,0], trunk_link:[14,200,1], primary:[20,170,0], secondary:[16,260,0]};
 let roads = [], carList = [], roadsFor = null;
 function mphTag(t){ const m = /(\d+)\s*mph/i.exec(t.maxspeed || ''); return m ? +m[1]*0.447 : null; }
@@ -2991,7 +2991,7 @@ async function loadRoads(ap){
     for (const dir of rd.oneway ? [1] : [1,-1]){
       const n = Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8)));
       const pool = [];
-      for (let k = 0; k < Math.ceil(n*2.5) && (k < n ? total < MAX : total < MAX*2.5); k++, total++){
+      for (let k = 0; k < Math.ceil(n*3.5) && (k < n ? total < MAX : total < MAX*3.5); k++, total++){
         const c = {rd, dir, s:Math.random()*rd.len, v:rd.v*(0.85+Math.random()*0.3), i:0, on:k < n, paint:PAINT[(Math.random()*PAINT.length)|0],
           p:cars.add({pixelSize:2.6, color:PAINT[0], scaleByDistance:CAR_SCALE, translucencyByDistance:CAR_FADE, show:k < n})};
         carList.push(c); pool.push(c);
@@ -3059,9 +3059,11 @@ function updateCars(fdt){
     carTmp.x = A.x + (B.x-A.x)*f + sd.x*g; carTmp.y = A.y + (B.y-A.y)*f + sd.y*g; carTmp.z = A.z + (B.z-A.z)*f + sd.z*g;
     c.p.position = carTmp;
     if (recolor){
-      if (nightNow){ const fw = rd.fwd[i];
+      const jam = rd.fac && (rd.fac[i] ?? 1) <= 0.3;            // stop-and-go: brake lights on
+      if (nightNow || jam){ const fw = rd.fwd[i];
         const toward = ((cp.x-carTmp.x)*fw.x + (cp.y-carTmp.y)*fw.y + (cp.z-carTmp.z)*fw.z) * g > 0;
-        c.p.color = toward ? HEAD : TAIL; c.p.pixelSize = 3.2; }
+        if (toward){ if (nightNow){ c.p.color = HEAD; c.p.pixelSize = 3.2; } else { c.p.color = c.paint; c.p.pixelSize = 2.6; } }
+        else { c.p.color = jam ? BRAKE : TAIL; c.p.pixelSize = jam ? 3.6 : 3.2; } }
       else if (c.p.pixelSize !== 2.6){ c.p.color = c.paint; c.p.pixelSize = 2.6; }
     }
   }
@@ -3120,9 +3122,9 @@ async function ttUpdate(){
       fac.push(c < 0 ? 1 : TT_COL[c][3]);
     }
     rd.fac = fac.map(f => Math.max(0.06, f));
-    // more cars on a congested road: up to 2.5x the normal number when it's at a crawl, the normal number when it's flowing
+    // more cars on a congested road: up to 3.5x the normal number when it's at a crawl, the normal number when it's flowing
     let sum = 0, len = 0; for (let i = 0; i < fac.length; i++){ const l = rd.cum[i+1] - rd.cum[i]; sum += fac[i]*l; len += l; }
-    const avg = len ? sum/len : 1, mult = Math.min(2.5, Math.max(1, 1/Math.max(0.4, avg)));
+    const avg = len ? sum/len : 1, mult = Math.min(3.5, Math.max(1, 1/Math.max(0.28, avg)));
     setRoadCars(rd, mult);
   }
   TT.at = Date.now();
