@@ -745,10 +745,22 @@ function sunElevDeg(){
 var WX = {dim:1, light:1, k:0, max:0, rain:0, snow:0, clouds:null, key:''};
 // painted taxiway centerlines: the lines are drawn unlit, so dim them with the daylight or they glow at night
 var TAXI_LINES = null, taxiShade = -1, DAYK = 1;
+// they're a fixed pixel width, so from far out they'd merge into a solid yellow web: fade them with distance
+var taxiFar = 1, taxiL = 1;
 function shadeTaxiLines(L){
-  if (!TAXI_LINES) return; const f = Math.round(Math.min(1, 0.22 + 0.9 * L) * 50) / 50; if (f === taxiShade) return; taxiShade = f;
-  const c = new Cesium.Color(0.95 * f, 0.79 * f, 0.30 * f, 0.4 + 0.35 * f);
-  for (let i = 0; i < TAXI_LINES.length; i++) TAXI_LINES.get(i).material.uniforms.color = c;
+  if (L != null) taxiL = L;
+  if (!TAXI_LINES) return; const f = Math.round(Math.min(1, 0.22 + 0.9 * taxiL) * 50) / 50, key = f * 100 + taxiFar; if (key === taxiShade) return; taxiShade = key;
+  const c = new Cesium.Color(0.95 * f, 0.79 * f, 0.30 * f, (0.4 + 0.35 * f) * taxiFar);
+  for (let i = 0; i < TAXI_LINES.length; i++){ const pl = TAXI_LINES.get(i); pl.material.uniforms.color = c; pl.width = taxiFar > 0.6 ? 1.6 : 1.1; }
+  TAXI_LINES.show = taxiFar > 0.02;
+}
+function taxiFade(){   // full strength within about 1.5 km of the airport, faint by 6 km, gone past 14 km
+  if (!TAXI_LINES) return;
+  const c = APT.all ? KMEM : APT.big ? KMEM : rwyMid(APT), cg = cam.positionCartographic;
+  const d = Math.hypot(distTo(c.lat, c.lon, {lat:cg.latitude/D2R, lon:cg.longitude/D2R})*1852, cg.height - groundAt(c.lat, c.lon));
+  let k = d < 1500 ? 1 : d < 6000 ? 1 - 0.8*(d - 1500)/4500 : d < 14000 ? 0.2*(1 - (d - 6000)/8000) : 0;
+  k = Math.round(k * 20) / 20;
+  if (k !== taxiFar){ taxiFar = k; shadeTaxiLines(); }
 }
 function updateDaylight(){
   const e = sunElevDeg(), k = Math.min(1, Math.max(0, (e + 9) / 17));   // -9 deg (dark) .. +8 deg (full day)
@@ -899,6 +911,7 @@ async function loadOsm(){
   if (!data){ loadStep('map'); loadOsm.tries = (loadOsm.tries || 0) + 1; if (loadOsm.tries < 8) setTimeout(loadOsm, 15000 * loadOsm.tries); return; }
   const taxiLines = TAXI_LINES = scene.primitives.add(new Cesium.PolylineCollection());
   setTimeout(() => { taxiShade = -1; shadeTaxiLines(WX.light); }, 1500);
+  if (!window.__taxiFadeIv) window.__taxiFadeIv = setInterval(taxiFade, 250);
   buildTaxiGraph(data.elements);
   setTimeout(() => { osmReady = true; snapLights(); }, 1500);
   loadStep('map');
