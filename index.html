@@ -770,11 +770,11 @@ async function loadAptBldg(ts){
 function shadeAptBldg(L, k){
   if (!APTB.walls || !APTB.walls.ready || !APTB.roofs.ready) return;
   const f = Math.round(Math.min(1, 0.18 + 0.85 * L) * 40) / 40; if (f === APTB.shade) return; APTB.shade = f;
-  const warm = C('#d9ad62'), night = 1 - (k ?? 1), tmp = new Cesium.Color();
+  const warm = C('#f6c873'), night = 1 - (k ?? 1), tmp = new Cesium.Color();
   for (const p of APTB.parts){
     const prim = p.roof ? APTB.roofs : APTB.walls, at = prim.getGeometryInstanceAttributes(p.id); if (!at) continue;
     let c;
-    if (p.glass) c = Cesium.Color.lerp(Cesium.Color.multiplyByScalar(p.c, f, tmp), warm, Math.min(0.8, night*0.9), new Cesium.Color());
+    if (p.glass) c = Cesium.Color.lerp(Cesium.Color.multiplyByScalar(p.c, f, tmp), warm, Math.min(1, night*1.1), new Cesium.Color());
     else c = new Cesium.Color(p.c.red*f, p.c.green*f, p.c.blue*f, 1);
     at.color = Cesium.ColorGeometryInstanceAttribute.toValue(c, at.color);
   }
