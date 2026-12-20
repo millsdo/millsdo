@@ -33,18 +33,17 @@ if (!is_string($path) || strlen($path) > 300 || !preg_match('#^[A-Za-z0-9._-]+(/
 }
 $q = $_GET; unset($q['svc'], $q['path']);
 $url = $base . $path . ($q ? '?' . http_build_query($q) : '');
-if ($svc === 'tt') {
-  // only plain traffic tiles: zoom/x/y.png, nothing else, with the TomTom key from a file kept off GitHub
-  if ($q || !preg_match('#^(1[0-4])/\d{1,5}/\d{1,5}\.png$#', $path)) { http_response_code(400); exit('bad tile'); }
-  if (!is_file(__DIR__ . '/tomtom-key.php')) { http_response_code(503); exit('traffic not set up'); }
-  require __DIR__ . '/tomtom-key.php';
-  if (!defined('TOMTOM_KEY') || !preg_match('/^[A-Za-z0-9]{16,64}$/', TOMTOM_KEY)) { http_response_code(503); exit('traffic not set up'); }
-  $url = $base . $path . '?key=' . TOMTOM_KEY;
-}
-
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 $post = $method === 'POST';
 if ($svc === 'osm' ? !$post : $method !== 'GET') { http_response_code(405); header('Allow: ' . ($svc === 'osm' ? 'POST' : 'GET')); exit('method not allowed'); }   // map data is POST only, everything else GET only
+if ($svc === 'tt') {
+  // only plain traffic tiles: zoom/x/y.png inside the map, nothing else, with the TomTom key from a file kept off GitHub
+  if ($q || !preg_match('#^(1[0-4])/(\d{1,5})/(\d{1,5})\.png\z#', $path, $tm) || (int)$tm[2] >= (1 << (int)$tm[1]) || (int)$tm[3] >= (1 << (int)$tm[1])) { http_response_code(400); exit('bad tile'); }
+  if (!is_file(__DIR__ . '/tomtom-key.php')) { http_response_code(503); exit('traffic not set up'); }
+  require __DIR__ . '/tomtom-key.php';
+  if (!defined('TOMTOM_KEY') || !is_string(TOMTOM_KEY) || !preg_match('/^[A-Za-z0-9]{16,64}\z/', TOMTOM_KEY)) { http_response_code(503); exit('traffic not set up'); }
+  $url = $base . $path . '?key=' . TOMTOM_KEY;
+}
 $body = null;
 if ($post) {
   $body = file_get_contents('php://input', false, null, 0, 200001);
@@ -76,10 +75,10 @@ if ($hit = cache_read($key, $ttl)) {
   header('Content-Type: ' . safe_type($hit[0], $SAFE_TYPES)); header('X-Relay-Cache: hit'); echo $hit[1]; exit;
 }
 
-function relay($url, $post, $body, $timeout){
+function relay($url, $post, $body, $timeout, $follow = true){
   $ch = curl_init($url);
   curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
+    CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => $follow, CURLOPT_MAXREDIRS => 3,
     CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
     CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $timeout,
     CURLOPT_ENCODING => '', CURLOPT_USERAGENT => 'MEM-Approach/1.0 (live Memphis flight map; memapproach.com)',
@@ -105,13 +104,14 @@ if ($svc === 'osm') {
     $data = false;                                                   // this mirror failed: don't pass its error page on
   }
 } else {
-  [$data, $code, $ctype] = relay($url, false, null, 15);
+  [$data, $code, $ctype] = relay($url, false, null, 15, $svc !== 'tt');   // never follow a redirect with the TomTom key on it
 }
 if ($data === false) { http_response_code(502); exit('upstream unreachable'); }
 http_response_code($code);
 header('Content-Type: ' . safe_type($ctype, $SAFE_TYPES));
 // only keep good answers: non-empty, and JSON where the service is a JSON service
-$jsonSvc = in_array($svc, ['adsb', 'adsbfi', 'routes', 'osm'], true) || stripos($url, 'json') !== false;
-if ($code === 200 && $ttl > 0 && strlen($data) > 0 && (!$jsonSvc || $jsonOk || json_decode($data) !== null)) cache_write($key, $ctype, $data);
+$jsonSvc = $svc !== 'tt' && (in_array($svc, ['adsb', 'adsbfi', 'routes', 'osm'], true) || stripos($path . '?' . http_build_query($q), 'json') !== false);   // look at the request, not the URL (it can carry a key)
+$tileOk = $svc !== 'tt' || stripos((string)$ctype, 'image/png') === 0;
+if ($code === 200 && $tileOk && $ttl > 0 && strlen($data) > 0 && (!$jsonSvc || $jsonOk || json_decode($data) !== null)) cache_write($key, $ctype, $data);
 if ($svc === 'tt' && $code !== 200) { header('Content-Type: text/plain; charset=utf-8'); exit('traffic tile unavailable'); }   // never pass on an upstream error (it could quote the request)
 echo $data;

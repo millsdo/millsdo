@@ -2031,9 +2031,11 @@ function renderNas(){
   box.className = mine.length ? (bad ? 'bad' : 'warn') : 'ok';
   $('nasTtl').innerHTML = mine.length ? `<b>MEM: ${esc(NAS_KIND[mine[0].k])}</b>${mine.length > 1 ? ' +' + (mine.length - 1) : ''}` : '<b>MEM: no FAA delays</b>';
   const age = Math.round((Date.now() - NAS.at) / 60000);
+  // a refresh failed after an earlier good load: say how old the shown status is, and grey the light once it's stale
+  if (NAS.err && age >= 10){ box.className = ''; $('nasTtl').innerHTML += ` <span style="color:var(--dim)">· not updated for ${age} min</span>`; }
   $('nasBody').innerHTML = (mine.length ? `<div class="mem">${mine.map(x => `<b>${esc(NAS_KIND[x.k])}</b>: ${esc(x.txt)}${x.why ? '<br>Reason: ' + esc(x.why) : ''}`).join('<br><br>')}</div>`
       : `<div class="row">No ground stops, delay programs, delays or closures reported for Memphis Intl.</div>`)
-    + `<div class="src">From the FAA's National Airspace System status page${NAS.data.upd ? ', updated ' + esc(NAS.data.upd) : ''}. Checked ${age < 1 ? 'just now' : age + ' min ago'}. Airline delays that aren't FAA programs won't show here. <a href="https://nasstatus.faa.gov/" target="_blank" rel="noopener">nasstatus.faa.gov</a></div>`;
+    + `<div class="src">From the FAA's National Airspace System status page${NAS.data.upd ? ', updated ' + esc(NAS.data.upd) : ''}. ${NAS.err ? 'Last update failed; showing the status from ' : 'Checked '}${age < 1 ? 'just now' : age + ' min ago'}. Airline delays that aren't FAA programs won't show here. <a href="https://nasstatus.faa.gov/" target="_blank" rel="noopener">nasstatus.faa.gov</a></div>`;
 }
 $('nasBtn').onclick = () => { NAS.open = !NAS.open; $('nasBody').hidden = !NAS.open; $('nasCv').textContent = NAS.open ? '▴' : '▾'; $('nasBtn').setAttribute('aria-expanded', NAS.open); renderNas(); };
 setTimeout(nasFetch, 2500); setInterval(() => { if (!document.hidden) nasFetch(); }, 120000); setInterval(() => { if (NAS.open && !document.hidden) renderNas(); }, 20000);
@@ -2332,7 +2334,8 @@ function meStart(){
 }
 function meStop(){
   if (ME.watch != null) navigator.geolocation.clearWatch(ME.watch);
-  ME.watch = null; ME.on = false; ME.fix = null; ME.pos = null;
+  clearTimeout(ME.errT); ME.errT = null;
+  ME.watch = null; ME.on = false; ME.fix = null; ME.pos = null; ME.dragAt = 0;
   $('bMe').classList.remove('on'); $('meBar').hidden = true;
   scene.screenSpaceCameraController.enableInputs = true; cam.frustum.near = 1; cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
   if (selected) setCam($('cam').value); else overview();
@@ -2340,7 +2343,7 @@ function meStop(){
 function meErr(e){
   const msg = e.code === 1 ? 'Location permission was turned down. You can allow it in your browser’s site settings.' : 'Can’t get your location right now.';
   $('meTxt').textContent = msg;
-  if (e.code === 1){ setTimeout(() => { if (ME.on && !ME.fix) meStop(); }, 6000); }
+  if (e.code === 1){ clearTimeout(ME.errT); ME.errT = setTimeout(() => { ME.errT = null; if (ME.on && !ME.fix) meStop(); }, 6000); }
 }
 function meFix(p){
   const c = p.coords, now = performance.now();
@@ -2985,13 +2988,19 @@ async function loadRoads(ap){
     roads.push({pts, cum, len, v: mphTag(el.tags) || cls[0], gap: cls[1], oneway, hw: el.tags.highway});
   }
   // each road gets its normal number of cars plus spares (hidden) that live traffic can switch on when it's congested
-  let total = 0; const MAX = LOW_POWER ? 200 : 900;
-  for (const rd of roads){
-    rd.pool = [];
-    for (const dir of rd.oneway ? [1] : [1,-1]){
-      const n = Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8)));
+  // normal counts first, then share the spares out evenly so no road is left without any
+  const MAX = LOW_POWER ? 200 : 900, plan = [];
+  let base = 0;
+  for (const rd of roads) for (const dir of rd.oneway ? [1] : [1,-1]){
+    const n = Math.min(Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8))), Math.max(0, MAX - base));
+    if (n > 0){ plan.push([rd, dir, n]); base += n; }
+  }
+  const spare = base ? Math.min(2.5, (MAX*3.5 - base) / base) : 0;
+  for (const rd of roads) rd.pool = [];
+  for (const [rd, dir, n] of plan){
+    {
       const pool = [];
-      for (let k = 0; k < Math.ceil(n*3.5) && (k < n ? total < MAX : total < MAX*3.5); k++, total++){
+      for (let k = 0; k < n + Math.floor(n*spare); k++){
         const c = {rd, dir, s:Math.random()*rd.len, v:rd.v*(0.85+Math.random()*0.3), i:0, on:k < n, paint:PAINT[(Math.random()*PAINT.length)|0],
           p:cars.add({pixelSize:2.6, color:PAINT[0], scaleByDistance:CAR_SCALE, translucencyByDistance:CAR_FADE, show:k < n})};
         carList.push(c); pool.push(c);
@@ -3087,7 +3096,7 @@ async function ttTile(tx, ty){
     const r = await fetch(`/api/tt/${TT_Z}/${tx}/${ty}.png`, {cache:'no-store', signal:tmo(15000)}); if (!r.ok) throw new Error(r.status);
     const bm = await createImageBitmap(await r.blob()), cv = document.createElement('canvas'); cv.width = bm.width; cv.height = bm.height;
     const g = cv.getContext('2d', {willReadFrequently:true}); g.drawImage(bm, 0, 0);
-    const d = {w:bm.width, h:bm.height, px:g.getImageData(0, 0, bm.width, bm.height).data};
+    const d = {w:bm.width, h:bm.height, px:g.getImageData(0, 0, bm.width, bm.height).data}; bm.close?.();
     TT.tiles.set(k, {t:Date.now(), d}); return d;
   }catch(e){ if (have) return have.d; return null; }
 }
@@ -3107,12 +3116,19 @@ function ttAt(lat, lon){
   return best;
 }
 async function ttUpdate(){
-  if (!roads.length || document.hidden) return;
+  if (TT.busy || !roads.length || document.hidden) return;
+  TT.busy = true; TT.tried = Date.now();
+  try{ await ttUpdateNow(); } finally { TT.busy = false; }
+}
+async function ttUpdateNow(){
+  const mine = roadsFor;
   // which tiles do the roads cross?
   const need = new Set();
   for (const rd of roads) for (const p of rd.pts){ const [x, y] = ttTileXY(p.lat, p.lon); need.add(Math.floor(x) + '/' + Math.floor(y)); }
   if (need.size > 40) return;
   const got = await Promise.all([...need].map(k => { const [a, b] = k.split('/'); return ttTile(+a, +b); }));
+  for (const k of [...TT.tiles.keys()]) if (!need.has(k)) TT.tiles.delete(k);   // only keep the tiles these roads use
+  if (roadsFor !== mine) return;                                               // airport changed while we were fetching
   if (!got.some(Boolean)){ TT.on = false; $('ttCred').hidden = true; return; }
   TT.on = true; $('ttCred').hidden = false;
   for (const rd of roads){
@@ -3131,8 +3147,8 @@ async function ttUpdate(){
 }
 setInterval(() => { if (!document.hidden) ttUpdate(); }, 120000);
 // for checking from the console: how many road stretches are jammed and how many cars are out
-Object.assign(window.MEMV, {traffic:() => { let seg = [0,0,0,0,0,0], on = 0; for (const rd of roads) for (const f of rd.fac || []) seg[f >= 1 ? 0 : f >= 0.55 ? 1 : f >= 0.25 ? 2 : 3]++; for (const c of carList) if (c.on) on++; return {free:seg[0], slow:seg[1], heavy:seg[2], jam:seg[3], cars:on, pool:carList.length, at:TT.at}; }});
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - TT.at > 120000) ttUpdate(); });
+Object.assign(window.MEMV, {traffic:() => { let seg = [0,0,0,0], on = 0; for (const rd of roads) for (const f of rd.fac || []) seg[f >= 1 ? 0 : f >= 0.55 ? 1 : f >= 0.25 ? 2 : 3]++; for (const c of carList) if (c.on) on++; return {free:seg[0], slow:seg[1], heavy:seg[2], jam:seg[3], cars:on, pool:carList.length, at:TT.at}; }});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - Math.max(TT.at, TT.tried || 0) > 120000) ttUpdate(); });
 
 /* ===================== IDLE ORBIT ===================== */
 let lastInput = Date.now(), orbit = null, orbitNow = true, orbitAt = 0;
