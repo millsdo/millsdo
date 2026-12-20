@@ -297,7 +297,6 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
   <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
   <label>Points of interest (Graceland, Pyramid…)<input type="checkbox" data-opt="poi"></label>
-  <label>Sharper 3D buildings (more data and battery)<input type="checkbox" data-opt="hd"></label>
   <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install MEM Approach as an app</button>
   <div id="iosInstall" hidden style="margin-top:8px;font-size:12px;color:var(--dim)">To install on iPhone or iPad: tap Share, then <b>Add to Home Screen</b>.</div>
 </div>
@@ -694,8 +693,7 @@ if (CONFIG.GOOGLE_KEY){
     // keep full detail loading while the camera moves (chase cam, orbit): skipping it left the city blurry
     // load the middle of the screen first while moving (smoother), but never skip loading detail entirely (blurry)
     ts.cullRequestsWhileMoving = false; ts.foveatedScreenSpaceError = true; ts.foveatedTimeDelay = 0.4; ts.preloadFlightDestinations = true;
-    if (LOW_POWER){ ts.cacheBytes = 160*1024*1024; ts.maximumCacheOverflowBytes = 96*1024*1024; }
-    tileDetail(ts);
+    ts.maximumScreenSpaceError = LOW_POWER ? 26 : 16; if (LOW_POWER){ ts.cacheBytes = 160*1024*1024; ts.maximumCacheOverflowBytes = 96*1024*1024; }
     ts.initialTilesLoaded.addEventListener(() => loadStep('tiles'));
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
     ts.customShader = tileShade;
@@ -1459,7 +1457,7 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true, hd:false},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true},
   (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
 // v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
 try{ if (localStorage.getItem('memOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('memOptsV', '2'); } }catch(e){}
@@ -2956,7 +2954,6 @@ function applyOpts(){
   if (WX.clouds) WX.clouds.show = OPT.wx; WX.dim = OPT.wx ? (WX.dimRaw ?? 1) : 1;
   if (!OPT.cars) cars.show = false;
   for (const e of POI_ENTS) e.show = OPT.poi;
-  if (window.__tiles) tileDetail(window.__tiles);
   updateDaylight(); scene.requestRender && scene.requestRender();
 }
 document.querySelectorAll('#opts input[data-opt]').forEach(cb => {
@@ -3166,13 +3163,6 @@ setInterval(() => { if (!document.hidden) ttUpdate(); }, 120000);
 Object.assign(window.MEMV, {traffic:() => { let seg = [0,0,0,0], on = 0; for (const rd of roads) for (const f of rd.fac || []) seg[f >= 1 ? 0 : f >= 0.55 ? 1 : f >= 0.25 ? 2 : 3]++; for (const c of carList) if (c.on) on++; return {free:seg[0], slow:seg[1], heavy:seg[2], jam:seg[3], cars:on, pool:carList.length, at:TT.at}; }});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - Math.max(TT.at, TT.tried || 0) > 120000) ttUpdate(); });
 
-// how fine a version of Google's 3D city to load: lower error = sharper buildings, more data and memory
-function tileDetail(ts){
-  let hd = false; try{ hd = !!OPT.hd; }catch(e){}
-  ts.maximumScreenSpaceError = hd ? (LOW_POWER ? 12 : 6) : (LOW_POWER ? 26 : 16);
-  if (!LOW_POWER){ ts.cacheBytes = (hd ? 1024 : 512)*1024*1024; ts.maximumCacheOverflowBytes = (hd ? 512 : 512)*1024*1024; }
-  else { ts.cacheBytes = (hd ? 256 : 160)*1024*1024; ts.maximumCacheOverflowBytes = 96*1024*1024; }
-}
 /* ===================== IDLE ORBIT ===================== */
 let lastInput = Date.now(), orbit = null, orbitNow = true, orbitAt = 0;
 let orbitWait = 0; function orbitWaited(fdt){ orbitWait += fdt; return orbitWait > 12; }
