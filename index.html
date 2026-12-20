@@ -706,8 +706,8 @@ if (CONFIG.GOOGLE_KEY){
   Cesium.createOsmBuildingsAsync().then(ts => scene.primitives.add(ts)).catch(e => console.warn('OSM buildings unavailable', e));
 }
 /* ===================== CLEAN 3D AIRPORT BUILDINGS =====================
-   Google's photographed buildings melt into blobs up close. At the airports, cut each building out of Google's
-   3D city and stand a clean model in its place: OpenStreetMap footprints, with heights measured from Google's
+   Google's photographed buildings melt into blobs up close. At the airports, stand a clean model over each building,
+   a little larger than Google's blob so it hides it: OpenStreetMap footprints, with heights measured from Google's
    own 3D data (airport-bldg.json). The ground around them stays Google's. */
 const APTB = {clip:null, prim:null, lines:null, parts:[], shade:-1};
 function offsetRing(ll, d){
@@ -729,17 +729,16 @@ function offsetRing(ll, d){
 }
 function norm2(x, y){ const l = Math.hypot(x, y) || 1; return [x/l, y/l]; }
 async function loadAptBldg(ts){
-  if (!Cesium.ClippingPolygonCollection) return;
   let j; try{ j = await (await fetch('airport-bldg.json?v=1', {signal:tmo(20000)})).json(); }catch(e){ return; }
   const polys = [], inst = [], roofs = [], edges = scene.primitives.add(new Cesium.PolylineCollection());
   const WALL = {terminal:'#e4e7ea', hangar:'#cdd2d7', industrial:'#d7d4cc', tower:'#e4e7ea'}, ROOF = {terminal:'#9aa3ab', hangar:'#8f979e', industrial:'#a3a097'};
   const edgeMat = Cesium.Material.fromType('Color', {color:C('#3a4148').withAlpha(0.55)});
   for (const b of j.b){
-    const ring = offsetRing(b.r.map(([a, o]) => [a/1e6, o/1e6]), 2.5);
+    const ring = offsetRing(b.r.map(([a, o]) => [a/1e6, o/1e6]), 3);
     if (ring.length < 3) continue;
     const pos = ring.map(([la, lo]) => Cesium.Cartesian3.fromDegrees(lo, la));
-    const g = b.g/10, h = Math.max(3, b.h/10), k = b.k;
-    polys.push(new Cesium.ClippingPolygon({positions:pos}));
+    const g = b.g/10, h = Math.max(3, b.h/10 + 1.5), k = b.k;   // a little taller and wider than Google's blob so it sits inside
+    polys.push(1);
     // walls go a few metres below the ground so nothing shows through the cut-out
     const wid = 'bw' + inst.length, rid = 'br' + roofs.length;
     APTB.parts.push({id:wid, roof:false, c:C(WALL[k] || WALL.industrial)}, {id:rid, roof:true, c:C(ROOF[k] || ROOF.industrial)});
@@ -755,7 +754,7 @@ async function loadAptBldg(ts){
     edges.add({positions:[...ring, ring[0]].map(([la, lo]) => Cesium.Cartesian3.fromDegrees(lo, la, g + h + 0.4)), width:1.2, material:edgeMat});
   }
   if (!polys.length) return;
-  APTB.clip = new Cesium.ClippingPolygonCollection({polygons:polys}); ts.clippingPolygons = APTB.clip;
+  APTB.clip = true;   // (cutting Google's buildings out with clipping polygons ran at about 1 fps; covering them is nearly free)
   const ap = new Cesium.PerInstanceColorAppearance({translucent:false, flat:false});
   APTB.prim = new Cesium.PrimitiveCollection();
   APTB.walls = APTB.prim.add(new Cesium.Primitive({geometryInstances:inst, appearance:ap, asynchronous:true, shadows:Cesium.ShadowMode.DISABLED}));
@@ -783,7 +782,7 @@ function shadeAptBldg(L, k){
 function showAptBldg(){
   if (!APTB.clip) return;
   const on = OPT.bldg !== false;
-  APTB.clip.enabled = on; APTB.prim.show = on; APTB.lines.show = on;
+  APTB.prim.show = on; APTB.lines.show = on;
 }
 window.MEMV && Object.assign(window.MEMV, {APTB});
 // Day/night shading for the photoreal 3D tiles, driven by the sun's elevation at Memphis
