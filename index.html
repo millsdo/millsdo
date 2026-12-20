@@ -293,6 +293,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Landing &amp; takeoff popups<input type="checkbox" data-opt="toasts"></label>
   <label>Airport vehicles (MX/OPS trucks)<input type="checkbox" data-opt="vehicles"></label>
   <label>Road traffic<input type="checkbox" data-opt="cars"></label>
+  <label>Traffic colors on roads<input type="checkbox" data-opt="tcol"></label>
   <label>Weather effects (clouds, rain, fog)<input type="checkbox" data-opt="wx"></label>
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
   <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
@@ -347,7 +348,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <div id="live">
     <div class="s"><i id="dot"></i><span id="stxt">Connecting</span></div>
     <div id="clock">--:--:-- <small>UTC</small></div>
-    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri · Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA) · Not for operational use</div>
+    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri <span id="ttCred" hidden>· Traffic: <a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> </span>· Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA) · Not for operational use</div>
   </div>
 </div>
 
@@ -1444,7 +1445,7 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true, tcol:true},
   (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
 // v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
 try{ if (localStorage.getItem('memOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('memOptsV', '2'); } }catch(e){}
@@ -2937,6 +2938,7 @@ function applyOpts(){
   hazeStage.enabled = OPT.wx && !!WX.hazeOn; precipStage.enabled = OPT.wx && !!WX.precipOn;
   if (WX.clouds) WX.clouds.show = OPT.wx; WX.dim = OPT.wx ? (WX.dimRaw ?? 1) : 1;
   if (!OPT.cars) cars.show = false;
+  try{ TT.lines.show = OPT.tcol && OPT.cars; }catch(e){}
   for (const e of POI_ENTS) e.show = OPT.poi;
   updateDaylight(); scene.requestRender && scene.requestRender();
 }
@@ -2982,7 +2984,7 @@ async function loadRoads(ap){
     const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + mDist(pts[i-1], pts[i]));
     const len = cum[cum.length-1]; if (len < 60) continue;
     const oneway = cls[2] || el.tags.oneway === 'yes';
-    roads.push({pts, cum, len, v: mphTag(el.tags) || cls[0], gap: cls[1], oneway});
+    roads.push({pts, cum, len, v: mphTag(el.tags) || cls[0], gap: cls[1], oneway, hw: el.tags.highway});
   }
   let total = 0; const MAX = LOW_POWER ? 200 : 900;
   for (const rd of roads){
@@ -2996,6 +2998,7 @@ async function loadRoads(ap){
   }
   loadStep('roads');
   snapRoads();
+  ttUpdate();
 }
 async function snapRoads(){ // seat road vertices on the real 3D ground once tiles are up
   if (!REAL || !CONFIG.GOOGLE_KEY) return;
@@ -3042,7 +3045,7 @@ function updateCars(fdt){
   const recolor = carFrame % 4 === 0;
   for (const c of carList){
     const rd = c.rd; if (!rd.cart) prepRoad(rd);
-    c.s += c.v*dt; if (c.s > rd.len){ c.s -= rd.len; c.i = 0; }
+    c.s += c.v*dt*(rd.fac ? rd.fac[c.i] ?? 1 : 1); if (c.s > rd.len){ c.s -= rd.len; c.i = 0; }
     const s = c.dir > 0 ? c.s : rd.len - c.s;
     let i = Math.min(c.i, rd.cum.length-2);
     while (i < rd.cum.length-2 && rd.cum[i+1] < s) i++;
@@ -3059,6 +3062,74 @@ function updateCars(fdt){
     }
   }
 }
+
+/* ===================== LIVE TRAFFIC (TomTom flow tiles through our relay) =====================
+   Each tile is a picture of the roads colored by how fast traffic is moving compared with normal.
+   Read the color under every stretch of road: cars slow down and bunch up where it's red. */
+const TT = {lines:scene.primitives.add(new Cesium.PolylineCollection()), tiles:new Map(), on:false, at:0};
+const TT_Z = 13;
+const TT_COL = [[0x2E,0xAB,0x30,1], [0xF1,0xBF,0x40,0.55], [0xF1,0x82,0x37,0.25], [0xE7,0x07,0x04,0.1], [0xC1,0x27,0x2D,0.02]];
+const TT_LINE = [C('#2eab30'), C('#f1bf40'), C('#f18237'), C('#e70704'), C('#7a0f12')].map(c => Cesium.Material.fromType('Color', {color:c.withAlpha(0.85)}));
+function ttTileXY(lat, lon){ const n = 2**TT_Z, x = (lon + 180)/360*n, la = lat*D2R, y = (1 - Math.log(Math.tan(la) + 1/Math.cos(la))/Math.PI)/2*n; return [x, y]; }
+async function ttTile(tx, ty){
+  const k = tx + '/' + ty, have = TT.tiles.get(k);
+  if (have && Date.now() - have.t < 110000) return have.d;
+  try{
+    const r = await fetch(`/api/tt/${TT_Z}/${tx}/${ty}.png`, {cache:'no-store', signal:tmo(15000)}); if (!r.ok) throw new Error(r.status);
+    const bm = await createImageBitmap(await r.blob()), cv = document.createElement('canvas'); cv.width = bm.width; cv.height = bm.height;
+    const g = cv.getContext('2d', {willReadFrequently:true}); g.drawImage(bm, 0, 0);
+    const d = {w:bm.width, h:bm.height, px:g.getImageData(0, 0, bm.width, bm.height).data};
+    TT.tiles.set(k, {t:Date.now(), d}); return d;
+  }catch(e){ if (have) return have.d; return null; }
+}
+// traffic class (0 free-flowing .. 4 closed) at a point: the nearest colored pixel within a few pixels, or -1 for no data
+function ttAt(lat, lon){
+  const [x, y] = ttTileXY(lat, lon), tx = Math.floor(x), ty = Math.floor(y), t = TT.tiles.get(tx + '/' + ty); if (!t) return -1;
+  const d = t.d, px = (x - tx)*d.w, py = (y - ty)*d.h;
+  let best = -1, bd = 1e9;
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++){
+    const X = Math.round(px + dx), Y = Math.round(py + dy); if (X < 0 || Y < 0 || X >= d.w || Y >= d.h) continue;
+    const o = (Y*d.w + X)*4; if (d.px[o+3] < 180) continue;
+    const dist = dx*dx + dy*dy; if (dist >= bd) continue;
+    let cls = -1, cd = 1e9;
+    for (let i = 0; i < TT_COL.length; i++){ const c = TT_COL[i], e = (d.px[o]-c[0])**2 + (d.px[o+1]-c[1])**2 + (d.px[o+2]-c[2])**2; if (e < cd){ cd = e; cls = i; } }
+    if (cd < 4500){ bd = dist; best = cls; }
+  }
+  return best;
+}
+async function ttUpdate(){
+  if (!roads.length || document.hidden) return;
+  // which tiles do the roads cross?
+  const need = new Set();
+  for (const rd of roads) for (const p of rd.pts){ const [x, y] = ttTileXY(p.lat, p.lon); need.add(Math.floor(x) + '/' + Math.floor(y)); }
+  if (need.size > 40) return;
+  const got = await Promise.all([...need].map(k => { const [a, b] = k.split('/'); return ttTile(+a, +b); }));
+  if (!got.some(Boolean)){ TT.on = false; $('ttCred').hidden = true; return; }
+  TT.on = true; $('ttCred').hidden = false;
+  TT.lines.removeAll();
+  for (const rd of roads){
+    const big = /^(motorway|trunk)/.test(rd.hw || '');
+    const fac = [], cls = [];
+    for (let i = 0; i < rd.pts.length - 1; i++){
+      const a = rd.pts[i], b = rd.pts[i+1], m = {lat:(a.lat + b.lat)/2, lon:(a.lon + b.lon)/2};
+      const c = ttAt(m.lat, m.lon); cls.push(c); fac.push(c < 0 ? 1 : TT_COL[c][3]);
+    }
+    rd.fac = fac.map(f => Math.max(0.06, f));
+    // colored line along the road, one piece per run of the same color (interstates and highways only)
+    if (!big) continue;
+    let st = 0;
+    for (let i = 1; i <= cls.length; i++){
+      if (i < cls.length && cls[i] === cls[st]) continue;
+      if (cls[st] >= 0){ const pos = rd.pts.slice(st, i + 1).map(p => Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.h + 2.5));
+        if (pos.length > 1) TT.lines.add({positions:pos, width:3, material:TT_LINE[cls[st]]}); }
+      st = i;
+    }
+  }
+  TT.lines.show = OPT.tcol && OPT.cars;
+  TT.at = Date.now();
+}
+setInterval(() => { if (!document.hidden) ttUpdate(); }, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - TT.at > 120000) ttUpdate(); });
 
 /* ===================== IDLE ORBIT ===================== */
 let lastInput = Date.now(), orbit = null, orbitNow = true, orbitAt = 0;

@@ -9,12 +9,13 @@ $UP = [
   'routes' => ['https://api.adsbdb.com/', 21600],
   'osm'    => ['https://overpass-api.de/api/interpreter', 86400],
   'nas'    => ['https://nasstatus.faa.gov/', 60],
+  'tt'     => ['https://api.tomtom.com/traffic/map/4/tile/flow/relative0/', 120],   // live road speeds; key added here, never sent to browsers
 ];
 // map data has several public mirrors; try each until one answers
 $OSM_MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
                 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 // what we pass back to the browser; anything else is sent as plain text, so an upstream page can never run as ours
-$SAFE_TYPES = ['application/json', 'application/geo+json', 'application/osm3s+json', 'text/plain', 'text/csv', 'text/xml', 'application/xml'];
+$SAFE_TYPES = ['image/png', 'application/json', 'application/geo+json', 'application/osm3s+json', 'text/plain', 'text/csv', 'text/xml', 'application/xml'];
 
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
@@ -32,6 +33,14 @@ if (!is_string($path) || strlen($path) > 300 || !preg_match('#^[A-Za-z0-9._-]+(/
 }
 $q = $_GET; unset($q['svc'], $q['path']);
 $url = $base . $path . ($q ? '?' . http_build_query($q) : '');
+if ($svc === 'tt') {
+  // only plain traffic tiles: zoom/x/y.png, nothing else, with the TomTom key from a file kept off GitHub
+  if ($q || !preg_match('#^(1[0-4])/\d{1,5}/\d{1,5}\.png$#', $path)) { http_response_code(400); exit('bad tile'); }
+  if (!is_file(__DIR__ . '/tomtom-key.php')) { http_response_code(503); exit('traffic not set up'); }
+  require __DIR__ . '/tomtom-key.php';
+  if (!defined('TOMTOM_KEY') || !preg_match('/^[A-Za-z0-9]{16,64}$/', TOMTOM_KEY)) { http_response_code(503); exit('traffic not set up'); }
+  $url = $base . $path . '?key=' . TOMTOM_KEY;
+}
 
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 $post = $method === 'POST';
@@ -104,4 +113,5 @@ header('Content-Type: ' . safe_type($ctype, $SAFE_TYPES));
 // only keep good answers: non-empty, and JSON where the service is a JSON service
 $jsonSvc = in_array($svc, ['adsb', 'adsbfi', 'routes', 'osm'], true) || stripos($url, 'json') !== false;
 if ($code === 200 && $ttl > 0 && strlen($data) > 0 && (!$jsonSvc || $jsonOk || json_decode($data) !== null)) cache_write($key, $ctype, $data);
+if ($svc === 'tt' && $code !== 200) { header('Content-Type: text/plain; charset=utf-8'); exit('traffic tile unavailable'); }   // never pass on an upstream error (it could quote the request)
 echo $data;
