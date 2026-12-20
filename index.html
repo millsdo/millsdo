@@ -107,6 +107,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #loader .bar{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--amb);transition:width .6s ease}
 #wx{position:fixed;top:66px;left:12px;z-index:5;width:min(520px,calc(100vw - 372px));background:var(--bar);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.45;backdrop-filter:blur(8px);cursor:pointer}
 #wx[hidden]{display:none}
+#fFdx[hidden]{display:none}
 #wx .top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 #wx .cat{font-weight:800;padding:0 6px;border-radius:5px;color:#16161a}
 #wx .VFR{background:#3ddc6a}#wx .MVFR{background:#58a6ff}#wx .IFR{background:#ff5b4d}#wx .LIFR{background:#e070ff}
@@ -3185,6 +3186,9 @@ function setApt(id, fly=true){
   $('apt').value = APT.id; try{ localStorage.setItem('memApt', APT.id); }catch(e){}
   if (location.hash !== '#'+APT.id.toLowerCase() && !PEND_HEX) history.replaceState(null,'','#'+APT.id.toLowerCase());
   $('bTower').title = (APT.big || APT.all) ? 'View from the tower' : 'View from beside the runway';
+  // the FedEx filter (and its hub bank tracker) only makes sense at Memphis
+  const mem = APT.id === 'KMEM'; $('fFdx').hidden = !mem;
+  if (!mem && filters.fdx){ filters.fdx = false; $('fFdx').classList.remove('on'); try{ renderHub(); }catch(e){} }
   renderList(); updateWx(); loadRoads(APT); if (innerWidth < 820 && fly) $('panel').classList.remove('hide');
   if (fly && V2D.on){ const v = view2d(); V2D.follow = false; V2D.map.flyTo({center:v.c, zoom:v.z, duration:1200}); }
   else if (fly){ orbit = null; overview(); orbitNow = true; orbitAt = Date.now() + 2300; }
