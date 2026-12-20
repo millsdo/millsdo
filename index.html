@@ -832,7 +832,7 @@ function buildRunways(){
         seq.reverse(); seq.forEach(p => p.show = false); flashers.push(seq);
       }
       // REIL: a pair of synchronized strobes beside the threshold
-      if (end.e.reil) for (const sg of [1,-1]) { const p = put(end.s, sg*(hw+12), COL.flash, 7); p.show = false; reils.push(p); }
+      if (end.e.reil) for (const sg of [1,-1]) { const p = put(end.s, sg*hw, COL.flash, 7); p.show = false; reils.push(p); }
       // PAPI on the left of the landing direction; 2- or 4-box, set around the published glide path
       const into = -end.dir, side = into > 0 ? 1 : -1, nb = end.e.papi || 0, gs = end.e.gs || 3;
       const ang = nb === 4 ? [gs+0.5, gs+1/6, gs-1/6, gs-0.5] : [gs+0.25, gs-0.25];
