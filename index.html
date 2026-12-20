@@ -2990,12 +2990,12 @@ async function loadRoads(ap){
   // each road gets its normal number of cars plus spares (hidden) that live traffic can switch on when it's congested
   // normal counts first, then share the spares out evenly so no road is left without any
   const MAX = LOW_POWER ? 200 : 900, plan = [];
-  let base = 0;
+  let baseN = 0;
   for (const rd of roads) for (const dir of rd.oneway ? [1] : [1,-1]){
-    const n = Math.min(Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8))), Math.max(0, MAX - base));
-    if (n > 0){ plan.push([rd, dir, n]); base += n; }
+    const n = Math.min(Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8))), Math.max(0, MAX - baseN));
+    if (n > 0){ plan.push([rd, dir, n]); baseN += n; }
   }
-  const spare = base ? Math.min(2.5, (MAX*3.5 - base) / base) : 0;
+  const spare = baseN ? Math.min(2.5, (MAX*3.5 - baseN) / baseN) : 0;
   for (const rd of roads) rd.pool = [];
   for (const [rd, dir, n] of plan){
     {
