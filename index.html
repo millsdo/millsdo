@@ -297,6 +297,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
   <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
   <label>Points of interest (Graceland, Pyramid…)<input type="checkbox" data-opt="poi"></label>
+  <label>Clean 3D airport buildings<input type="checkbox" data-opt="bldg"></label>
   <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install MEM Approach as an app</button>
   <div id="iosInstall" hidden style="margin-top:8px;font-size:12px;color:var(--dim)">To install on iPhone or iPad: tap Share, then <b>Add to Home Screen</b>.</div>
 </div>
@@ -697,12 +698,74 @@ if (CONFIG.GOOGLE_KEY){
     ts.initialTilesLoaded.addEventListener(() => loadStep('tiles'));
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
     ts.customShader = tileShade;
+    loadAptBldg(ts);
     setTimeout(() => { tilesReady = true; snapLights(); }, 6000);
   }).catch(e => console.warn('Google 3D tiles unavailable', e));
 } else if (CONFIG.ION_TOKEN){
   scene.setTerrain(Cesium.Terrain.fromWorldTerrain());
   Cesium.createOsmBuildingsAsync().then(ts => scene.primitives.add(ts)).catch(e => console.warn('OSM buildings unavailable', e));
 }
+/* ===================== CLEAN 3D AIRPORT BUILDINGS =====================
+   Google's photographed buildings melt into blobs up close. At the airports, cut each building out of Google's
+   3D city and stand a clean model in its place: OpenStreetMap footprints, with heights measured from Google's
+   own 3D data (airport-bldg.json). The ground around them stays Google's. */
+const APTB = {clip:null, prim:null, lines:null};
+function offsetRing(ll, d){
+  // push a footprint outward by d metres (enough to swallow the edge of Google's blob), in local metres
+  const lat0 = ll[0][0], lon0 = ll[0][1], mx = 111320*Math.cos(lat0*D2R), my = 111320;
+  let r = ll.map(([la, lo]) => [(lo - lon0)*mx, (la - lat0)*my]);
+  if (r.length > 3 && Math.hypot(r[0][0] - r.at(-1)[0], r[0][1] - r.at(-1)[1]) < 0.01) r = r.slice(0, -1);
+  let a = 0; for (let i = 0; i < r.length; i++){ const [x0, y0] = r[i], [x1, y1] = r[(i + 1) % r.length]; a += x0*y1 - x1*y0; }
+  const sgn = a > 0 ? 1 : -1, n = r.length, out = [];
+  for (let i = 0; i < n; i++){
+    const p = r[(i - 1 + n) % n], c = r[i], q = r[(i + 1) % n];
+    const e1 = norm2(c[0] - p[0], c[1] - p[1]), e2 = norm2(q[0] - c[0], q[1] - c[1]);
+    const n1 = [e1[1]*sgn, -e1[0]*sgn], n2 = [e2[1]*sgn, -e2[0]*sgn];
+    let mxv = n1[0] + n2[0], myv = n1[1] + n2[1]; const ml = Math.hypot(mxv, myv) || 1; mxv /= ml; myv /= ml;
+    const k = Math.min(2.5, 1/Math.max(0.4, mxv*n1[0] + myv*n1[1]));          // limit spikes at sharp corners
+    out.push([lat0 + (c[1] + myv*d*k)/my, lon0 + (c[0] + mxv*d*k)/mx]);
+  }
+  return out;
+}
+function norm2(x, y){ const l = Math.hypot(x, y) || 1; return [x/l, y/l]; }
+async function loadAptBldg(ts){
+  if (!Cesium.ClippingPolygonCollection) return;
+  let j; try{ j = await (await fetch('airport-bldg.json?v=1', {signal:tmo(20000)})).json(); }catch(e){ return; }
+  const polys = [], inst = [], roofs = [], edges = scene.primitives.add(new Cesium.PolylineCollection());
+  const WALL = {terminal:'#e4e7ea', hangar:'#cdd2d7', industrial:'#d7d4cc', tower:'#e4e7ea'}, ROOF = {terminal:'#9aa3ab', hangar:'#8f979e', industrial:'#a3a097'};
+  const edgeMat = Cesium.Material.fromType('Color', {color:C('#3a4148').withAlpha(0.55)});
+  for (const b of j.b){
+    const ring = offsetRing(b.r.map(([a, o]) => [a/1e6, o/1e6]), 2.5);
+    if (ring.length < 3) continue;
+    const pos = ring.map(([la, lo]) => Cesium.Cartesian3.fromDegrees(lo, la));
+    const g = b.g/10, h = Math.max(3, b.h/10), k = b.k;
+    polys.push(new Cesium.ClippingPolygon({positions:pos}));
+    // walls go a few metres below the ground so nothing shows through the cut-out
+    inst.push(new Cesium.GeometryInstance({geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(pos), height:g - 4, extrudedHeight:g + h, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+      attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(C(WALL[k] || WALL.industrial))}}));
+    roofs.push(new Cesium.GeometryInstance({geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(pos), height:g + h, extrudedHeight:g + h + 0.35, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+      attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(C(ROOF[k] || ROOF.industrial))}}));
+    if (k === 'terminal' && h > 7)   // a dark glass band along the terminal fronts
+      inst.push(new Cesium.GeometryInstance({geometry:new Cesium.PolygonGeometry({polygonHierarchy:new Cesium.PolygonHierarchy(offsetRing(ring, 0.15).map(([la, lo]) => Cesium.Cartesian3.fromDegrees(lo, la))), height:g + h*0.35, extrudedHeight:g + h*0.8, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+        attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(C('#3b4f63'))}}));
+    // crisp roof edge, like an architect's model
+    edges.add({positions:[...ring, ring[0]].map(([la, lo]) => Cesium.Cartesian3.fromDegrees(lo, la, g + h + 0.4)), width:1.2, material:edgeMat});
+  }
+  if (!polys.length) return;
+  APTB.clip = new Cesium.ClippingPolygonCollection({polygons:polys}); ts.clippingPolygons = APTB.clip;
+  const ap = new Cesium.PerInstanceColorAppearance({translucent:false, flat:false});
+  APTB.prim = new Cesium.PrimitiveCollection();
+  APTB.prim.add(new Cesium.Primitive({geometryInstances:inst, appearance:ap, asynchronous:true, shadows:Cesium.ShadowMode.DISABLED}));
+  APTB.prim.add(new Cesium.Primitive({geometryInstances:roofs, appearance:ap, asynchronous:true}));
+  scene.primitives.add(APTB.prim); APTB.lines = edges;
+  showAptBldg();
+}
+function showAptBldg(){
+  if (!APTB.clip) return;
+  const on = OPT.bldg !== false;
+  APTB.clip.enabled = on; APTB.prim.show = on; APTB.lines.show = on;
+}
+window.MEMV && Object.assign(window.MEMV, {APTB});
 // Day/night shading for the photoreal 3D tiles, driven by the sun's elevation at Memphis
 const tileShade = new Cesium.CustomShader({
   uniforms:{u_light:{type:Cesium.UniformType.FLOAT, value:1.0}, u_tp0:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td0:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp1:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td1:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp2:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td2:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp3:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td3:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp4:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td4:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp5:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td5:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp6:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td6:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, u_tp7:{type:Cesium.UniformType.VEC3, value:new Cesium.Cartesian3()}, u_td7:{type:Cesium.UniformType.VEC4, value:new Cesium.Cartesian4()}, },
@@ -1444,7 +1507,7 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true, bldg:true},
   (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
 // v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
 try{ if (localStorage.getItem('memOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('memOptsV', '2'); } }catch(e){}
@@ -2938,6 +3001,7 @@ function applyOpts(){
   if (WX.clouds) WX.clouds.show = OPT.wx; WX.dim = OPT.wx ? (WX.dimRaw ?? 1) : 1;
   if (!OPT.cars) cars.show = false;
   for (const e of POI_ENTS) e.show = OPT.poi;
+  showAptBldg();
   updateDaylight(); scene.requestRender && scene.requestRender();
 }
 document.querySelectorAll('#opts input[data-opt]').forEach(cb => {
