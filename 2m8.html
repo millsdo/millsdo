@@ -454,15 +454,16 @@ pick.setInputAction(e => { if (mode === 'walk') return; const p = scene.pick(e.p
 
 /* ===================== WEATHER (2M8 AWOS) ===================== */
 async function loadWx(){
-  try{
-    const r = await fetch('/api/iem/json/current.py?station=2M8&network=TN_ASOS', {cache:'no-store', signal:tmo(10000)}); if (!r.ok) throw 0;
-    const j = await r.json(), raw = findRaw(j); if (!raw) throw 0;
-    const alt = /\bA(\d{4})\b/.exec(raw); if (alt) QNH = +alt[1]/100;
-    const vis = /\s(\d+(?:\/\d+)?|\d+ \d\/\d)SM\b/.exec(raw), ceil = /\b(BKN|OVC|VV)(\d{3})/.exec(raw);
-    const v = vis ? eval(vis[1].replace(' ', '+')) : 10, c = ceil ? +ceil[2]*100 : 99999;
-    const cat = v < 1 || c < 500 ? ['LIFR', '#e05cff'] : v < 3 || c < 1000 ? ['IFR', '#ff5a4e'] : v <= 5 || c <= 3000 ? ['MVFR', '#58a6ff'] : ['VFR', '#5ee07a'];
-    $('wx').innerHTML = `<span class="cat" style="background:${cat[1]}">${cat[0]}</span>${esc(raw.replace(/^METAR\s+/, ''))}`;
-  }catch(e){ $('wx').textContent = 'Weather for 2M8 unavailable right now'; }
+  // 2M8's AWOS comes from Iowa State's mesonet; if that's down, show Millington (KNQA) 6 miles away, clearly labelled
+  let raw = null, note = '';
+  try{ const r = await fetch('/api/iem/json/current.py?station=2M8&network=TN_ASOS', {cache:'no-store', signal:tmo(10000)}); if (r.ok) raw = findRaw(await r.json()); }catch(e){}
+  if (!raw) try{ const r = await fetch('/api/wx/metar?ids=KNQA&format=json', {cache:'no-store', signal:tmo(10000)}); if (r.ok){ const j = (await r.json())[0]; if (j && j.rawOb){ raw = j.rawOb; note = ' (2M8 AWOS unavailable: Millington KNQA shown)'; } } }catch(e){}
+  if (!raw){ $('wx').textContent = 'Weather for 2M8 unavailable right now'; return; }
+  const alt = /\bA(\d{4})\b/.exec(raw); if (alt) QNH = +alt[1]/100;
+  const vis = /\s(?:(\d+) )?(\d+)(?:\/(\d+))?SM\b/.exec(raw), ceil = /\b(BKN|OVC|VV)(\d{3})/.exec(raw);
+  const v = !vis ? 10 : vis[3] ? (+(vis[1] || 0)) + (+vis[2]) / (+vis[3]) : +vis[2], c = ceil ? +ceil[2]*100 : 99999;
+  const cat = v < 1 || c < 500 ? ['LIFR', '#e05cff'] : v < 3 || c < 1000 ? ['IFR', '#ff5a4e'] : v <= 5 || c <= 3000 ? ['MVFR', '#58a6ff'] : ['VFR', '#5ee07a'];
+  $('wx').innerHTML = `<span class="cat" style="background:${cat[1]}">${cat[0]}</span>${esc(raw.replace(/^METAR\s+/, '') + note)}`;
 }
 function findRaw(o){ if (typeof o === 'string') return /^(METAR |SPECI )?K?[A-Z0-9]{3,4} \d{6}Z/.test(o) ? o : null; if (o && typeof o === 'object') for (const v of Object.values(o)){ const r = findRaw(v); if (r) return r; } return null; }
 

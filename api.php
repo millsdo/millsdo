@@ -75,6 +75,19 @@ if ($hit = cache_read($key, $ttl)) {
   header('Content-Type: ' . safe_type($hit[0], $SAFE_TYPES)); header('X-Relay-Cache: hit'); echo $hit[1]; exit;
 }
 
+// Back-off: when an upstream says "too many requests" (429) or fails (5xx), stop asking it for a while (15 s, doubling to
+// 2 min while it keeps refusing) and hand viewers the last good answer (up to 2 min old) instead of an error.
+$coolF = $key . '.cool';
+function cool_left($f){ if (!is_file($f)) return 0; $s = (int)@file_get_contents($f); return max(0, filemtime($f) + $s - time()); }
+function serve_stale($key, $SAFE_TYPES){
+  if ($old = cache_read($key, 120)) { header('Content-Type: ' . safe_type($old[0], $SAFE_TYPES)); header('X-Relay-Cache: stale'); echo $old[1]; return true; }
+  return false;
+}
+if ($svc !== 'osm' && cool_left($coolF) > 0) {
+  if (serve_stale($key, $SAFE_TYPES)) exit;
+  http_response_code(503); header('Retry-After: ' . cool_left($coolF)); exit('upstream busy');
+}
+
 function relay($url, $post, $body, $timeout, $follow = true){
   $ch = curl_init($url);
   curl_setopt_array($ch, [
@@ -106,6 +119,11 @@ if ($svc === 'osm') {
 } else {
   [$data, $code, $ctype] = relay($url, false, null, 15, $svc !== 'tt');   // never follow a redirect with the TomTom key on it
 }
+if ($svc !== 'osm' && ($data === false || $code === 429 || $code >= 500)) {
+  $prev = is_file($coolF) && time() - filemtime($coolF) < 600 ? (int)@file_get_contents($coolF) : 0;
+  @file_put_contents($coolF, (string)min(120, max(15, $prev * 2)));
+  if (serve_stale($key, $SAFE_TYPES)) exit;
+} elseif ($code === 200 && is_file($coolF)) @unlink($coolF);
 if ($data === false) { http_response_code(502); exit('upstream unreachable'); }
 http_response_code($code);
 header('Content-Type: ' . safe_type($ctype, $SAFE_TYPES));

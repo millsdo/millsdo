@@ -2948,7 +2948,7 @@ setTimeout(listLabel, 500);
 setInterval(listLabel, 3000);
 /* ===================== WEATHER (METAR / TAF) ===================== */
 // KMEM/KNQA/KAWM/KFYE from aviationweather.gov; the AWOS at 2M8, M01 and KOLV via Iowa State's mesonet.
-const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem', KOLV:'iem', KAWM:'awc', KFYE:'awc'};
+const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem', KOLV:'awc', KAWM:'awc', KFYE:'awc'};
 const IEM_STN = {KOLV:['OLV', 'MS_ASOS']};   // Mississippi network; the others are in Tennessee's
 const TAF_STATIONS = ['KMEM'];
 const wxCache = {};
@@ -2961,9 +2961,15 @@ function findRaw(o){ // first METAR-looking string anywhere in a JSON document
 async function getMetar(id){
   return cached('m'+id, async () => {
     if (WX_SRC[id] === 'iem'){
-      const [stn, net] = IEM_STN[id] || [id, 'TN_ASOS'];
-      const r = await fetch(`/api/iem/json/current.py?station=${encodeURIComponent(stn)}&network=${net}`, {cache:'no-store', signal:tmo(10000)});
-      if (!r.ok) throw new Error('HTTP '+r.status); return findRaw(await r.json());
+      // the AWOS fields come from Iowa State's mesonet; if it's down, try aviationweather.gov for the same field
+      try{
+        const [stn, net] = IEM_STN[id] || [id, 'TN_ASOS'];
+        const r = await fetch(`/api/iem/json/current.py?station=${encodeURIComponent(stn)}&network=${net}`, {cache:'no-store', signal:tmo(10000)});
+        if (!r.ok) throw new Error('HTTP '+r.status); const raw = findRaw(await r.json()); if (raw) return raw; throw new Error('no METAR');
+      }catch(e){
+        const r = await fetch(`/api/wx/metar?ids=${id}&format=json`, {cache:'no-store', signal:tmo(10000)});
+        if (!r.ok) throw e; const j = (await r.json())[0]; if (j && j.rawOb) return j.rawOb; throw e;
+      }
     }
     const r = await fetch(`/api/wx/metar?ids=${id}&format=json`, {cache:'no-store', signal:tmo(10000)});
     if (!r.ok) throw new Error('HTTP '+r.status); const j = (await r.json())[0]; return j ? j.rawOb : null;
