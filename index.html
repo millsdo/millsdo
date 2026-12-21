@@ -3017,10 +3017,12 @@ function wxSummary(o){
   return out.join(' · ');
 }
 function fmtTaf(raw){ return String(raw||'').replace(/\s+(FM\d{6}|TEMPO|BECMG|PROB\d{2}(?: TEMPO)?)/g, '\n  $1').trim(); }
+let wxTok = 0;
 async function updateWx(){
-  const box = $('wx'), id = APT.all ? 'KMEM' : APT.id;
+  const box = $('wx'), id = APT.all ? 'KMEM' : APT.id, tok = ++wxTok;   // a slower answer for an airport you've left is ignored
   try{
     const raw = await getMetar(id);
+    if (tok !== wxTok) return;
     if (!raw){ box.hidden = true; return; }
     const o = parseMetar(raw), top = $('wxTop'); top.textContent = '';
     applyWeather(o, id);
@@ -3033,10 +3035,11 @@ async function updateWx(){
     $('wxMh').textContent = `METAR ${other ? stn : id}`; $('wxRaw').textContent = raw;
     const tafId = TAF_STATIONS.includes(id) ? id : 'KMEM';
     const taf = await getTaf(tafId).catch(() => null);
+    if (tok !== wxTok) return;
     $('wxTh').textContent = `TAF ${tafId}${tafId !== id ? ' (nearest TAF)' : ''}`;
     $('wxTaf').textContent = taf ? fmtTaf(taf) : 'TAF unavailable';
     box.hidden = false;
-  }catch(e){ box.hidden = true; }
+  }catch(e){ if (tok === wxTok) box.hidden = true; }
 }
 { const box = $('wx'); const tog = () => { box.classList.toggle('open'); box.setAttribute('aria-expanded', box.classList.contains('open')); };
   box.addEventListener('click', tog); box.addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' '){ e.preventDefault(); tog(); } }); }
