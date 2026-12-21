@@ -846,17 +846,19 @@ function shadeTaxiLines(L){
 }
 var TAXI_BASE = [0.88, 0.74, 0.32, 0.58];
 // Each ~120 m piece fades with its distance from the eye, so lines far across the field (tower view, binoculars) stay faint
-// like real paint does, instead of stacking into bright stripes. Zooming in counts as getting closer.
+// like real paint does, instead of stacking into bright stripes.
 const _taxiEye = new Cesium.Cartesian3();
 function taxiNear(){
   if (!TAXI_LINES || !TAXI_LINES.show) return;
   const eye = cam.positionWC, B = TAXI_BASE, wide = taxiFar > 0.6 ? 1.4 : 1, zoomed = (cam.frustum.fov || 1.05) < 0.6;
+  const cg = cam.positionCartographic, eyeH = cg.height - groundAt(cg.latitude/D2R, cg.longitude/D2R);
   for (let i = 0; i < TAXI_LINES.length; i++){
     const pl = TAXI_LINES.get(i); if (!pl._mid) continue;
     const d = Cesium.Cartesian3.distance(eye, pl._mid);
-    // real distance only: through the binoculars far lines stay off, since up close at a shallow angle they'd stack into stripes
-    // and draw over hangars (the scenery and the line heights don't match exactly that far out)
-    let n = d < 250 ? 1 : d < 1300 ? 1 - 0.75 * (d - 250) / 1050 : d < 1600 ? 0.25 * (1600 - d) / 300 : 0;
+    // Fade by how flat you're looking across the ground: from above (normal views) lines stay; from the tower or ground level
+    // far pieces seen at a shallow angle would stack into bright stripes and draw over hangars, so they fade out.
+    const ang = Math.asin(Math.min(1, Math.max(0, eyeH / Math.max(d, 1)))) / D2R;
+    let n = d < 250 ? 1 : Math.max(0, Math.min(1, (ang - 1.5) / 6));
     if (zoomed) n *= 0.7;
     n = Math.round(n * 10) / 10; if (n === pl._n) continue; pl._n = n;
     pl.show = n > 0; if (!pl.show) continue;
