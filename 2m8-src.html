@@ -396,7 +396,7 @@ async function loadWx(){
   let raw = null, note = '';
   try{ const r = await fetch('/api/iem/json/current.py?station=2M8&network=TN_ASOS', {cache:'no-store', signal:tmo(10000)}); if (r.ok) raw = findRaw(await r.json()); }catch(e){}
   if (!raw) try{ const r = await fetch('/api/wx/metar?ids=KNQA&format=json', {cache:'no-store', signal:tmo(10000)}); if (r.ok){ const j = (await r.json())[0]; if (j && j.rawOb){ raw = j.rawOb; note = ' (2M8 AWOS unavailable: Millington KNQA shown)'; } } }catch(e){}
-  if (!raw){ $('wx').textContent = 'Weather for 2M8 unavailable right now'; return; }
+  if (!raw){ $('wx').textContent = 'Weather for 2M8 unavailable right now'; clearTimeout(loadWx.retry); loadWx.retry = setTimeout(loadWx, 30000); return; }
   const alt = /\bA(\d{4})\b/.exec(raw); if (alt) QNH = +alt[1]/100;
   const vis = /\s(?:(\d+) )?(\d+)(?:\/(\d+))?SM\b/.exec(raw), ceil = /\b(BKN|OVC|VV)(\d{3})/.exec(raw);
   const v = !vis ? 10 : vis[3] ? (+(vis[1] || 0)) + (+vis[2]) / (+vis[3]) : +vis[2], c = ceil ? +ceil[2]*100 : 99999;
