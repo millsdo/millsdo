@@ -312,7 +312,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
   <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
   <label>Points of interest (Graceland, Pyramid…)<input type="checkbox" data-opt="poi"></label>
-  <label>Label planets and constellations (at night)<input type="checkbox" data-opt="skylab"></label>
+  <label>Constellation lines and names, planets (at night)<input type="checkbox" data-opt="skylab"></label>
   <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install MEM Approach as an app</button>
   <div id="iosInstall" hidden style="margin-top:8px;font-size:12px;color:var(--dim)">To install on iPhone or iPad: tap Share, then <b>Add to Home Screen</b>.</div>
 </div>
@@ -429,7 +429,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <div id="live">
     <div class="s"><i id="dot"></i><span id="stxt">Connecting</span></div>
     <div id="clock" role="button" tabindex="0" title="Tap to switch between UTC and Memphis local time">--:--:-- <small>UTC</small></div>
-    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri <span id="ttCred" hidden>· Traffic: <a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> </span>· Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA) · Not for operational use</div>
+    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri <span id="ttCred" hidden>· Traffic: <a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> </span>· Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA), constellations: <a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener">d3-celestial</a> · Not for operational use</div>
   </div>
 </div>
 
@@ -1811,6 +1811,10 @@ function helio(el, T){
 }
 let STARS = null, skyAt = 0, skyOn = false, stockSky = scene.skyBox, mySky = null;
 fetch('stars.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => { STARS = j; skyAt = 0; }).catch(() => {});
+// Constellation stick figures (d3-celestial, BSD licence): each entry is one line through stars, as RA hours, Dec degrees pairs.
+// Painted into the night sky itself when "Constellation lines" is on, so they line up exactly with the stars.
+let CLINES = null, skyLinesOn = false;
+fetch('constellations.json').then(r => r.ok ? r.json() : null).then(j => { CLINES = j; if (OPT.skylab) skyAt = 0; }).catch(() => {});
 const SKY_N = LOW_POWER ? 1536 : 2048, SKY_FLIP = true;
 // Which faces a direction lands on (WebGL cube map rules), and where
 const FACES = [['positiveX',0,1],['negativeX',0,-1],['positiveY',1,1],['negativeY',1,-1],['positiveZ',2,1],['negativeZ',2,-1]];
@@ -1834,6 +1838,24 @@ function buildSky(t){
         g.fillStyle = gr; g.beginPath(); g.arc(p[0], p[1], r*2.4, 0, 7); g.fill(); }
       g.fillStyle = `rgba(${rgb},${al})`; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); }
   };
+  skyLinesOn = !!(OPT.skylab && CLINES);
+  if (skyLinesOn){
+    const uv = (ra, dec) => { const a = ra*15*D2R, d = dec*D2R; return [Math.cos(d)*Math.cos(a), Math.cos(d)*Math.sin(a), Math.sin(d)]; };
+    cv.forEach(g => { g.strokeStyle = 'rgba(120,165,230,0.42)'; g.lineWidth = Math.max(1, 1.1*k); g.lineCap = 'round'; });
+    for (const L of CLINES){
+      for (let i = 2; i < L.length; i += 2){
+        const A = uv(L[i-2], L[i-1]), B = uv(L[i], L[i+1]);
+        const ang = Math.acos(Math.max(-1, Math.min(1, A[0]*B[0] + A[1]*B[1] + A[2]*B[2]))), n = Math.max(1, Math.ceil(ang/(0.4*D2R)));
+        let prev = A;
+        for (let s = 1; s <= n; s++){   // follow the great circle in short steps so lines cross cube faces cleanly
+          const f = s/n, x = A[0] + (B[0]-A[0])*f, y = A[1] + (B[1]-A[1])*f, z = A[2] + (B[2]-A[2])*f, m = Math.hypot(x, y, z), cur = [x/m, y/m, z/m];
+          for (let fc = 0; fc < 6; fc++){ const p = faceUV(fc, ...prev), q = faceUV(fc, ...cur); if (!p || !q) continue;
+            const g = cv[fc]; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }
+          prev = cur;
+        }
+      }
+    }
+  }
   for (const [ra, dec, mag, ci] of STARS){ const a = ra*15*D2R, d = dec*D2R; dot(Math.cos(d)*Math.cos(a), Math.cos(d)*Math.sin(a), Math.sin(d), mag, starRGB(ci)); }
   const T = (Cesium.JulianDate.totalDays(t) - 2451545.0) / 36525, ea = helio(PLAN.EM, T), ob = 23.43928*D2R;
   for (const n in PLAN){ if (n === 'EM') continue;
@@ -1848,6 +1870,7 @@ function buildSky(t){
 }
 function updateStars(){
   const t = viewer.clock.currentTime, ms = Cesium.JulianDate.toDate(t).getTime();
+  if (skyLinesOn !== !!(OPT.skylab && CLINES)) skyAt = 0;   // constellation lines switched on or off: repaint now
   if (STARS && Math.abs(ms - skyAt) > 20*60000){ skyAt = ms; try{ buildSky(t); }catch(e){ console.warn('sky', e); } }   // planets move: repaint every 20 min
   const want = !!mySky && DAYK < 0.3 && !V2D.on;
   const sb = want ? mySky : stockSky;
