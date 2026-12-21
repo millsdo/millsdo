@@ -840,9 +840,24 @@ var taxiFar = 1, taxiL = 1;
 function shadeTaxiLines(L){
   if (L != null) taxiL = L;
   if (!TAXI_LINES) return; const f = Math.round(Math.min(1, 0.22 + 0.9 * taxiL) * 50) / 50, key = f * 100 + taxiFar; if (key === taxiShade) return; taxiShade = key;
-  const c = new Cesium.Color(0.95 * f, 0.79 * f, 0.30 * f, (0.4 + 0.35 * f) * taxiFar);
-  for (let i = 0; i < TAXI_LINES.length; i++){ const pl = TAXI_LINES.get(i); pl.material.uniforms.color = c; pl.width = taxiFar > 0.6 ? 1.6 : 1.1; }
-  TAXI_LINES.show = taxiFar > 0.02;
+  TAXI_BASE = [0.88 * f, 0.74 * f, 0.32 * f, (0.28 + 0.3 * f) * taxiFar];   // worn paint yellow, never neon
+  for (let i = 0; i < TAXI_LINES.length; i++) TAXI_LINES.get(i)._n = -1;     // repaint every piece
+  TAXI_LINES.show = taxiFar > 0.02; taxiNear();
+}
+var TAXI_BASE = [0.88, 0.74, 0.32, 0.58];
+// Each ~120 m piece fades with its distance from the eye, so lines far across the field (tower view, binoculars) stay faint
+// like real paint does, instead of stacking into bright stripes. Zooming in counts as getting closer.
+const _taxiEye = new Cesium.Cartesian3();
+function taxiNear(){
+  if (!TAXI_LINES || !TAXI_LINES.show) return;
+  const eye = cam.positionWC, zoom = Math.min(1, (cam.frustum.fov || 1.05) / 1.05), B = TAXI_BASE, wide = taxiFar > 0.6 ? 1.4 : 1;
+  for (let i = 0; i < TAXI_LINES.length; i++){
+    const pl = TAXI_LINES.get(i); if (!pl._mid) continue;
+    const d = Cesium.Cartesian3.distance(eye, pl._mid) * zoom;
+    let n = d < 250 ? 1 : d < 2500 ? 1 - 0.72 * (d - 250) / 2250 : 0.28;
+    n = Math.round(n * 10) / 10; if (n === pl._n) continue; pl._n = n;
+    pl.material.uniforms.color = new Cesium.Color(B[0], B[1], B[2], B[3] * n); pl.width = n > 0.6 ? wide : 1;
+  }
 }
 function taxiFade(){   // full strength within about 1.5 km of the airport, faint by 6 km, gone past 14 km
   if (!TAXI_LINES) return;
@@ -850,7 +865,7 @@ function taxiFade(){   // full strength within about 1.5 km of the airport, fain
   const d = Math.hypot(distTo(c.lat, c.lon, {lat:cg.latitude/D2R, lon:cg.longitude/D2R})*1852, cg.height - groundAt(c.lat, c.lon));
   let k = d < 1500 ? 1 : d < 6000 ? 1 - 0.8*(d - 1500)/4500 : d < 14000 ? 0.2*(1 - (d - 6000)/8000) : 0;
   k = Math.round(k * 20) / 20;
-  if (k !== taxiFar){ taxiFar = k; shadeTaxiLines(); }
+  if (k !== taxiFar){ taxiFar = k; shadeTaxiLines(); } else taxiNear();
 }
 function updateDaylight(){
   const e = sunElevDeg(), k = Math.min(1, Math.max(0, (e + 9) / 17));   // -9 deg (dark) .. +8 deg (full day)
@@ -1016,8 +1031,15 @@ async function loadOsm(){
     if (!el.geometry) continue;
     if (t.aeroway === 'taxiway' || t.aeroway === 'taxilane'){
       const pts = el.geometry.map(p => toXY(p.lat,p.lon));
-      taxiLines.add({positions:el.geometry.map(p=>Cesium.Cartesian3.fromDegrees(p.lon,p.lat,groundAt(p.lat,p.lon)+0.35)), width:1.6,
-        material:Cesium.Material.fromType('Color',{color:C('#f2c94c').withAlpha(0.75)})});
+      { // cut into ~120 m pieces so each piece can fade with its own distance from the camera
+        const P = el.geometry.map(p=>Cesium.Cartesian3.fromDegrees(p.lon,p.lat,groundAt(p.lat,p.lon)+0.35));
+        let seg = [P[0]], len = 0;
+        const flush = () => { if (seg.length < 2) return; const mid = seg[Math.floor(seg.length/2)];
+          const pl = taxiLines.add({positions:seg, width:1.4, material:Cesium.Material.fromType('Color',{color:C('#e0bd52').withAlpha(0.5)})});
+          pl._mid = Cesium.Cartesian3.midpoint(seg[0], seg[seg.length-1], new Cesium.Cartesian3()); pl._n = -1; };
+        for (let i = 1; i < P.length; i++){ len += Cesium.Cartesian3.distance(P[i-1], P[i]); seg.push(P[i]); if (len > 120 && i < P.length-1){ flush(); seg = [P[i]]; len = 0; } }
+        flush();
+      }
       if (t.aeroway === 'taxilane') continue;
       // Blue edge lights every 150 ft, green centerline every 100 ft; edges at the mapped width (default 75 ft)
       const hwT = (parseFloat(t.width) || 23) / 2 + 0.7;
