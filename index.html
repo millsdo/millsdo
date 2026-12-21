@@ -312,6 +312,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Airport lights at night<input type="checkbox" data-opt="lights"></label>
   <label>Approach paths (3° glidepaths)<input type="checkbox" data-opt="app"></label>
   <label>Points of interest (Graceland, Pyramid…)<input type="checkbox" data-opt="poi"></label>
+  <label>Label planets and constellations (at night)<input type="checkbox" data-opt="skylab"></label>
   <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install MEM Approach as an app</button>
   <div id="iosInstall" hidden style="margin-top:8px;font-size:12px;color:var(--dim)">To install on iPhone or iPad: tap Share, then <b>Add to Home Screen</b>.</div>
 </div>
@@ -1544,7 +1545,7 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true, skylab:false},
   (() => { try{ return JSON.parse(localStorage.getItem('memOpts') || '{}'); }catch(e){ return {}; } })());
 // v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
 try{ if (localStorage.getItem('memOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('memOptsV', '2'); } }catch(e){}
@@ -1837,6 +1838,52 @@ function updateStars(){
   if (scene.skyBox !== sb) scene.skyBox = sb;
   if (scene.skyBox) scene.skyBox.show = want || DAYK >= 0.3;
 }
+// Sky labels: constellation names and planets, placed along their real directions (equatorial / ICRF) and turned with the earth,
+// so they sit on the painted stars. Only at night, only above the horizon.
+const CONSTEL = [  // name, right ascension (hours), declination (deg): roughly the middle of each figure's bright stars
+  ['Andromeda',0.8,38],['Aquarius',22.3,-10],['Aquila',19.7,5],['Aries',2.5,21],['Auriga',5.7,42],['Boötes',14.7,30],['Cancer',8.6,20],
+  ['Canis Major',6.9,-22],['Canis Minor',7.5,7],['Capricornus',21.0,-18],['Cassiopeia',0.9,61],['Cepheus',22.0,68],['Cetus',1.8,-8],
+  ['Corona Borealis',15.8,30],['Corvus',12.4,-18],['Cygnus',20.6,42],['Draco',17.2,62],['Gemini',7.2,23],['Hercules',17.1,30],
+  ['Leo',10.7,16],['Lepus',5.5,-19],['Libra',15.1,-15],['Lyra',18.8,36],['Ophiuchus',17.3,-6],['Orion',5.5,3],['Pegasus',22.6,19],
+  ['Perseus',3.4,45],['Pisces',0.6,10],['Sagittarius',19.0,-28],['Scorpius',16.8,-31],['Taurus',4.6,17],['Ursa Major',11.4,52],
+  ['Ursa Minor',15.3,77],['Virgo',13.3,-4],['Pleiades',3.79,24.1],['Polaris',2.53,89.26]];
+const SKYLAB = {col:scene.primitives.add(new Cesium.LabelCollection()), dots:scene.primitives.add(new Cesium.PointPrimitiveCollection()), items:[], at:0};
+{
+  const gold = Cesium.Color.fromCssColorString('#f2c46b').withAlpha(0.85), white = Cesium.Color.fromCssColorString('#f4f1ea');
+  const mk = (name, kind) => {
+    const planet = kind === 'p';
+    const l = SKYLAB.col.add({text:planet ? name : name.toUpperCase(), font:planet ? '600 13px "JetBrains Mono", monospace' : '600 11px "JetBrains Mono", monospace',
+      fillColor:planet ? white : gold, outlineColor:Cesium.Color.BLACK, outlineWidth:3, style:Cesium.LabelStyle.FILL_AND_OUTLINE,
+      pixelOffset:new Cesium.Cartesian2(planet ? 9 : 0, planet ? -9 : 0), horizontalOrigin:planet ? Cesium.HorizontalOrigin.LEFT : Cesium.HorizontalOrigin.CENTER,
+      disableDepthTestDistance:Number.POSITIVE_INFINITY, show:false});
+    const d = planet ? SKYLAB.dots.add({pixelSize:3, color:white.withAlpha(0.6), disableDepthTestDistance:Number.POSITIVE_INFINITY, show:false}) : null;
+    const it = {name, kind, l, d, v:new Cesium.Cartesian3()}; SKYLAB.items.push(it); return it;
+  };
+  for (const [n, ra, dec] of CONSTEL){ const it = mk(n, 'c'), a = ra*15*D2R, de = dec*D2R; it.v = new Cesium.Cartesian3(Math.cos(de)*Math.cos(a), Math.cos(de)*Math.sin(a), Math.sin(de)); }
+  for (const n in PLAN) if (n !== 'EM') mk(n, 'p');
+}
+const _skyM = new Cesium.Matrix3(), _skyV = new Cesium.Cartesian3(), _skyUp = new Cesium.Cartesian3(), _skyP = new Cesium.Cartesian3();
+function updateSkyLabels(){
+  const on = OPT.skylab && DAYK < 0.3 && !V2D.on && !!mySky;
+  if (!on){ if (SKYLAB.shown){ for (const it of SKYLAB.items){ it.l.show = false; if (it.d) it.d.show = false; } SKYLAB.shown = false; } return; }
+  SKYLAB.shown = true;
+  const t = viewer.clock.currentTime, ms = Cesium.JulianDate.toDate(t).getTime();
+  if (Math.abs(ms - SKYLAB.at) > 10*60000){   // planets drift: recompute every 10 minutes, same math as the painted sky
+    SKYLAB.at = ms; const T = (Cesium.JulianDate.totalDays(t) - 2451545.0) / 36525, ea = helio(PLAN.EM, T), ob = 23.43928*D2R;
+    for (const it of SKYLAB.items) if (it.kind === 'p'){ const p = helio(PLAN[it.name], T), x = p[0]-ea[0], y = p[1]-ea[1], z = p[2]-ea[2], dist = Math.hypot(x, y, z);
+      Cesium.Cartesian3.fromElements(x/dist, (y*Math.cos(ob) - z*Math.sin(ob))/dist, (y*Math.sin(ob) + z*Math.cos(ob))/dist, it.v); }
+  }
+  const icrf = Cesium.Transforms.computeIcrfToFixedMatrix(t, _skyM) || Cesium.Transforms.computeTemeToPseudoFixedMatrix(t, _skyM);
+  const cp = cam.positionWC; Cesium.Cartesian3.normalize(cp, _skyUp);
+  for (const it of SKYLAB.items){
+    Cesium.Matrix3.multiplyByVector(icrf, it.v, _skyV);
+    const up = Cesium.Cartesian3.dot(_skyV, _skyUp) > 0.02;   // above the horizon
+    it.l.show = up; if (it.d) it.d.show = up; if (!up) continue;
+    Cesium.Cartesian3.add(cp, Cesium.Cartesian3.multiplyByScalar(_skyV, 2e5, _skyP), _skyP);   // far enough out to sit on the sky, near enough to stay in view
+    it.l.position = _skyP; if (it.d) it.d.position = _skyP;
+  }
+}
+scene.preRender.addEventListener(() => { try{ updateSkyLabels(); }catch(e){} });
 { // run right before Cesium updates the entity models, so they're drawn where the camera and tag think they are
   const dsd = viewer.dataSourceDisplay, upd = dsd.update;
   dsd.update = function(time){ updateAircraft(); try{ spinRotors(); }catch(e){} const r = upd.call(this, time); try{ updateAcLights(acLightNow); }catch(e){} return r; };
