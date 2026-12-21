@@ -77,7 +77,7 @@ if ($hit = cache_read($key, $ttl)) {
 
 // Back-off: when an upstream says "too many requests" (429) or fails (5xx), stop asking it for a while (15 s, doubling to
 // 2 min while it keeps refusing) and hand viewers the last good answer (up to 2 min old) instead of an error.
-$coolF = $key . '.cool';
+$coolF = $cacheDir . '/cool-' . $svc;   // per feed: once a feed refuses us, every request to it backs off
 function cool_left($f){ if (!is_file($f)) return 0; $s = (int)@file_get_contents($f); return max(0, filemtime($f) + $s - time()); }
 function serve_stale($key, $SAFE_TYPES){
   if ($old = cache_read($key, 120)) { header('Content-Type: ' . safe_type($old[0], $SAFE_TYPES)); header('X-Relay-Cache: stale'); echo $old[1]; return true; }
