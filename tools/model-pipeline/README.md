@@ -13,3 +13,5 @@ Scripts used to turn FlightGear aircraft (GPL, cloned from github.com/FGMEMBERS)
 - rwyh.py: builds heights-rwy.json from runway heights measured in the 3D scenery.
 
 The FlightGear source folders themselves are not kept here; clone them again from FGMEMBERS when needed.
+- split_rotor.py: splits the EC130's main rotor and tail fan into spinning nodes.
+- split_props.py: cuts propellers out of a model into spinning nodes (`--png` draws the cut in red to check it). Hub positions are in SPIN in index.html.

@@ -283,7 +283,7 @@ function updateLights(night){
 }
 
 /* ===================== AIRCRAFT MODELS (same set as MEM Approach) ===================== */
-const MODEL_VER = '9';
+const MODEL_VER = '10';
 //@@FLEET@@
 const ac = new Map();
 let selected = null, QNH = 29.92;
@@ -474,11 +474,31 @@ function updateFollow(){
   cam.lookAt(a.pos, new Cesium.HeadingPitchRange((a.uhdg + FOLLOW.hdg)*D2R, FOLLOW.pitch*D2R, FOLLOW.range));
 }
 
+
+// spin helicopter rotors and propellers (parts and hub positions from MEM Approach's SPIN table) while flying or taxiing
+let modelVis = null;
+const _rotM = new Cesium.Matrix3(), _rotT = new Cesium.Matrix4(), ROT_FN = {X:'fromRotationX', Y:'fromRotationY', Z:'fromRotationZ'};
+function spinParts(dt){
+  if (!modelVis){ const v = viewer.dataSourceDisplay.defaultDataSource._visualizers; modelVis = v && v.find(x => x._modelHash); if (!modelVis) return; }
+  for (const a of ac.values()){
+    const key = (/models\/([a-z0-9_]+)\.glb/.exec(a.uri || '') || [])[1], S = key && SPIN[key]; if (!S || !a.entity) continue;
+    const m = modelVis._modelHash[a.entity.id], p = m && m.modelPrimitive; if (!p || !p.ready) continue;
+    if (!a._rot || a._rotP !== p){ a._rot = {}; a._rotP = p; for (const k in S){ try{ a._rot[k] = p.getNode(k); }catch(e){} } }
+    if (a.ground && a.gs <= 2) continue;
+    a._spinT = (a._spinT || 0) + dt;
+    for (const k in S){
+      const n = a._rot[k]; if (!n) continue; const R = S[k];
+      Cesium.Matrix3[ROT_FN[R.axis]](2*Math.PI*R.rps*a._spinT + (k === 'propR' ? 0.7 : 0), _rotM);
+      n.matrix = Cesium.Matrix4.fromRotationTranslation(_rotM, R.p, _rotT);
+    }
+  }
+}
+
 /* ===================== START ===================== */
 let lastT = performance.now();
 scene.preUpdate.addEventListener(() => {
   const t = performance.now(), dt = Math.min(0.1, (t - lastT)/1000); lastT = t;
-  updateAircraft(dt);
+  updateAircraft(dt); try{ spinParts(dt); }catch(e){}
   if (mode === 'walk') updateWalk(dt); else if (mode === 'follow') updateFollow();
   updateLights(nightness() > 0.45);
 });
