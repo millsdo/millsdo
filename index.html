@@ -286,7 +286,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 <div id="top">
   <div id="brand">
     <svg viewBox="0 0 34 22" aria-hidden="true"><path d="M2 20 L14 4 L17 8 L9 20Z" fill="#f1ede6"/><path d="M13 20 L22 7 L32 20Z" fill="#f1ede6" opacity=".55"/><circle cx="26" cy="5" r="4" fill="#f2c46b"/></svg>
-    <select id="apt" aria-label="Airport"><option value="KMEM">KMEM</option><option value="KNQA">KNQA</option><option value="2M8">2M8</option><option value="M01">M01</option><option value="KOLV">KOLV</option><option value="ALL">All area</option></select>
+    <select id="apt" aria-label="Airport"><option value="KMEM">KMEM</option><option value="KNQA">KNQA</option><option value="2M8">2M8</option><option value="M01">M01</option><option value="KOLV">KOLV</option><option value="KAWM">KAWM</option><option value="KFYE">KFYE</option><option value="ALL">All area</option></select>
   </div>
   <div class="seg"><button id="b2d">2D</button><button id="b3d" class="on">3D</button></div>
   <button id="bTower" title="View from the tower">Tower</button>
@@ -315,9 +315,9 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install MEM Approach as an app</button>
   <div id="iosInstall" hidden style="margin-top:8px;font-size:12px;color:var(--dim)">To install on iPhone or iPad: tap Share, then <b>Add to Home Screen</b>.</div>
 </div>
-<div id="aptTip" hidden role="dialog"><b>Change the airport here</b>Tap the airport name in the top left corner to switch between KMEM, KNQA, 2M8, M01, KOLV or all area airports.<br><button id="aptTipOk">Got it</button></div>
+<div id="aptTip" hidden role="dialog"><b>Change the airport here</b>Tap the airport name in the top left corner to switch between KMEM, KNQA, 2M8, M01, KOLV, KAWM, KFYE or all area airports.<br><button id="aptTipOk">Got it</button></div>
 
-<div id="wx" hidden tabindex="0" role="button" aria-expanded="false" title="Tap for raw METAR and TAF"><div class="top" id="wxTop"></div><div class="more"><h4 id="wxMh">METAR</h4><pre id="wxRaw"></pre><h4 id="wxTh">TAF</h4><pre id="wxTaf"></pre><div class="note">Sources: aviationweather.gov (KMEM, KNQA, TAF) and Iowa Environmental Mesonet (2M8, M01 AWOS). Not for flight planning.</div></div></div>
+<div id="wx" hidden tabindex="0" role="button" aria-expanded="false" title="Tap for raw METAR and TAF"><div class="top" id="wxTop"></div><div class="more"><h4 id="wxMh">METAR</h4><pre id="wxRaw"></pre><h4 id="wxTh">TAF</h4><pre id="wxTaf"></pre><div class="note">Sources: aviationweather.gov (KMEM, KNQA, KAWM, KFYE, TAF) and Iowa Environmental Mesonet (2M8, M01, KOLV AWOS). Not for flight planning.</div></div></div>
 
 <div id="toasts"></div><div id="bino"></div>
 <aside id="panel"><button id="phandle" aria-label="Show or hide the flight list"></button>
@@ -382,7 +382,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   </table>
   <h4>BUTTONS</h4>
   <table>
-    <tr><td>Airport name</td><td>Switch between KMEM, KNQA, 2M8, M01, KOLV or the whole area</td></tr>
+    <tr><td>Airport name</td><td>Switch between KMEM, KNQA, 2M8, M01, KOLV, KAWM, KFYE or the whole area</td></tr>
     <tr><td>2D / 3D</td><td>Flat map or 3D view</td></tr>
     <tr><td>Tower</td><td>Look out from the control tower</td></tr>
     <tr><td>My view</td><td>Watch from where you are (asks for your location; passengers only)</td></tr>
@@ -466,16 +466,22 @@ const AIRPORTS = {
     rwys:[{a:{id:'17',lat:35.205769,lon:-90.055453,el:224.8,app:null,reil:true,papi:2,gs:4},b:{id:'35',lat:35.195617,lon:-90.052498,el:224.8,app:null,reil:true,papi:2,gs:4},tdz:false}]},
   // Olive Branch, Mississippi: 6,000 x 100 ft, HIRL, MALSR on 18, REIL on 36, 4-box VASI both ends (drawn as PAPI-style boxes)
   KOLV:{id:'KOLV', name:'Olive Branch', iata:'OLV', lat:34.978750, lon:-89.786861, elevFt:402, big:false, edge:'HIRL', cl:false, w:30,
-    rwys:[{a:{id:'18',lat:34.986995,lon:-89.786930,el:401.2,app:'MALSR',papi:4,gs:3},b:{id:'36',lat:34.970512,lon:-89.786768,el:394.1,app:null,reil:true,papi:4,gs:3},tdz:false}]}
+    rwys:[{a:{id:'18',lat:34.986995,lon:-89.786930,el:401.2,app:'MALSR',papi:4,gs:3},b:{id:'36',lat:34.970512,lon:-89.786768,el:394.1,app:null,reil:true,papi:4,gs:3},tdz:false}]},
+  // West Memphis, Arkansas: 6,003 x 100 ft concrete, MIRL, MALSR on 17, REIL and 4-box PAPI on 35
+  KAWM:{id:'KAWM', name:'West Memphis', iata:'AWM', lat:35.1350556, lon:-90.2344444, elevFt:213, big:false, edge:'MIRL', cl:false, w:30,
+    rwys:[{a:{id:'17',lat:35.1433050,lon:-90.2343493,el:212.4,app:'MALSR'},b:{id:'35',lat:35.1268125,lon:-90.2345438,el:212.4,app:null,reil:true,papi:4,gs:3},tdz:false}]},
+  // Fayette County, Somerville TN: 5,000 x 75 ft asphalt, MIRL, REIL and 2-box PAPI both ends
+  KFYE:{id:'KFYE', name:'Fayette County', iata:'FYE', lat:35.2076944, lon:-89.3944444, elevFt:436, big:false, edge:'MIRL', cl:false, w:23,
+    rwys:[{a:{id:'1',lat:35.2008993,lon:-89.3955932,el:436,app:null,reil:true,papi:2,gs:3},b:{id:'19',lat:35.2145089,lon:-89.3933226,el:423,app:null,reil:true,papi:2,gs:3.07},tdz:false}]}
 };
 const APT_LIST = Object.values(AIRPORTS);
-const AREA = {id:'ALL', name:'All Memphis-area airports', lat:35.16, lon:-89.92, all:true};
+const AREA = {id:'ALL', name:'All Memphis-area airports', lat:35.16, lon:-89.82, all:true};
 let APT = AIRPORTS.KMEM;
 const LANDMARKS = [
   ['Graceland',35.0476,-90.0260],['FedExForum',35.1382,-90.0506],['Bass Pro Pyramid',35.1556,-90.0517],
   ['Downtown Memphis',35.1460,-90.0490],['Mississippi River',35.1200,-90.0900],['Liberty Stadium',35.1213,-89.9772],
   ['Memphis Zoo',35.1494,-89.9932],['Charles Baker Airport (2M8)',35.2786,-89.9315],['NSA Mid-South (KNQA)',35.3567,-89.8703],
-  ['Olive Branch (KOLV)',34.9787,-89.7869],['FedEx World Hub',35.0560,-89.9640]
+  ['Olive Branch (KOLV)',34.9787,-89.7869],['West Memphis (KAWM)',35.1351,-90.2344],['Fayette County (KFYE)',35.2077,-89.3944],['FedEx World Hub',35.0560,-89.9640]
 ];
 const REAL = !!(CONFIG.GOOGLE_KEY || CONFIG.ION_TOKEN); // true = real-world terrain heights
 const GEOID = -29.6; // local geoid offset, meters
@@ -1983,7 +1989,7 @@ function ingest(list){
 
 // The route database stores one leg per flight number. A multi-stop flight (FDX82 Tokyo-Anchorage-Memphis)
 // can come back as a different leg: if the plane is here, show the leg that touches this airport.
-const APT_CITY = {KMEM:'Memphis', KNQA:'Millington', '2M8':'Millington', M01:'Memphis', KOLV:'Olive Branch'};
+const APT_CITY = {KMEM:'Memphis', KNQA:'Millington', '2M8':'Millington', M01:'Memphis', KOLV:'Olive Branch', KAWM:'West Memphis', KFYE:'Somerville'};
 // The free route database is crowd-sourced and often stale (FedEx reuses flight numbers on different city pairs),
 // so a route is only shown when it agrees with where the plane is actually flying. Otherwise the far end is "unknown".
 function legFor(a){
@@ -2565,7 +2571,7 @@ function overview(){
   if (ME.on) return;   // My view keeps the camera at the viewer's spot
   if (V2D.on){ if (selected) deselect(); const v = view2d(); V2D.follow = false; V2D.map.flyTo({center:v.c, zoom:v.z, duration:1000}); return; }
   deselect(); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
-  if (APT.all) return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(-89.95,34.86,groundAt(35.04)+52000),orientation:{heading:0,pitch:-45*D2R,roll:0},duration:1.8});
+  if (APT.all) return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(-89.82,34.80,groundAt(35.04)+62000),orientation:{heading:0,pitch:-45*D2R,roll:0},duration:1.8});
   if (APT.big) return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(KMEM.lon+0.02,KMEM.lat-0.30,groundAt(35.04)+24000),
     orientation:{heading:-4*D2R,pitch:-38*D2R,roll:0},duration:1.8});
   const m = rwyMid(APT);
@@ -2618,7 +2624,7 @@ function loadLib(){
     const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js'; sc.onload = ok; sc.onerror = bad; document.head.append(sc);
   });
 }
-function view2d(){ return APT.all ? {c:[-89.93, 35.12], z:10.2} : {c:[APT.lon, APT.lat], z:APT.big ? 13.1 : 14.3}; }
+function view2d(){ return APT.all ? {c:[-89.82, 35.16], z:9.6} : {c:[APT.lon, APT.lat], z:APT.big ? 13.1 : 14.3}; }
 async function ensureMap(){
   if (V2D.map) return V2D.map;
   await loadLib();
@@ -2770,8 +2776,8 @@ new MutationObserver(listLabel).observe($('panel'), {attributes:true, attributeF
 setTimeout(listLabel, 500);
 setInterval(listLabel, 3000);
 /* ===================== WEATHER (METAR / TAF) ===================== */
-// KMEM/KNQA from aviationweather.gov; the AWOS at 2M8, M01 and KOLV via Iowa State's mesonet.
-const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem', KOLV:'iem'};
+// KMEM/KNQA/KAWM/KFYE from aviationweather.gov; the AWOS at 2M8, M01 and KOLV via Iowa State's mesonet.
+const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem', KOLV:'iem', KAWM:'awc', KFYE:'awc'};
 const IEM_STN = {KOLV:['OLV', 'MS_ASOS']};   // Mississippi network; the others are in Tennessee's
 const TAF_STATIONS = ['KMEM'];
 const wxCache = {};
@@ -2991,7 +2997,7 @@ function overheadUrl(ap){
 let loaderShown = true;
 function showLoader(ap){
   $('ldImg').src = (ap.id === 'KMEM' && !ap.all) ? 'loading-kmem.jpg' : overheadUrl(ap); $('ldName').textContent = ap.all ? 'Memphis area' : ap.id;
-  $('ldTxt').textContent = `${ap.all ? 'KMEM · KNQA · 2M8 · M01 · KOLV' : ap.name} · loading live 3D view…`;
+  $('ldTxt').textContent = `${ap.all ? 'KMEM · KNQA · 2M8 · M01 · KOLV · KAWM · KFYE' : ap.name} · loading live 3D view…`;
   $('loader').classList.remove('done'); loaderShown = true; $('ldBar').style.width = '15%';
   updateLoader();
   clearTimeout(showLoader.t); showLoader.t = setTimeout(hideLoader, 45000);   // never wait forever
