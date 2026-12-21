@@ -11,3 +11,8 @@ post.token=PASTE_SITE_TOKEN_HERE
 # save the first N raw messages to ./samples (used to check the message format)
 dump=200
 ssl.validate=true
+# Optional second feed: SFDPS flight plans from Memphis Center (same server, user and password as above unless set)
+jms2.vpn=FDPS
+jms2.queue=millsdo.gmail.com.FDPS.e8234c90-a861-4847-b0bd-0f1c7c926a9b.OUT
+# jms2.password=   (only if the SFDPS subscription has its own connection password)
+dump2=20

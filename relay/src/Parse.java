@@ -18,18 +18,21 @@ public class Parse {
     public long seen;               // when we last heard about it (ms, our clock)
     public String src;              // "asdex" or "tais"
   }
-  public static final class Plan { public String cs, hex, type, dep, dest, airport, entryFix, exitFix; public long seen; }
+  public static final class Plan { public String cs, hex, type, dep, dest, airport, entryFix, exitFix; public long seen; public boolean fromFixm; }
 
   public final Map<String, Track> tracks = new HashMap<>();   // "asdex:123" / "tais:456"
   public final Map<String, Plan> plans = new HashMap<>();     // by callsign
-  public long messages, reports;
+  public long messages, reports, fixmMessages, fixmFlights, fixmKept, bytesStdds, bytesFixm;
+  // Airports the site shows: SFDPS (Memphis Center flight plans) entries are kept only when one end is one of these
+  public static final Set<String> AREA = new HashSet<>(Arrays.asList("KMEM", "KOLV", "KNQA", "M01", "2M8", "KAWM", "KFYE"));
   public final Set<String> unknownRoots = new TreeSet<>();
 
   private static final DocumentBuilderFactory DBF = DocumentBuilderFactory.newInstance();
   static { try { DBF.setNamespaceAware(false); DBF.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true); } catch (Exception e) {} }
 
-  public void accept(String xml, long now) {
-    messages++;
+  public void accept(String xml, long now) { accept(xml, now, false); }
+  public void accept(String xml, long now, boolean fixmFeed) {
+    if (fixmFeed){ fixmMessages++; bytesFixm += xml.length(); } else { messages++; bytesStdds += xml.length(); }
     Document d;
     try { d = DBF.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))); }
     catch (Exception e) { return; }
@@ -37,6 +40,7 @@ public class Parse {
     boolean any = false;
     for (Element pr : all(root, "positionReport")) { asdex(pr, now); any = true; }
     for (Element rec : all(root, "record")) { if (first(rec, "track") != null || first(rec, "flightPlan") != null) { tais(rec, now); any = true; } }
+    for (Element fl : all(root, "flight")) { if (first(fl, "flightIdentification") != null) { fixm(fl, now); any = true; } }
     if (!any) unknownRoots.add(local(root.getTagName()));
   }
 
@@ -92,6 +96,33 @@ public class Parse {
     }
   }
 
+  // SFDPS (FIXM) flight: callsign, filed departure and arrival airports, type, Mode S address. Values are attributes.
+  private void fixm(Element fl, long now) {
+    fixmFlights++;
+    String cs = attr(first(fl, "flightIdentification"), "aircraftIdentification");
+    if (cs == null) return;
+    String dep = attr(first(fl, "departure"), "departurePoint"), dest = attr(first(fl, "arrival"), "arrivalPoint");
+    Element st = first(fl, "flightStatus"); String status = attr(st, "fltStatus");
+    Plan old = plans.get(cs);
+    if (status != null && status.toUpperCase().contains("CANCEL")) { if (old != null && old.fromFixm) { old.dep = null; old.dest = null; } return; }
+    boolean ours = (dep != null && AREA.contains(dep)) || (dest != null && AREA.contains(dest));
+    if (!ours && (old == null || !old.fromFixm)) return;
+    fixmKept++;
+    Plan p = plans.computeIfAbsent(cs, k -> { Plan x = new Plan(); x.cs = k; return x; });
+    p.seen = now; p.fromFixm = true;
+    if (dep != null && dep.matches("[A-Z0-9]{3,4}")) p.dep = dep;
+    if (dest != null && dest.matches("[A-Z0-9]{3,4}")) p.dest = dest;
+    String type = text(fl, "icaoModelIdentifier"); if (type != null && type.matches("[A-Z0-9]{2,4}")) p.type = type;
+    String a = anyAttr(fl, "aircraftAddress"); String h = hex(a); if (h != null) p.hex = h;
+  }
+  static String attr(Element e, String name) { if (e == null) return null; for (int i = 0; i < e.getAttributes().getLength(); i++) { Node n = e.getAttributes().item(i); if (local(n.getNodeName()).equals(name)) { String v = n.getNodeValue().trim(); return v.isEmpty() ? null : v; } } return null; }
+  static String anyAttr(Element root, String name) {
+    String v = attr(root, name); if (v != null) return v;
+    NodeList nl = root.getElementsByTagName("*");
+    for (int i = 0; i < nl.getLength(); i++) { v = attr((Element) nl.item(i), name); if (v != null) return v; }
+    return null;
+  }
+
   // Airline-style callsigns only (three letters, then a number): private aircraft, which the FAA's
   // LADD privacy list can cover, are never passed on.
   public static final Pattern AIRLINE = Pattern.compile("^[A-Z]{3}[0-9]{1,4}[A-Z]{0,2}$");
@@ -123,7 +154,9 @@ public class Parse {
       kv(sb, "airport", p.airport, false); kv(sb, "entry", p.entryFix, false); kv(sb, "exit", p.exitFix, false);
       sb.append('}');
     }
-    sb.append("},\"stats\":{\"messages\":").append(messages).append(",\"reports\":").append(reports).append("}}");
+    sb.append("},\"stats\":{\"messages\":").append(messages).append(",\"reports\":").append(reports)
+      .append(",\"fixm\":").append(fixmMessages).append(",\"fixmKept\":").append(fixmKept)
+      .append(",\"mbStdds\":").append(Math.round(bytesStdds / 1e4) / 100.0).append(",\"mbFixm\":").append(Math.round(bytesFixm / 1e4) / 100.0).append("}}");
     return sb.toString();
   }
 
