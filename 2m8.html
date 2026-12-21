@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#121216">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Charles W. Baker Airport (2M8) | Live in 3D</title>
+<meta name="description" content="Walk around Charles W. Baker Airport (2M8) in Millington, Tennessee, in 3D and watch live traffic taxi, take off and land.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Widgets/widgets.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f1ede6;--dim:#a49e94;--amb:#f2c46b;--bar:rgba(22,22,26,.84);--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#16161a;color:var(--ink);font:14px/1.4 "JetBrains Mono",ui-monospace,monospace;overflow:hidden;touch-action:none}
+#globe{position:fixed;inset:0}
+.cesium-viewer-bottom{display:none}
+button,select{font:inherit;color:var(--ink);background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:40px}
+button:hover{background:rgba(60,60,66,.9)}
+button.on{background:var(--amb);color:#16161a;border-color:var(--amb);font-weight:800}
+button:disabled{opacity:.4;cursor:default}
+#top{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;z-index:6;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+#top>*{pointer-events:auto}
+#brand{display:flex;flex-direction:column;background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:5px 12px;margin-right:auto}
+#brand b{font-size:16px;letter-spacing:.5px} #brand span{font-size:11px;color:var(--dim)}
+#brand a{color:var(--amb);text-decoration:none}
+#modes{display:flex;gap:0} #modes button{border-radius:0} #modes button:first-child{border-radius:10px 0 0 10px} #modes button:last-child{border-radius:0 10px 10px 0}
+#wx{position:fixed;left:10px;top:calc(64px + env(safe-area-inset-top));z-index:5;background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;max-width:min(560px,calc(100vw - 20px))}
+#wx .cat{display:inline-block;padding:0 6px;border-radius:5px;font-weight:800;color:#121212;margin-right:6px}
+#list{position:fixed;right:10px;top:calc(64px + env(safe-area-inset-top));z-index:5;width:300px;max-height:calc(100vh - 170px);overflow:auto;background:var(--bar);border:1px solid var(--line);border-radius:12px}
+#list[hidden]{display:none}
+#list h4{margin:0;padding:9px 12px;font-size:11px;letter-spacing:.6px;color:var(--amb);border-bottom:1px solid var(--line)}
+.row{padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover,.row.sel{background:rgba(242,196,107,.14)} .row b{font-size:14px} .row small{display:block;color:var(--dim);font-size:11px}
+.empty{padding:12px;color:var(--dim);font-size:12px}
+#foot{position:fixed;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;font-size:10px;color:#cfc9bf;text-align:right;text-shadow:0 1px 2px #000;max-width:70vw}
+#foot a{color:inherit}
+#hint{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12px;text-align:center;max-width:calc(100vw - 20px)}
+#hint[hidden]{display:none}
+#joy{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(20,20,24,.45);border:2px solid rgba(255,255,255,.25);z-index:8;touch-action:none}
+#joy[hidden]{display:none}
+#knob{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:rgba(242,196,107,.85)}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.7);z-index:4;pointer-events:none}
+#cross[hidden]{display:none}
+#load{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#121216;transition:opacity .6s}
+#load b{font-size:22px;letter-spacing:2px} #load span{color:var(--dim);font-size:12px}
+@media (max-width:700px){ #list{left:10px;right:10px;width:auto;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));max-height:34vh} #wx{font-size:11px} #brand b{font-size:14px} #foot{display:none} }
+</style>
+</head>
+<body>
+<div id="globe"></div>
+<div id="load"><b>2M8 · CHARLES W. BAKER</b><span id="ldTxt">Loading the airport…</span></div>
+<div id="top">
+  <div id="brand"><b>2M8 Charles W. Baker</b><span>Millington, TN · <a href="/">MEM Approach</a></span></div>
+  <div id="modes"><button id="mFly" class="on" title="Fly around the field">Fly</button><button id="mWalk" title="Walk around at ground level">Walk</button><button id="mFollow" disabled title="Ride along with the selected plane">Follow</button></div>
+  <select id="light" aria-label="Lighting"><option value="live">Light: live</option><option value="day">Day</option><option value="dusk">Dusk</option><option value="night">Night</option></select>
+  <button id="bList">Traffic</button>
+</div>
+<div id="wx">Loading weather…</div>
+<div id="list"><h4 id="lh">TRAFFIC NEAR 2M8</h4><div id="rows"></div></div>
+<div id="hint" hidden></div>
+<div id="joy" hidden><div id="knob"></div></div>
+<div id="cross" hidden></div>
+<div id="foot">Buildings: OpenStreetMap footprints (ODbL), heights from Google 3D · Imagery: Esri · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> · Aircraft models: FlightGear (GPL) · Weather: Iowa Environmental Mesonet · Not for operational use</div>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const D2R = Math.PI/180;
+const tmo = ms => (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LOW_POWER = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
+
+/* ===================== THE FIELD (FAA data) ===================== */
+const FIELD = {id:'2M8', lat:35.2784804, lon:-89.9329966, elevFt:247};
+const RWY = {a:{id:'18', lat:35.28383, lon:-89.93097, papi:2, gs:4}, b:{id:'36', lat:35.27425, lon:-89.93187, papi:2, gs:4}, w:23};   // 3,499 x 75 ft, MIRL, REIL and 2-box PAPI (4.00 deg) both ends
+const RADIUS_NM = 12;
+// local flat-earth frame around the field: metres east (x) and north (y)
+const MLAT = 111320, MLON = 111320*Math.cos(FIELD.lat*D2R);
+const toXY = (lat, lon) => [(lon - FIELD.lon)*MLON, (lat - FIELD.lat)*MLAT];
+const toLL = (x, y) => [FIELD.lat + y/MLAT, FIELD.lon + x/MLON];
+const cart = (lat, lon, h) => Cesium.Cartesian3.fromDegrees(lon, lat, h);
+const distNm = (la1, lo1, la2, lo2) => Math.hypot((la1 - la2)*60, (lo1 - lo2)*60*Math.cos(la1*D2R));
+
+/* ===================== GLOBE ===================== */
+{ const t = document.createElement('canvas'); if (!(t.getContext('webgl2') || t.getContext('webgl'))){ $('ldTxt').textContent = 'This browser has 3D graphics turned off, so the airport can\'t be shown.'; throw new Error('no WebGL'); } }
+Cesium.Ion.defaultAccessToken = '';
+const viewer = new Cesium.Viewer('globe', {
+  baseLayer:new Cesium.ImageryLayer(new Cesium.UrlTemplateImageryProvider({
+    url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maximumLevel:19, credit:'Esri, Maxar, Earthstar Geographics'})),
+  baseLayerPicker:false, geocoder:false, homeButton:false, sceneModePicker:false, navigationHelpButton:false, animation:false, timeline:false,
+  fullscreenButton:false, infoBox:false, selectionIndicator:false, msaaSamples: LOW_POWER ? 1 : 4
+});
+const scene = viewer.scene, cam = viewer.camera;
+window.B2M8 = {viewer, scene, cam};
+scene.globe.enableLighting = true;
+scene.globe.depthTestAgainstTerrain = true;
+scene.globe.maximumScreenSpaceError = 1.33;           // sharpest imagery the screen can show
+scene.globe.tileCacheSize = LOW_POWER ? 200 : 600;
+scene.screenSpaceCameraController.minimumZoomDistance = 2;
+scene.screenSpaceCameraController.enableCollisionDetection = true;
+scene.skyAtmosphere.show = true; scene.fog.enabled = true; scene.fog.density = 1.4e-4;
+if (!LOW_POWER) viewer.resolutionScale = Math.min(devicePixelRatio || 1, 2);
+viewer.clock.shouldAnimate = true;
+
+/* ===================== LIGHTING (time of day) ===================== */
+let lightMode = 'live';
+function localNoon(h){ const d = new Date(); d.setHours(h, 0, 0, 0); return Cesium.JulianDate.fromDate(d); }
+function applyLight(){
+  lightMode = $('light').value;
+  if (lightMode === 'live'){ viewer.clock.currentTime = Cesium.JulianDate.now(); viewer.clock.multiplier = 1; }
+  else viewer.clock.currentTime = localNoon({day:12, dusk:17, night:22}[lightMode]);
+  viewer.clock.shouldAnimate = lightMode === 'live';
+}
+$('light').onchange = applyLight;
+// how dark it is (0 day .. 1 night), from the sun's height above the field
+function nightness(){
+  const s = Cesium.Simon1994PlanetaryPositions.computeSunPositionInEarthInertialFrame(viewer.clock.currentTime);
+  const icrf = Cesium.Transforms.computeIcrfToFixedMatrix(viewer.clock.currentTime); if (!icrf) return 0;
+  const sunF = Cesium.Matrix3.multiplyByVector(icrf, s, new Cesium.Cartesian3());
+  const up = Cesium.Cartesian3.normalize(cart(FIELD.lat, FIELD.lon, 0), new Cesium.Cartesian3());
+  const elev = Math.asin(Cesium.Cartesian3.dot(Cesium.Cartesian3.normalize(sunF, sunF), up)) / D2R;
+  return Math.min(1, Math.max(0, (2 - elev) / 8));      // lights come on as the sun nears the horizon
+}
+
+/* ===================== BUILDINGS (hand-built, textured) ===================== */
+// Textures are painted here rather than downloaded: corrugated hangar metal, standing-seam roofing, painted block for offices.
+function paint(w, h, fn){ const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; }
+const TEX = {
+  hangar: paint(256, 256, (g, w, h) => {   // one 4 m x 4 m tile of ribbed metal siding
+    g.fillStyle = '#c9ccc9'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 16){ const gr = g.createLinearGradient(x, 0, x + 16, 0); gr.addColorStop(0, '#aeb2af'); gr.addColorStop(.35, '#e2e4e1'); gr.addColorStop(.7, '#bfc3c0'); gr.addColorStop(1, '#a3a7a4'); g.fillStyle = gr; g.fillRect(x, 0, 16, h); }
+    g.fillStyle = 'rgba(80,70,60,.10)'; for (let i = 0; i < 60; i++) g.fillRect(Math.random()*w, h*0.75 + Math.random()*h*0.25, 2 + Math.random()*6, 1 + Math.random()*3);
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, h - 6, w, 6);   // splash line at the slab
+  }),
+  door: paint(256, 256, (g, w, h) => {      // bifold / sliding hangar door panels with a seam every 4 m
+    g.fillStyle = '#e4e3dc'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 10){ g.fillStyle = x % 20 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.35)'; g.fillRect(x, 0, 3, h); }
+    g.fillStyle = 'rgba(40,40,44,.55)'; g.fillRect(0, 0, 4, h); g.fillRect(w - 4, 0, 4, h);
+    g.fillStyle = 'rgba(40,40,44,.45)'; g.fillRect(0, h*0.08, w, 3);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, h - 8, w, 8);
+  }),
+  office: paint(256, 256, (g, w, h) => {    // painted block with a window
+    g.fillStyle = '#d8cdb6'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(0,0,0,.08)'; for (let y = 0; y < h; y += 16){ g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y/16)%2*16; x < w; x += 32){ g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } }
+    g.fillStyle = '#2d3a46'; g.fillRect(w*0.3, h*0.35, w*0.4, h*0.3); g.strokeStyle = '#f4f1ea'; g.lineWidth = 6; g.strokeRect(w*0.3, h*0.35, w*0.4, h*0.3);
+    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(w*0.32, h*0.37, w*0.12, h*0.26);
+  }),
+  roof: paint(256, 256, (g, w, h) => {      // standing-seam metal roofing
+    g.fillStyle = '#9ea3a4'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 32){ g.fillStyle = '#b9bdbe'; g.fillRect(x, 0, 3, h); g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(x + 3, 0, 2, h); }
+    g.fillStyle = 'rgba(70,60,50,.08)'; for (let i = 0; i < 80; i++) g.fillRect(Math.random()*w, Math.random()*h, 3 + Math.random()*10, 2 + Math.random()*4);
+  })
+};
+const TILE = {hangar:4, door:4, office:4, roof:6};   // metres per texture repeat
+function texMat(k){
+  return new Cesium.MaterialAppearance({flat:false, faceForward:true, translucent:false,
+    material:Cesium.Material.fromType('Image', {image:TEX[k].toDataURL('image/png'), repeat:new Cesium.Cartesian2(1, 1)})});
+}
+// One geometry per material, built from quads and triangles in the local east/north frame, then placed on the field.
+function Mesh(){ this.p = []; this.n = []; this.st = []; this.i = []; }
+Mesh.prototype.quad = function(a, b, c, d, nrm, uv){   // a b c d counter-clockwise from outside; uv = [[u,v]x4]
+  const k = this.p.length/3; for (const [v, t] of [[a, uv[0]], [b, uv[1]], [c, uv[2]], [d, uv[3]]]){ this.p.push(...v); this.n.push(...nrm); this.st.push(...t); }
+  this.i.push(k, k+1, k+2, k, k+2, k+3);
+};
+Mesh.prototype.tri = function(a, b, c, nrm, uv){ const k = this.p.length/3; for (const [v, t] of [[a, uv[0]], [b, uv[1]], [c, uv[2]]]){ this.p.push(...v); this.n.push(...nrm); this.st.push(...t); } this.i.push(k, k+1, k+2); };
+const ENU = Cesium.Transforms.eastNorthUpToFixedFrame(cart(FIELD.lat, FIELD.lon, 0));
+Mesh.prototype.geometry = function(){
+  if (!this.i.length) return null;
+  const P = new Float64Array(this.p.length), N = new Float32Array(this.n.length), v = new Cesium.Cartesian3(), m3 = Cesium.Matrix4.getMatrix3(ENU, new Cesium.Matrix3());
+  for (let k = 0; k < this.p.length; k += 3){
+    // the field is small enough to treat as flat, but drop points with the earth's curve so far corners sit on the ground
+    const x = this.p[k], y = this.p[k+1], z = this.p[k+2] - (x*x + y*y)/(2*6371000);
+    Cesium.Matrix4.multiplyByPoint(ENU, Cesium.Cartesian3.fromElements(x, y, z, v), v); P[k] = v.x; P[k+1] = v.y; P[k+2] = v.z;
+    Cesium.Matrix3.multiplyByVector(m3, Cesium.Cartesian3.fromElements(this.n[k], this.n[k+1], this.n[k+2], v), v); Cesium.Cartesian3.normalize(v, v); N[k] = v.x; N[k+1] = v.y; N[k+2] = v.z;
+  }
+  return new Cesium.Geometry({attributes:{
+      position:new Cesium.GeometryAttribute({componentDatatype:Cesium.ComponentDatatype.DOUBLE, componentsPerAttribute:3, values:P}),
+      normal:new Cesium.GeometryAttribute({componentDatatype:Cesium.ComponentDatatype.FLOAT, componentsPerAttribute:3, values:N}),
+      st:new Cesium.GeometryAttribute({componentDatatype:Cesium.ComponentDatatype.FLOAT, componentsPerAttribute:2, values:new Float32Array(this.st)})},
+    indices:new Uint32Array(this.i), primitiveType:Cesium.PrimitiveType.TRIANGLES, boundingSphere:Cesium.BoundingSphere.fromVertices(P)});
+};
+// simplify a footprint: drop the closing point and near-collinear points
+function cleanRing(r){
+  let p = r.slice(); if (p.length > 2 && Math.hypot(p[0][0] - p.at(-1)[0], p[0][1] - p.at(-1)[1]) < 0.05) p.pop();
+  for (let changed = true; changed && p.length > 3;){ changed = false;
+    for (let i = 0; i < p.length; i++){ const a = p[(i - 1 + p.length) % p.length], b = p[i], c = p[(i + 1) % p.length];
+      const cr = Math.abs((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])), L = Math.hypot(c[0]-a[0], c[1]-a[1]);
+      if (cr / Math.max(L, 0.01) < 0.35){ p.splice(i, 1); changed = true; break; } } }
+  let area = 0; for (let i = 0; i < p.length; i++){ const [x0, y0] = p[i], [x1, y1] = p[(i + 1) % p.length]; area += x0*y1 - x1*y0; }
+  if (area < 0) p.reverse();                     // counter-clockwise
+  return {p, area:Math.abs(area)/2};
+}
+const SOLIDS = [];   // footprints for walking collisions
+function buildBuildings(list){
+  const M = {hangar:new Mesh(), door:new Mesh(), office:new Mesh(), roof:new Mesh()};
+  for (const b of list){
+    const {p, area} = cleanRing(b.r.map(([la, lo]) => toXY(la/1e6, lo/1e6))); if (p.length < 3 || area < 12) continue;
+    const H = Math.max(2.6, b.h/10);
+    // long, narrow 'other' buildings here are metal storage rows (the self-storage by the field): give them metal and doors
+    const ex = p.map((q, i) => Math.hypot(p[(i+1)%p.length][0] - q[0], p[(i+1)%p.length][1] - q[1])), thin = p.length === 4 && Math.max(...ex)/Math.min(...ex) > 3.5;
+    const kind = b.k === 'o' && !thin ? 'office' : 'hangar';
+    SOLIDS.push(p);
+    // a simple box gets a shallow gable roof along its long side, the way most metal hangars are built
+    let gable = null;
+    if (p.length === 4){
+      const e = [0, 1, 2, 3].map(i => Math.hypot(p[(i+1)%4][0] - p[i][0], p[(i+1)%4][1] - p[i][1]));
+      const long = e[0] + e[2] >= e[1] + e[3] ? 0 : 1, span = (e[1 - long] + e[3 - long])/2, rise = Math.min(2.2, span/2*Math.tan(10*D2R));
+      gable = {long, rise};
+    }
+    const eave = gable ? Math.max(2.4, H - gable.rise*0.5) : H;
+    // doors: the long wall(s) that face the nearest pavement (the side facing the runway on this field), else plain siding
+    // hangar doors go on the long walls (Baker's T-hangar rows have doors on both sides)
+    const lens = p.map((q, i) => Math.hypot(p[(i+1)%p.length][0] - q[0], p[(i+1)%p.length][1] - q[1])), maxL = Math.max(...lens);
+    for (let i = 0; i < p.length; i++){
+      const a = p[i], c = p[(i + 1) % p.length], L = lens[i]; if (L < 0.2) continue;
+      const nrm = [(c[1] - a[1])/L, -(c[0] - a[0])/L, 0];   // outward, since the ring runs counter-clockwise
+      const mat = kind === 'office' ? 'office' : (L > 8 && L >= maxL*0.6 ? 'door' : 'hangar'), T = TILE[mat];
+      const u1 = L/T, v1 = eave/T;
+      M[mat].quad([a[0], a[1], -0.3], [c[0], c[1], -0.3], [c[0], c[1], eave], [a[0], a[1], eave], nrm, [[0, 0], [u1, 0], [u1, v1], [0, v1]]);
+      if (mat === 'door'){   // a strip of siding above the door header
+        const top = eave + 0.01; M.hangar.quad([a[0], a[1], eave*0.86], [c[0], c[1], eave*0.86], [c[0], c[1], top], [a[0], a[1], top], [nrm[0]*1.001, nrm[1]*1.001, 0], [[0, 0], [L/4, 0], [L/4, eave*0.14/4], [0, eave*0.14/4]]);
+      }
+    }
+    if (gable){
+      const L = gable.long, q = i => p[(L + i) % 4];   // q0-q1 long side, q2-q3 the other long side
+      const m0 = [(q(0)[0] + q(3)[0])/2, (q(0)[1] + q(3)[1])/2], m1 = [(q(1)[0] + q(2)[0])/2, (q(1)[1] + q(2)[1])/2], top = eave + gable.rise;
+      const roofSide = (a, b, r0, r1) => {   // slope from eave a-b up to ridge r1-r0
+        const ux = b[0]-a[0], uy = b[1]-a[1], vx = r0[0]-a[0], vy = r0[1]-a[1], vz = gable.rise;
+        let n = [uy*vz - 0*vy, 0*vx - ux*vz, ux*vy - uy*vx]; const nl = Math.hypot(...n); n = n.map(x => x/nl); if (n[2] < 0) n = n.map(x => -x);
+        const Lr = Math.hypot(ux, uy)/TILE.roof, Wr = Math.hypot(vx, vy, vz)/TILE.roof;
+        M.roof.quad([a[0], a[1], eave], [b[0], b[1], eave], [r1[0], r1[1], top], [r0[0], r0[1], top], n, [[0, 0], [Lr, 0], [Lr, Wr], [0, Wr]]);
+      };
+      roofSide(q(0), q(1), m0, m1); roofSide(q(2), q(3), m1, m0);
+      // gable-end triangles in the wall material
+      for (const [a, b, m] of [[q(1), q(2), m1], [q(3), q(0), m0]]){
+        const Lw = Math.hypot(b[0]-a[0], b[1]-a[1]), n = [(b[1]-a[1])/Lw, -(b[0]-a[0])/Lw, 0], mk = kind === 'office' ? 'office' : 'hangar', T = TILE[mk];
+        M[mk].tri([a[0], a[1], eave], [b[0], b[1], eave], [m[0], m[1], top], n, [[0, eave/T], [Lw/T, eave/T], [Lw/2/T, top/T]]);
+      }
+    } else {
+      // flat roof, triangulated
+      const flat = p.map(q => new Cesium.Cartesian2(q[0], q[1])), tris = Cesium.PolygonPipeline.triangulate(flat);
+      for (let t = 0; t < tris.length; t += 3){ const A = p[tris[t]], B = p[tris[t+1]], C = p[tris[t+2]];
+        M.roof.tri([A[0], A[1], H], [B[0], B[1], H], [C[0], C[1], H], [0, 0, 1], [[A[0]/6, A[1]/6], [B[0]/6, B[1]/6], [C[0]/6, C[1]/6]]); }
+    }
+  }
+  for (const k in M){ const g = M[k].geometry(); if (!g) continue;
+    scene.primitives.add(new Cesium.Primitive({geometryInstances:new Cesium.GeometryInstance({geometry:g}), appearance:texMat(k), asynchronous:false, shadows:Cesium.ShadowMode.DISABLED})); }
+}
+
+/* ===================== RUNWAY LIGHTS ===================== */
+const LIGHTS = scene.primitives.add(new Cesium.PointPrimitiveCollection());
+const LCOL = {edge:Cesium.Color.fromCssColorString('#fff2cf'), green:Cesium.Color.fromCssColorString('#38ff6a'), red:Cesium.Color.fromCssColorString('#ff2b22'), white:Cesium.Color.WHITE};
+const reils = [], papis = [];
+function buildLights(){
+  const [ax, ay] = toXY(RWY.a.lat, RWY.a.lon), [bx, by] = toXY(RWY.b.lat, RWY.b.lon), L = Math.hypot(bx - ax, by - ay), ux = (bx - ax)/L, uy = (by - ay)/L, nx = -uy, ny = ux, hw = RWY.w/2 + 0.5;
+  const put = (s, o, col, size) => { const [la, lo] = toLL(ax + ux*s + nx*o, ay + uy*s + ny*o); return LIGHTS.add({position:cart(la, lo, 0.35), color:col, pixelSize:size, scaleByDistance:new Cesium.NearFarScalar(150, 1.3, 4000, 0.45), show:false}); };
+  for (let s = 0; s <= L + 0.1; s += L/Math.round(L/60)) for (const o of [-hw, hw]) put(s, o, LCOL.edge, 5);
+  for (const [s, dir] of [[0, 1], [L, -1]]){
+    for (let o = -hw; o <= hw + 0.01; o += RWY.w/5){ put(s - dir*0.6, o, LCOL.green, 5); put(s + dir*0.6, o, LCOL.red, 4); }   // green thresholds, red runway ends
+    for (const o of [-hw - 3, hw + 3]) reils.push(put(s - dir*3, o, LCOL.white, 9));                                         // REIL strobes
+    // 2-box PAPI on the left of each landing direction, 4.00 deg glide path
+    const left = dir > 0 ? -1 : 1, s0 = s + dir*230;   // runway 18 lands toward 36, so its PAPI sits near the 18 end
+    for (let k = 0; k < 2; k++){ const off = left*(hw + 15 + k*9); papis.push({p:put(s0, off, LCOL.white, 7), s:s0, o:off, k, gs:4}); }
+  }
+}
+function updateLights(night){
+  for (let i = 0; i < LIGHTS.length; i++) LIGHTS.get(i).show = night;
+  if (!night) return;
+  const flash = (performance.now() % 1000) < 90;
+  for (const r of reils) r.show = flash;
+  const cp = cam.positionCartographic, [cx, cy] = toXY(cp.latitude/D2R, cp.longitude/D2R);
+  for (const q of papis){
+    const pp = q.p.position, c = Cesium.Cartographic.fromCartesian(pp), [px, py] = toXY(c.latitude/D2R, c.longitude/D2R);
+    const ang = Math.atan2(cp.height - 0.35, Math.hypot(cx - px, cy - py))/D2R;
+    q.p.color = ang > q.gs + (q.k ? -0.25 : 0.25) ? LCOL.white : LCOL.red;   // both white = high, one of each = on path, both red = low
+  }
+}
+
+/* ===================== AIRCRAFT MODELS (same set as MEM Approach) ===================== */
+const MODEL_VER = '9';
+const FLEET = [
+  {re:/^MD11/,                 len:61, by:{FDX:'md11f_fdx', UPS:'md11f_ups'}, def:'md11f_fdx'},
+  {re:/^B77/,                  len:64, by:{FDX:'b777f_fdx'}, def:'b777f_fdx'},
+  {re:/^B74/,                  len:76, by:{GTI:'b748f_gti', CLX:'b748f_clx', CLU:'b748f_clx', ICV:'b748f_clx'}, def:'b748f_white'},   // 747-8F model; the shorter 747-400 and SP are scaled down
+  {re:/^B76/,                  len:55, by:{FDX:'b763_fdx', DAL:'b763_dal', UAL:'b763_ual', AAL:'b763_aal', UPS:'b763_ups'}, def:'b763_white'},
+  {re:/^(A30|A310)/,           len:54, by:{FDX:'b763_fdx', UPS:'b763_ups'}, def:'b763_white'},   // A300/A310: no web-ready model, the similar-size 767 stands in
+  {re:/^B75/,                  len:47, by:{FDX:'b752_fdx', UAL:'b752_ual'}, def:'b752_white'},
+  {re:/^(B73[0-7]|B37M)/,      len:34, by:{SWA:'b737_swa', DAL:'b737_dal', AAL:'b738_aal', UAL:'b738_ual'}, def:'b738_blank'},
+  {re:/^(B73[89]|B3[89]M|B3XM)/, len:40, by:{DAL:'b738_dal', AAL:'b738_aal', UAL:'b738_ual', SWA:'b737_swa'}, def:'b738_blank'},
+  {re:/^CRJ[12]/,              len:27, sc:0.925, by:{SKW:'crj2_dal', EDV:'crj2_dal', DAL:'crj2_dal'}, def:'crj2_blank'},
+  {re:/^CRJ/,                  len:36, by:{SKW:'crj9_skw', EDV:'crj9_skw', DAL:'crj9_skw', AAL:'crj9_aal', JIA:'crj9_aal', UAL:'crj9_ual', GJS:'crj9_ual', ASH:'crj9_ual'}, def:'crj9_blank'},
+  // Embraer ERJ-135/140/145 (one ERJ-145 model, scaled): Envoy = American Eagle, CommuteAir = United Express
+  {re:/^(E45X|E145|E14[05]|E135|E35L)/, len:30, by:{ENY:'erj145_eny', AAL:'erj145_eny', PDT:'erj145_eny', DAL:'erj145_dal', UAL:'erj145_ual', UCA:'erj145_ual', ASQ:'erj145_ual', JIA:'erj145_eny'}, def:'erj145_blank'},
+  {re:/^(E19|E29)/,            len:37, by:{}, def:'e190_blank'},
+  // Business jets and turboprops (FlightGear models; close relatives stand in where no model exists, scaled to length)
+  {re:/^(CL60|CL30|CL35)/,                         len:21, by:{}, def:'cl60'},
+  {re:/^(GLF[456]|GA[5-8]C|GLEX|GL[5-7]T)/,       len:30, by:{}, def:'glf5'},
+  {re:/^(C750|C680|C68A|C700)/,                   len:22, by:{}, def:'c750'},
+  {re:/^(C5[0-6]|C25|C510|C501|LJ|E50P|E55P|HDJT|PRM1|H25)/, len:15, by:{}, def:'c550'},
+  {re:/^(FA[1-8]|F900|F2TH)/,                     len:19, by:{}, def:'fa50'},
+  {re:/^(SW[2-5]|B190)/,         len:18, by:{}, def:'b190_white'},   // Metroliner and Beech 1900: the FlightGear 1900D (no free Metroliner model exists)
+  {re:/^(BE20|BE30|B350|BE9L|BE9T|BE10)/,    len:14, by:{}, def:'be20'},
+  {re:/^(PC12|TBM[789])/,                         len:14, by:{}, def:'pc12'},
+  // helicopters: Airbus EC130 (H130) model, scaled for the other common types (medevac, news, police, tours)
+  {re:/^(EC[0-9]{2}|AS[0-9]{2}|H1[0-9]{2}|H[0-9]{2}|B06|B47|B4[0-9]{2}|B505|R22|R44|R66|A1[0-9]{2}|AW[0-9]{2,3}|S76|S92|UH1|BK17|EH10|NH90|MD[0-9]{3})/, len:12.7, by:{}, def:'ec130'},   // TBM 700-960: no free model, PC-12 scaled to TBM size stands in
+  {re:/^AT[4-7]/,              len:27, by:{FDX:'atr72f_fdx'}, def:'atr72f_fdx'},
+  // Airbus A319/A320/A321 (one A320 model, stretched or shrunk to each length)
+  {re:/^A319|^A19N/,           len:34, sc:0.90, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual', AAY:'a320_aay'}, def:'a320_blank'},
+  {re:/^A320|^A20N/,           len:38, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual', AAY:'a320_aay'}, def:'a320_blank'},
+  {re:/^A321|^A21N/,           len:45, sc:1.18, by:{AAL:'a320_aal', DAL:'a320_dal', UAL:'a320_ual', AAY:'a320_aay'}, def:'a320_blank'},
+  {re:/^B712/,                 len:38, by:{DAL:'b712_dal'}, def:'b712_dal'},
+  // General aviation singles (FlightGear models)
+  {re:/^(C15\d|C17\d)/,                               len:8.2, by:{}, def:'c172'},
+  {re:/^(C18|C20|C21|P210)/,                           len:8.5, by:{}, def:'c182'},
+  {re:/^(PA32|P32|PA34|PA46|P46|BE5|BE55|BE58)/,       len:8.4, by:{}, def:'pa32'},
+  {re:/^(P28|PA28|PA44|BE33|BE35|BE36|M20|DA40|AA5)/,  len:7.2, by:{}, def:'pa28'},
+  {re:/^(SR2|S22T)/,                                   len:7.9, by:{}, def:'sr22'},
+  // Embraer 170/175 regional jets: Envoy flies as American Eagle, Mesa as United Express
+  {re:/^E17|^E75|^E70/,        len:31, by:{ENY:'e175_aal', AAL:'e175_aal', ASH:'e175_ual', UAL:'e175_ual', DAL:'e175_dal'}, def:'e175_blank'}
+];
+const TYPE_SCALE = {B741:0.93, B742:0.93, B743:0.93, B744:0.93, B74R:0.93, B74D:0.93, B74S:0.74, E140:0.955, E135:0.884, E35L:0.884, E190:1.012, E195:1.08, E290:1.01, E295:1.09,
+  GLF4:0.92, GLF6:1.04, GA5C:0.93, GA7C:1.15, GA8C:1.1, GLEX:1.04, GL7T:1.16,
+  C680:0.88, C68A:0.87, C700:1.02, C560:1.03, C56X:1.1, C501:0.92, C500:0.92, C525:0.9, C25B:1.08, C25C:1.13, C25M:0.9, C510:0.86,
+  LJ35:1.03, LJ40:1.23, LJ45:1.23, LJ60:1.24, LJ75:1.23, E50P:0.89, E55P:1.1, HDJT:0.9, PRM1:0.97, H25B:1.08, H25C:1.08,
+  FA50:0.975, FA10:0.73, FA20:0.9, F900:1.06, F2TH:1.06, FA7X:1.22, FA8X:1.29, FA6X:1.35,
+  EC20:0.72, EC30:1, H130:1, AS50:0.95, AS55:0.97, H125:0.95, EC35:0.95, H135:0.95, EC45:1.04, H145:1.04, B06:0.95, B407:1.0, B427:1.0, B429:1.0, B412:1.35, B505:0.9, R22:0.68, R44:0.73, R66:0.8, A109:1.0, A119:1.0, A139:1.3, AW09:0.95, S76:1.3, S92:1.36, H60:1.55, UH1:1.37, BK17:1.02, MD52:0.75, MD60:0.75, MD90:0.9, EH10:1.8,
+  CRJ7:0.89, CRJ9:1, CRJX:1.08,
+  BE20:0.95, BE9L:0.77, BE9T:0.8, BE10:0.87, B190:0.98, TBM7:0.74, TBM8:0.745, TBM9:0.745};
+const ANCH = {"b190_white":{"l":[8.67,2.24,0.9],"r":[-8.67,2.24,0.9],"t":[-0.0,2.76,-7.65],"b":[0.0,3.68,3.45],"n":[0.0,1.67,8.87],"u":[-0.01,0.95,-0.99]},"b748f_clx":{"l":[34.2,7.92,-16.29],"r":[-34.2,7.92,-16.29],"t":[-0.0,8.78,-36.04],"b":[-0.0,10.29,-9.44],"n":[-0.0,6.09,38.28],"u":[-0.0,2.62,-7.24]},"b748f_gti":{"l":[34.2,7.92,-16.29],"r":[-34.2,7.92,-16.29],"t":[-0.0,8.78,-36.04],"b":[-0.0,10.29,-9.44],"n":[-0.0,6.09,38.28],"u":[-0.0,2.62,-7.24]},"b748f_white":{"l":[34.2,7.92,-16.29],"r":[-34.2,7.92,-16.29],"t":[-0.0,8.78,-36.04],"b":[-0.0,10.29,-9.44],"n":[-0.0,6.09,38.28],"u":[-0.0,2.62,-7.24]},"a320_aal":{"l":[17.02,4.72,-3.54],"r":[-17.02,4.72,-3.54],"t":[-0.15,5.1,-18.79],"b":[-0.0,6.0,-7.5],"n":[-0.0,3.32,18.79],"u":[-0.47,1.51,0.5]},"a320_aay":{"l":[17.02,4.72,-3.54],"r":[-17.02,4.72,-3.54],"t":[-0.15,5.1,-18.79],"b":[-0.0,6.0,-7.5],"n":[-0.0,3.32,18.79],"u":[-0.47,1.51,0.5]},"a320_blank":{"l":[17.02,4.72,-3.54],"r":[-17.02,4.72,-3.54],"t":[-0.15,5.1,-18.79],"b":[-0.0,6.0,-7.5],"n":[-0.0,3.32,18.79],"u":[-0.47,1.51,0.5]},"a320_dal":{"l":[17.02,4.72,-3.54],"r":[-17.02,4.72,-3.54],"t":[-0.15,5.1,-18.79],"b":[-0.0,6.0,-7.5],"n":[-0.0,3.32,18.79],"u":[-0.47,1.51,0.5]},"a320_ual":{"l":[17.02,4.72,-3.54],"r":[-17.02,4.72,-3.54],"t":[-0.15,5.1,-18.79],"b":[-0.0,6.0,-7.5],"n":[-0.0,3.32,18.79],"u":[-0.47,1.51,0.5]},"atr72f_fdx":{"l":[13.48,3.77,1.06],"r":[-13.48,3.77,1.06],"t":[-0.01,3.25,-13.02],"b":[0.0,3.9,1.81],"n":[0.0,1.78,13.69],"u":[-0.0,0.65,0.42]},"b712_dal":{"l":[14.21,2.37,-4.76],"r":[-14.21,2.37,-4.76],"t":[0.0,3.08,-15.29],"b":[0.0,4.69,-7.42],"n":[0.0,2.11,19.06],"u":[0.02,0.69,-1.99]},"b737_dal":{"l":[17.43,5.88,-5.85],"r":[-17.43,5.88,-5.85],"t":[-0.01,5.78,-17.24],"b":[0.02,6.18,-4.25],"n":[0.02,3.09,18.56],"u":[0.0,1.44,-2.25]},"b737_swa":{"l":[17.43,5.88,-5.85],"r":[-17.43,5.88,-5.85],"t":[-0.01,5.78,-17.24],"b":[0.02,6.18,-4.25],"n":[0.02,3.09,18.56],"u":[0.0,1.44,-2.25]},"b738_aal":{"l":[17.85,6.05,-5.41],"r":[-17.85,6.05,-5.41],"t":[0.0,4.93,-18.37],"b":[0.02,5.57,-7.41],"n":[0.02,3.09,19.71],"u":[0.0,1.44,-1.1]},"b738_blank":{"l":[17.85,6.05,-5.41],"r":[-17.85,6.05,-5.41],"t":[0.0,4.93,-18.37],"b":[0.02,5.57,-7.41],"n":[0.02,3.09,19.71],"u":[0.0,1.44,-1.1]},"b738_dal":{"l":[17.85,6.05,-5.41],"r":[-17.85,6.05,-5.41],"t":[0.0,4.93,-18.37],"b":[0.02,5.57,-7.41],"n":[0.02,3.09,19.71],"u":[0.0,1.44,-1.1]},"b738_ual":{"l":[17.85,6.05,-5.41],"r":[-17.85,6.05,-5.41],"t":[0.0,4.93,-18.37],"b":[0.02,5.57,-7.41],"n":[0.02,3.09,19.71],"u":[0.0,1.44,-1.1]},"b752_fdx":{"l":[18.6,4.69,-5.32],"r":[-18.6,4.69,-5.93],"t":[-0.09,5.02,-22.86],"b":[0.04,6.81,8.02],"n":[0.05,4.27,23.39],"u":[-0.01,2.19,1.66]},"b752_ual":{"l":[18.6,4.69,-5.32],"r":[-18.6,4.69,-5.93],"t":[-0.09,5.02,-22.86],"b":[0.04,6.81,8.02],"n":[0.05,4.27,23.39],"u":[-0.01,2.19,1.66]},"b752_white":{"l":[18.6,4.69,-5.32],"r":[-18.6,4.69,-5.93],"t":[-0.09,5.02,-22.86],"b":[0.04,6.81,8.02],"n":[0.05,4.27,23.39],"u":[-0.01,2.19,1.66]},"b763_aal":{"l":[23.15,5.62,-7.06],"r":[-23.15,5.62,-7.06],"t":[-0.0,5.62,-26.27],"b":[-0.0,7.44,-6.32],"n":[-0.0,3.92,27.37],"u":[-0.0,1.62,-6.83]},"b763_dal":{"l":[23.15,5.62,-7.06],"r":[-23.15,5.62,-7.06],"t":[-0.0,5.62,-26.27],"b":[-0.0,7.44,-6.32],"n":[-0.0,3.92,27.37],"u":[-0.0,1.62,-6.83]},"b763_fdx":{"l":[23.15,5.62,-7.06],"r":[-23.15,5.62,-7.06],"t":[-0.0,5.62,-26.27],"b":[-0.0,7.44,-6.32],"n":[-0.0,3.92,27.37],"u":[-0.0,1.62,-6.83]},"b763_ual":{"l":[23.15,5.62,-7.06],"r":[-23.15,5.62,-7.06],"t":[-0.0,5.62,-26.27],"b":[-0.0,7.44,-6.32],"n":[-0.0,3.92,27.37],"u":[-0.0,1.62,-6.83]},"b763_ups":{"l":[23.15,5.62,-7.06],"r":[-23.15,5.62,-7.06],"t":[-0.0,5.62,-26.27],"b":[-0.0,7.44,-6.32],"n":[-0.0,3.92,27.37],"u":[-0.0,1.62,-6.83]},"b763_white":{"l":[23.15,5.62,-7.06],"r":[-23.15,5.62,-7.06],"t":[-0.0,5.62,-26.27],"b":[-0.0,7.44,-6.32],"n":[-0.0,3.92,27.37],"u":[-0.0,1.62,-6.83]},"b777f_fdx":{"l":[32.4,7.52,-11.02],"r":[-32.4,7.52,-11.02],"t":[-0.02,7.74,-30.69],"b":[-0.01,9.2,-11.77],"n":[-0.0,5.11,32.22],"u":[-0.02,2.03,3.07]},"be20":{"l":[9.06,2.48,1.49],"r":[-9.06,2.48,1.49],"t":[-0.0,2.13,-5.68],"b":[0.0,2.92,-0.06],"n":[-0.0,1.45,7.07],"u":[0.0,0.87,0.3]},"c172":{"l":[5.66,1.95,1.83],"r":[-5.66,1.96,1.83],"t":[0.0,1.79,-3.73],"b":[0.33,2.38,0.83],"n":[-0.0,1.26,4.08],"u":[0.01,0.51,1.41]},"c182":{"l":[5.57,1.92,1.58],"r":[-5.57,1.92,1.58],"t":[-0.0,2.21,-3.79],"b":[-0.52,2.36,0.94],"n":[0.0,1.19,4.25],"u":[0.0,0.28,1.65]},"c550":{"l":[7.91,1.47,0.19],"r":[-7.91,1.47,0.19],"t":[0.0,2.01,-6.48],"b":[0.0,2.44,-1.98],"n":[0.0,1.04,7.18],"u":[0.0,0.71,-1.46]},"c750":{"l":[9.82,1.86,-3.97],"r":[-9.82,1.86,-3.97],"t":[-0.0,3.21,-6.98],"b":[-0.0,4.04,-4.18],"n":[-0.0,1.96,10.97],"u":[-0.1,0.87,2.64]},"cl60":{"l":[9.77,2.76,-2.52],"r":[-9.77,2.76,-2.52],"t":[-0.0,2.69,-8.88],"b":[0.0,3.98,2.76],"n":[-0.0,1.62,10.35],"u":[-0.0,0.79,3.32]},"crj2_blank":{"l":[11.48,3.27,-3.2],"r":[-11.45,3.27,-3.2],"t":[0.01,3.37,-12.23],"b":[0.0,4.27,2.09],"n":[0.01,1.74,14.35],"u":[0.01,0.91,-0.4]},"crj2_dal":{"l":[11.48,3.27,-3.2],"r":[-11.45,3.27,-3.2],"t":[0.01,3.37,-12.23],"b":[0.0,4.27,2.09],"n":[0.01,1.74,14.35],"u":[0.01,0.91,-0.4]},"crj9_aal":{"l":[11.95,3.15,-5.29],"r":[-11.95,3.15,-5.29],"t":[0.0,3.32,-15.66],"b":[-0.01,4.45,5.34],"n":[0.0,2.08,18.18],"u":[-0.09,0.99,-1.42]},"crj9_blank":{"l":[11.95,3.15,-5.29],"r":[-11.95,3.15,-5.29],"t":[0.0,3.32,-15.66],"b":[-0.01,4.45,5.34],"n":[0.0,2.08,18.18],"u":[-0.09,0.99,-1.42]},"crj9_skw":{"l":[11.95,3.15,-5.29],"r":[-11.95,3.15,-5.29],"t":[0.0,3.32,-15.66],"b":[-0.01,4.45,5.34],"n":[0.0,2.08,18.18],"u":[-0.09,0.99,-1.42]},"crj9_ual":{"l":[11.95,3.15,-5.29],"r":[-11.95,3.15,-5.29],"t":[0.0,3.32,-15.66],"b":[-0.01,4.45,5.34],"n":[0.0,2.08,18.18],"u":[-0.09,0.99,-1.42]},"e175_aal":{"l":[12.78,4.74,-3.47],"r":[-12.78,4.74,-3.47],"t":[-0.17,4.01,-15.41],"b":[-0.01,4.94,-4.45],"n":[-0.0,2.14,15.41],"u":[-0.01,0.91,3.53]},"e175_blank":{"l":[12.78,4.74,-3.47],"r":[-12.78,4.74,-3.47],"t":[-0.17,4.01,-15.41],"b":[-0.01,4.94,-4.45],"n":[-0.0,2.14,15.41],"u":[-0.01,0.91,3.53]},"e175_dal":{"l":[12.78,4.74,-3.47],"r":[-12.78,4.74,-3.47],"t":[-0.17,4.01,-15.41],"b":[-0.01,4.94,-4.45],"n":[-0.0,2.14,15.41],"u":[-0.01,0.91,3.53]},"e175_ual":{"l":[12.78,4.74,-3.47],"r":[-12.78,4.74,-3.47],"t":[-0.17,4.01,-15.41],"b":[-0.01,4.94,-4.45],"n":[-0.0,2.14,15.41],"u":[-0.01,0.91,3.53]},"e190_blank":{"l":[14.1,4.79,-3.54],"r":[-14.1,4.79,-3.54],"t":[-0.17,4.05,-17.91],"b":[-0.0,4.88,-0.11],"n":[-0.0,2.18,17.91],"u":[-0.01,0.96,4.03]},"ec130":{"l":[1.34,0.24,1.3],"r":[-1.36,0.24,1.3],"t":[-0.0,1.95,-6.37],"b":[-0.02,3.37,1.02],"n":[-0.02,2.98,6.37],"u":[-0.0,0.23,0.87]},"erj145_blank":{"l":[10.23,3.18,-3.48],"r":[-10.23,3.18,-3.48],"t":[-0.09,3.16,-12.94],"b":[-0.0,4.11,3.48],"n":[0.0,1.9,14.89],"u":[0.0,0.96,-0.18]},"erj145_dal":{"l":[10.23,3.18,-3.48],"r":[-10.23,3.18,-3.48],"t":[-0.09,3.16,-12.94],"b":[-0.0,4.11,3.48],"n":[0.0,1.9,14.89],"u":[0.0,0.96,-0.18]},"erj145_eny":{"l":[10.23,3.18,-3.48],"r":[-10.23,3.18,-3.48],"t":[-0.09,3.16,-12.94],"b":[-0.0,4.11,3.48],"n":[0.0,1.9,14.89],"u":[0.0,0.96,-0.18]},"erj145_ual":{"l":[10.23,3.18,-3.48],"r":[-10.23,3.18,-3.48],"t":[-0.09,3.16,-12.94],"b":[-0.0,4.11,3.48],"n":[0.0,1.9,14.89],"u":[0.0,0.96,-0.18]},"fa50":{"l":[9.86,3.18,-3.69],"r":[-9.86,3.18,-3.69],"t":[-0.24,2.53,-8.07],"b":[0.0,4.2,-2.55],"n":[0.0,1.65,9.5],"u":[0.0,0.96,-1.06]},"glf5":{"l":[15.8,3.54,-6.0],"r":[-15.8,3.54,-6.0],"t":[0.0,3.04,-11.5],"b":[0.0,4.23,-5.41],"n":[0.0,2.23,14.59],"u":[0.0,1.13,-1.55]},"md11f_fdx":{"l":[25.94,7.66,-14.36],"r":[-25.94,7.66,-14.36],"t":[-0.13,9.15,-28.63],"b":[-0.0,9.12,0.36],"n":[-0.0,5.41,30.8],"u":[-0.42,2.15,-3.73]},"md11f_ups":{"l":[25.94,7.66,-14.36],"r":[-25.94,7.66,-14.36],"t":[-0.13,9.15,-28.63],"b":[-0.0,9.12,0.36],"n":[-0.0,5.41,30.8],"u":[-0.42,2.15,-3.73]},"ops_truck":{"l":[1.01,0.9,-2.8],"r":[-1.01,0.9,-2.76],"t":[0.52,0.98,2.77],"b":[0.52,0.98,2.81],"n":[0.52,0.82,2.81],"u":[0.52,0.82,2.81]},"pa28":{"l":[5.19,1.18,0.78],"r":[-5.19,1.18,0.78],"t":[0.02,1.18,-3.32],"b":[0.0,2.01,0.59],"n":[0.02,1.07,3.49],"u":[-0.53,0.51,0.69]},"pa32":{"l":[4.94,1.52,0.94],"r":[-4.94,1.52,0.94],"t":[0.0,1.58,-4.17],"b":[-0.0,1.97,0.94],"n":[-0.0,1.18,4.19],"u":[-0.0,0.63,0.94]},"pc12":{"l":[8.11,2.09,0.85],"r":[-8.11,2.09,0.85],"t":[-0.0,1.96,-5.91],"b":[-0.01,3.08,-1.14],"n":[-0.01,1.71,7.2],"u":[-0.0,0.61,2.39]},"sr22":{"l":[5.79,1.25,0.7],"r":[-5.79,1.25,0.7],"t":[-0.0,1.24,-3.67],"b":[-0.0,2.39,-0.02],"n":[-0.0,1.24,3.96],"u":[-0.0,0.5,-0.23]}};
+const ac = new Map();
+let selected = null, QNH = 29.92;
+function modelFor(a){
+  const t = (a.type || '').toUpperCase(), f = FLEET.find(x => x.re.test(t)); if (!f) return {file:'c172', sc:1};
+  const op = (/^([A-Z]{3})\d/.exec(a.cs) || [])[1] || '';
+  return {file:f.by[op] || f.def, sc:TYPE_SCALE[t] || f.sc || 1};
+}
+function heightOf(a){   // metres above the field
+  if (a.ground) return 0;
+  return Math.max(0, (a.alt + (QNH - 29.92)*1000 - FIELD.elevFt)*0.3048);
+}
+const _hpr = new Cesium.HeadingPitchRoll(), _p = new Cesium.Cartesian3(), _E = new Cesium.Matrix4();
+function addAircraft(a){
+  const m = modelFor(a); a.uri = `/models/${m.file}.glb?v=${MODEL_VER}`; a.sc = m.sc; a.anch = ANCH[m.file] || ANCH.c172;
+  a.pos = new Cesium.Cartesian3(); a.ori = new Cesium.Quaternion();
+  a.entity = viewer.entities.add({
+    position:new Cesium.CallbackProperty(() => a.pos, false),
+    orientation:new Cesium.CallbackProperty(() => a.ori, false),
+    model:{uri:a.uri, scale:a.sc, minimumPixelSize:14, maximumScale:2000, shadows:Cesium.ShadowMode.DISABLED},
+    label:{text:new Cesium.CallbackProperty(() => a.tag, false), font:'600 12px "JetBrains Mono", monospace', fillColor:Cesium.Color.WHITE, outlineColor:Cesium.Color.BLACK, outlineWidth:3,
+      style:Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset:new Cesium.Cartesian2(0, -34), showBackground:true, backgroundColor:new Cesium.Color(0.08, 0.08, 0.1, 0.7),
+      distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0, 30000), scaleByDistance:new Cesium.NearFarScalar(300, 1, 8000, 0.7), disableDepthTestDistance:Number.POSITIVE_INFINITY}
+  });
+  a.entity._ac = a;
+  // position lights (red left, green right, white tail) and an anti-collision beacon, at the model's measured spots
+  a.lights = ['l', 'r', 't', 'b'].map(k => LIGHTS.add({color:{l:LCOL.red, r:LCOL.green, t:LCOL.white, b:LCOL.red}[k], pixelSize:k === 'b' ? 6 : 5, show:false}));
+  a.ux = a.x; a.uy = a.y; a.uh = heightOf(a); a.uhdg = a.trk;
+}
+function dropAircraft(a){ viewer.entities.remove(a.entity); for (const l of a.lights) LIGHTS.remove(l); ac.delete(a.hex); if (selected === a) select(null); }
+
+/* ===================== LIVE TRAFFIC ===================== */
+const FEEDS = [`/api/adsb/v2/point/${FIELD.lat}/${FIELD.lon}/${RADIUS_NM}`, `/api/adsbfi/api/v2/lat/${FIELD.lat}/lon/${FIELD.lon}/dist/${RADIUS_NM}`];
+let lastFeedOk = 0;
+async function poll(){
+  const got = await Promise.all(FEEDS.map(u => fetch(u, {cache:'no-store', signal:tmo(8000)}).then(r => r.ok ? r.json() : null).catch(() => null)));
+  const now = Date.now(), seen = new Map();
+  for (const j of got){ if (!j) continue; lastFeedOk = now;
+    for (const s of (j.ac || j.aircraft || [])){
+      if (s.lat == null || s.lon == null || (s.seen_pos ?? 0) > 30) continue;
+      const prev = seen.get(s.hex); if (prev && (prev.seen_pos ?? 99) <= (s.seen_pos ?? 99)) continue; seen.set(s.hex, s); } }
+  for (const [hex, s] of seen){
+    const ground = s.alt_baro === 'ground' || (s.alt_baro != null && +s.alt_baro - FIELD.elevFt < 60 && (s.gs ?? 0) < 45 && distNm(s.lat, s.lon, FIELD.lat, FIELD.lon) < 1.2);
+    let a = ac.get(hex), fresh = !a;
+    if (!a){ a = {hex}; ac.set(hex, a); }
+    const age = (s.seen_pos ?? 0)*1000;
+    Object.assign(a, {cs:(s.flight || s.r || hex).trim(), type:s.t || '', reg:s.r || '', ground, alt:ground ? FIELD.elevFt : +(s.alt_baro ?? s.alt_geom ?? FIELD.elevFt),
+      gs:+(s.gs ?? 0), trk:+(s.track ?? s.true_heading ?? a.trk ?? 0), vs:+(s.baro_rate ?? s.geom_rate ?? 0), t:now - age, seenAt:now});
+    [a.x, a.y] = toXY(s.lat, s.lon);
+    if (fresh) addAircraft(a);
+  }
+  for (const a of [...ac.values()]) if (now - a.seenAt > 60000) dropAircraft(a);
+  renderList();
+}
+// smooth motion between reports: run the last report forward at its speed and track, and glide the drawn position toward that
+function updateAircraft(dt){
+  const now = Date.now(), night = nightness() > 0.5;
+  for (const a of ac.values()){
+    const ahead = Math.min(20, (now - a.t)/1000), v = a.gs*0.5144;
+    const tx = a.x + Math.sin(a.trk*D2R)*v*ahead, ty = a.y + Math.cos(a.trk*D2R)*v*ahead, th = heightOf(a) + (a.ground ? 0 : a.vs*0.00508*Math.min(ahead, 8));
+    const k = 1 - Math.exp(-dt/0.9);
+    a.ux += (tx - a.ux)*k; a.uy += (ty - a.uy)*k; a.uh += (Math.max(0, th) - a.uh)*k;
+    let dh = ((a.trk - a.uhdg + 540) % 360) - 180; if (a.gs > 1) a.uhdg = (a.uhdg + dh*Math.min(1, dt*2) + 360) % 360;
+    const [la, lo] = toLL(a.ux, a.uy);
+    Cesium.Cartesian3.fromDegrees(lo, la, a.uh, undefined, a.pos);
+    const heli = /ec130/.test(a.uri);
+    _hpr.heading = (a.uhdg - 90)*D2R; _hpr.pitch = a.ground ? 0 : heli ? -Math.min(7, a.gs/18)*D2R : Math.max(-6, Math.min(12, Math.atan2(a.vs*0.00508, Math.max(30, v))/D2R + 2))*D2R; _hpr.roll = 0;
+    Cesium.Transforms.headingPitchRollQuaternion(a.pos, _hpr, undefined, undefined, a.ori);   // same convention as MEM Approach (models face +x after heading - 90)
+    a.tag = `${a.cs}${a.type ? ' · ' + a.type : ''}\n${a.ground ? (a.gs > 2 ? 'TAXI ' + Math.round(a.gs) + ' KT' : 'PARKED') : Math.round(a.alt + (QNH - 29.92)*1000).toLocaleString() + ' FT · ' + Math.round(a.gs) + ' KT'}`;
+    // lights follow the model: local model axes are x = left, y = up, z = forward
+    const showL = night && Date.now() - a.seenAt < 30000;
+    if (showL){
+      const E = Cesium.Transforms.eastNorthUpToFixedFrame(a.pos, undefined, _E), h = a.uhdg*D2R, fx = Math.sin(h), fy = Math.cos(h);
+      a.lights.forEach((l, i) => { const k2 = 'lrtb'[i], q = a.anch[k2]; if (!q){ l.show = false; return; }
+        // model axes: x = left, y = up, z = forward
+        const x = (-fy*q[0] + fx*q[2])*a.sc, y = (fx*q[0] + fy*q[2])*a.sc, z = q[1]*a.sc;
+        l.position = Cesium.Matrix4.multiplyByPoint(E, Cesium.Cartesian3.fromElements(x, y, z, _p), new Cesium.Cartesian3());
+        l.show = k2 !== 'b' || (performance.now() + a.hex.charCodeAt(0)*37) % 1200 < 120; });
+    } else for (const l of a.lights) l.show = false;
+  }
+}
+
+/* ===================== TRAFFIC LIST ===================== */
+function phase(a){
+  const d = distNm(...toLL(a.x, a.y), FIELD.lat, FIELD.lon);
+  if (a.ground) return a.gs > 2 ? 'Taxiing at 2M8' : 'Parked at 2M8';
+  const agl = a.alt + (QNH - 29.92)*1000 - FIELD.elevFt;
+  if (d < 3 && agl < 1500) return a.vs < -200 ? 'Arriving 2M8' : a.vs > 200 ? 'Departing 2M8' : 'In the pattern';
+  return `${d.toFixed(1)} NM · ${Math.round(agl + FIELD.elevFt).toLocaleString()} ft`;
+}
+function renderList(){
+  const list = [...ac.values()].map(a => ({a, d:distNm(...toLL(a.x, a.y), FIELD.lat, FIELD.lon)})).sort((p, q) => (q.a.ground - p.a.ground) || p.d - q.d);
+  $('lh').textContent = `TRAFFIC NEAR 2M8 · ${list.length}`;
+  $('rows').innerHTML = list.length ? list.map(({a}) => `<div class="row${a === selected ? ' sel' : ''}" data-hex="${esc(a.hex)}"><b>${esc(a.cs)}</b> ${esc(a.type)}<small>${esc(phase(a))}</small></div>`).join('')
+    : `<div class="empty">${Date.now() - lastFeedOk < 30000 ? 'No aircraft within ' + RADIUS_NM + ' NM right now. Ground traffic at 2M8 shows up once a receiver on the field is feeding.' : 'Connecting to the flight feeds…'}</div>`;
+}
+$('rows').onclick = e => { const r = e.target.closest('.row'); if (r) select(ac.get(r.dataset.hex)); };
+$('bList').onclick = () => { $('list').hidden = !$('list').hidden; $('bList').classList.toggle('on', !$('list').hidden); };
+$('bList').classList.add('on');
+function select(a){
+  selected = a || null; $('mFollow').disabled = !selected; renderList();
+  if (!selected && mode === 'follow') setMode('fly');
+}
+const pick = new Cesium.ScreenSpaceEventHandler(scene.canvas);
+pick.setInputAction(e => { if (mode === 'walk') return; const p = scene.pick(e.position); select(p && p.id && p.id._ac ? p.id._ac : null); if (selected && mode !== 'follow') setMode('follow'); }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+/* ===================== WEATHER (2M8 AWOS) ===================== */
+async function loadWx(){
+  try{
+    const r = await fetch('/api/iem/json/current.py?station=2M8&network=TN_ASOS', {cache:'no-store', signal:tmo(10000)}); if (!r.ok) throw 0;
+    const j = await r.json(), raw = findRaw(j); if (!raw) throw 0;
+    const alt = /\bA(\d{4})\b/.exec(raw); if (alt) QNH = +alt[1]/100;
+    const vis = /\s(\d+(?:\/\d+)?|\d+ \d\/\d)SM\b/.exec(raw), ceil = /\b(BKN|OVC|VV)(\d{3})/.exec(raw);
+    const v = vis ? eval(vis[1].replace(' ', '+')) : 10, c = ceil ? +ceil[2]*100 : 99999;
+    const cat = v < 1 || c < 500 ? ['LIFR', '#e05cff'] : v < 3 || c < 1000 ? ['IFR', '#ff5a4e'] : v <= 5 || c <= 3000 ? ['MVFR', '#58a6ff'] : ['VFR', '#5ee07a'];
+    $('wx').innerHTML = `<span class="cat" style="background:${cat[1]}">${cat[0]}</span>${esc(raw.replace(/^METAR\s+/, ''))}`;
+  }catch(e){ $('wx').textContent = 'Weather for 2M8 unavailable right now'; }
+}
+function findRaw(o){ if (typeof o === 'string') return /^(METAR |SPECI )?K?[A-Z0-9]{3,4} \d{6}Z/.test(o) ? o : null; if (o && typeof o === 'object') for (const v of Object.values(o)){ const r = findRaw(v); if (r) return r; } return null; }
+
+/* ===================== CAMERA MODES ===================== */
+let mode = 'fly';
+const WALK = {x:60, y:-170, hdg:90, pitch:0, keys:{}, joy:[0, 0], eye:1.7};   // starts on the main ramp, facing the runway
+function setMode(m){
+  if (m === 'follow' && !selected) return;
+  mode = m; for (const [id, k] of [['mFly', 'fly'], ['mWalk', 'walk'], ['mFollow', 'follow']]) $(id).classList.toggle('on', mode === k);
+  const ssc = scene.screenSpaceCameraController, walk = mode === 'walk';
+  ssc.enableInputs = mode === 'fly';
+  cam.lookAtTransform(Cesium.Matrix4.IDENTITY);
+  $('cross').hidden = !walk || LOW_POWER; $('joy').hidden = !(walk && LOW_POWER);
+  hint(walk ? (LOW_POWER ? 'Left stick to walk · drag anywhere else to look around' : 'Click to look with the mouse · W A S D to walk · Shift to run · Esc to stop')
+    : mode === 'follow' ? 'Following ' + selected.cs + ' · drag to look around it · pinch or scroll to zoom' : '');
+  if (walk){ const cp = cam.positionCartographic; if (cp.height < 120){ [WALK.x, WALK.y] = toXY(cp.latitude/D2R, cp.longitude/D2R); WALK.hdg = cam.heading/D2R; } WALK.pitch = 0; if (blocked(WALK.x, WALK.y)){ WALK.x = 60; WALK.y = -170; } }
+  if (!walk && document.pointerLockElement) document.exitPointerLock();
+  if (mode === 'fly' && m === 'fly') home(false);
+  FOLLOW.range = null;
+}
+$('mFly').onclick = () => setMode('fly'); $('mWalk').onclick = () => setMode('walk'); $('mFollow').onclick = () => setMode('follow');
+let hintT; function hint(t){ clearTimeout(hintT); $('hint').hidden = !t; $('hint').textContent = t || ''; if (t) hintT = setTimeout(() => $('hint').hidden = true, 6000); }
+function home(instant){
+  const [la, lo] = toLL(-420, -700);
+  const o = {destination:cart(la, lo, 260), orientation:{heading:22*D2R, pitch:-24*D2R, roll:0}};
+  instant ? cam.setView(o) : cam.flyTo({...o, duration:1.6});
+}
+// walking: keyboard + mouse on computers, an on-screen stick and drag-to-look on touch screens
+addEventListener('keydown', e => { if (mode !== 'walk') return; WALK.keys[e.code] = true; if (e.code === 'Escape') setMode('fly'); });
+addEventListener('keyup', e => { WALK.keys[e.code] = false; });
+scene.canvas.addEventListener('click', () => { if (mode === 'walk' && !LOW_POWER && !document.pointerLockElement) scene.canvas.requestPointerLock?.(); });
+addEventListener('mousemove', e => { if (mode === 'walk' && document.pointerLockElement){ WALK.hdg = (WALK.hdg + e.movementX*0.15 + 360) % 360; WALK.pitch = Math.max(-80, Math.min(80, WALK.pitch - e.movementY*0.15)); } });
+{ let drag = null;   // touch / mouse drag to look while walking (without pointer lock)
+  scene.canvas.addEventListener('pointerdown', e => { if (mode === 'walk' && !document.pointerLockElement) drag = {x:e.clientX, y:e.clientY, id:e.pointerId}; });
+  addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; WALK.hdg = (WALK.hdg - (e.clientX - drag.x)*0.25 + 360) % 360; WALK.pitch = Math.max(-80, Math.min(80, WALK.pitch + (e.clientY - drag.y)*0.25)); drag.x = e.clientX; drag.y = e.clientY; });
+  addEventListener('pointerup', e => { if (drag && e.pointerId === drag.id) drag = null; });
+  const joy = $('joy'), knob = $('knob'); let jid = null;
+  const setJ = e => { const r = joy.getBoundingClientRect(), dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2), m = Math.min(1, Math.hypot(dx, dy)/50), a = Math.atan2(dy, dx);
+    WALK.joy = [Math.cos(a)*m, -Math.sin(a)*m]; knob.style.transform = `translate(${Math.cos(a)*m*40}px,${Math.sin(a)*m*40}px)`; };
+  joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); setJ(e); e.stopPropagation(); });
+  joy.addEventListener('pointermove', e => { if (e.pointerId === jid) setJ(e); });
+  const endJ = e => { if (e.pointerId !== jid) return; jid = null; WALK.joy = [0, 0]; knob.style.transform = ''; };
+  joy.addEventListener('pointerup', endJ); joy.addEventListener('pointercancel', endJ);
+}
+function inside(x, y, poly){ let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++){ const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi)*(y - yi)/(yj - yi) + xi) c = !c; } return c; }
+const blocked = (x, y) => SOLIDS.some(p => inside(x, y, p) || inside(x + 0.35, y, p) || inside(x - 0.35, y, p) || inside(x, y + 0.35, p) || inside(x, y - 0.35, p));
+function updateWalk(dt){
+  const k = WALK.keys, run = k.ShiftLeft || k.ShiftRight ? 5.5 : 1.6;
+  let f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + WALK.joy[1], s = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0) + WALK.joy[0];
+  if (k.ArrowLeft) WALK.hdg = (WALK.hdg - 70*dt + 360) % 360; if (k.ArrowRight) WALK.hdg = (WALK.hdg + 70*dt) % 360;
+  const mag = Math.hypot(f, s); if (mag > 1){ f /= mag; s /= mag; }
+  const h = WALK.hdg*D2R, dx = (Math.sin(h)*f + Math.cos(h)*s)*run*dt, dy = (Math.cos(h)*f - Math.sin(h)*s)*run*dt;
+  if (!blocked(WALK.x + dx, WALK.y + dy)){ WALK.x += dx; WALK.y += dy; }
+  else if (!blocked(WALK.x + dx, WALK.y)) WALK.x += dx; else if (!blocked(WALK.x, WALK.y + dy)) WALK.y += dy;   // slide along walls
+  const [la, lo] = toLL(WALK.x, WALK.y);
+  cam.setView({destination:cart(la, lo, WALK.eye), orientation:{heading:WALK.hdg*D2R, pitch:WALK.pitch*D2R, roll:0}});
+}
+const FOLLOW = {hdg:180, pitch:-12, range:null};
+{ let drag = null;
+  scene.canvas.addEventListener('pointerdown', e => { if (mode === 'follow') drag = {x:e.clientX, y:e.clientY, id:e.pointerId}; });
+  addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; FOLLOW.hdg += (e.clientX - drag.x)*0.3; FOLLOW.pitch = Math.max(-80, Math.min(10, FOLLOW.pitch - (e.clientY - drag.y)*0.3)); drag.x = e.clientX; drag.y = e.clientY; });
+  addEventListener('pointerup', e => { if (drag && e.pointerId === drag.id) drag = null; });
+  scene.canvas.addEventListener('wheel', e => { if (mode === 'follow' && FOLLOW.range){ FOLLOW.range = Math.max(8, Math.min(3000, FOLLOW.range*Math.exp(e.deltaY*0.001))); e.preventDefault(); } }, {passive:false});
+  let pinch = null;
+  scene.canvas.addEventListener('touchmove', e => { if (mode !== 'follow' || e.touches.length !== 2 || !FOLLOW.range) return; const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (pinch) FOLLOW.range = Math.max(8, Math.min(3000, FOLLOW.range*pinch/d)); pinch = d; }, {passive:true});
+  scene.canvas.addEventListener('touchend', () => pinch = null);
+}
+function updateFollow(){
+  const a = selected; if (!a || !a.pos) return;
+  if (!FOLLOW.range) FOLLOW.range = 30*a.sc + (a.ground ? 12 : 40);
+  cam.lookAt(a.pos, new Cesium.HeadingPitchRange((a.uhdg + FOLLOW.hdg)*D2R, FOLLOW.pitch*D2R, FOLLOW.range));
+}
+
+/* ===================== START ===================== */
+let lastT = performance.now();
+scene.preUpdate.addEventListener(() => {
+  const t = performance.now(), dt = Math.min(0.1, (t - lastT)/1000); lastT = t;
+  updateAircraft(dt);
+  if (mode === 'walk') updateWalk(dt); else if (mode === 'follow') updateFollow();
+  updateLights(nightness() > 0.45);
+});
+home(true);
+buildLights();
+fetch('/2m8-data.json?v=1').then(r => r.json()).then(j => { buildBuildings(j.b); $('ldTxt').textContent = 'Ready'; })
+  .catch(() => { $('ldTxt').textContent = 'Couldn\'t load the buildings'; })
+  .finally(() => { setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); }, 600); });
+applyLight();
+loadWx(); setInterval(loadWx, 5*60000);
+poll(); setInterval(() => { if (!document.hidden) poll(); }, 3000);
+setInterval(renderList, 5000);
+</script>
+</body>
+</html>
