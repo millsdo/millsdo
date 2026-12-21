@@ -2947,7 +2947,7 @@ new MutationObserver(listLabel).observe($('panel'), {attributes:true, attributeF
 setTimeout(listLabel, 500);
 setInterval(listLabel, 3000);
 /* ===================== WEATHER (METAR / TAF) ===================== */
-// KMEM/KNQA/KAWM/KFYE from aviationweather.gov; the AWOS at 2M8, M01 and KOLV via Iowa State's mesonet.
+// KMEM/KNQA/KOLV/KAWM/KFYE from aviationweather.gov; the AWOS at 2M8 and M01 via Iowa State's mesonet (nearest METAR if that's down).
 const WX_SRC = {KMEM:'awc', KNQA:'awc', '2M8':'iem', M01:'iem', KOLV:'awc', KAWM:'awc', KFYE:'awc'};
 const IEM_STN = {KOLV:['OLV', 'MS_ASOS']};   // Mississippi network; the others are in Tennessee's
 const TAF_STATIONS = ['KMEM'];
