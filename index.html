@@ -835,6 +835,32 @@ function sunElevDeg(){
 var WX = {dim:1, light:1, k:0, max:0, rain:0, snow:0, clouds:null, key:''};
 // painted taxiway centerlines: the lines are drawn unlit, so dim them with the daylight or they glow at night
 var TAXI_LINES = null, taxiShade = -1, DAYK = 1;
+// Taxiway centerlines are draped onto the 3D scenery itself (Google tiles or terrain), so they sit on the pavement
+// instead of floating at a guessed ground height. Each ~120 m piece is its own instance so it can fade on its own.
+class TaxiPaint {
+  constructor(){ this.pieces = []; this.prim = null; this._show = true; }
+  get length(){ return this.pieces.length; }
+  get(i){ return this.pieces[i]; }
+  add(positions, mid){ const p = {id:'tx' + this.pieces.length, positions, _mid:mid, _n:-1}; this.pieces.push(p); return p; }
+  get show(){ return this._show; }
+  set show(v){ this._show = v; if (this.prim) this.prim.show = v; }
+  build(color){
+    if (this.prim || !this.pieces.length) return;
+    const ca = Cesium.ColorGeometryInstanceAttribute.fromColor(color);
+    this.prim = scene.groundPrimitives.add(new Cesium.GroundPolylinePrimitive({
+      geometryInstances:this.pieces.map(p => new Cesium.GeometryInstance({id:p.id, geometry:new Cesium.GroundPolylineGeometry({positions:p.positions, width:1.5}),
+        attributes:{color:ca, show:new Cesium.ShowGeometryInstanceAttribute(true)}})),
+      appearance:new Cesium.PolylineColorAppearance({translucent:true}), classificationType:Cesium.ClassificationType.BOTH, asynchronous:true}));
+    this.prim.show = this._show;
+  }
+  ready(){ return !!(this.prim && this.prim.ready); }
+  paint(p, color, show){
+    const a = this.prim.getGeometryInstanceAttributes(p.id); if (!a) return false;
+    a.show = Cesium.ShowGeometryInstanceAttribute.toValue(show, a.show);
+    if (show) a.color = Cesium.ColorGeometryInstanceAttribute.toValue(color, a.color);
+    return true;
+  }
+}
 // they're a fixed pixel width, so from far out they'd merge into a solid yellow web: fade them with distance
 var taxiFar = 1, taxiL = 1;
 function shadeTaxiLines(L){
@@ -849,20 +875,19 @@ var TAXI_BASE = [0.88, 0.74, 0.32, 0.58];
 // like real paint does, instead of stacking into bright stripes.
 const _taxiEye = new Cesium.Cartesian3();
 function taxiNear(){
-  if (!TAXI_LINES || !TAXI_LINES.show) return;
-  const eye = cam.positionWC, B = TAXI_BASE, wide = taxiFar > 0.6 ? 1.4 : 1, zoomed = (cam.frustum.fov || 1.05) < 0.6;
+  if (!TAXI_LINES || !TAXI_LINES.show || !TAXI_LINES.ready()) return;
+  const eye = cam.positionWC, B = TAXI_BASE, zoomed = (cam.frustum.fov || 1.05) < 0.6;
   const cg = cam.positionCartographic, eyeH = cg.height - groundAt(cg.latitude/D2R, cg.longitude/D2R);
   for (let i = 0; i < TAXI_LINES.length; i++){
-    const pl = TAXI_LINES.get(i); if (!pl._mid) continue;
+    const pl = TAXI_LINES.get(i);
     const d = Cesium.Cartesian3.distance(eye, pl._mid);
     // Fade by how flat you're looking across the ground: from above (normal views) lines stay; from the tower or ground level
-    // far pieces seen at a shallow angle would stack into bright stripes and draw over hangars, so they fade out.
+    // far pieces seen at a shallow angle would stack into bright stripes, so they fade out.
     const ang = Math.asin(Math.min(1, Math.max(0, eyeH / Math.max(d, 1)))) / D2R;
     let n = d < 250 ? 1 : Math.max(0, Math.min(1, (ang - 1.5) / 6));
     if (zoomed) n *= 0.7;
-    n = Math.round(n * 10) / 10; if (n === pl._n) continue; pl._n = n;
-    pl.show = n > 0; if (!pl.show) continue;
-    pl.material.uniforms.color = new Cesium.Color(B[0], B[1], B[2], B[3] * n); pl.width = n > 0.6 ? wide : 1;
+    n = Math.round(n * 10) / 10; if (n === pl._n) continue;
+    if (TAXI_LINES.paint(pl, new Cesium.Color(B[0], B[1], B[2], B[3] * n), n > 0)) pl._n = n;
   }
 }
 function taxiFade(){   // full strength within about 1.5 km of the airport, faint by 6 km, gone past 14 km
@@ -1020,8 +1045,8 @@ async function loadOsm(){
     try{ const r = await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q),signal:tmo(60000)}); if (r.ok){ const j = await r.json(); if (Array.isArray(j.elements) && j.elements.length){ data = j; try{ localStorage.setItem(OSM_KEY, JSON.stringify({t:Date.now(), d:j})); }catch(e){} break; } } }catch(e){}
   }
   if (!data){ loadStep('map'); loadOsm.tries = (loadOsm.tries || 0) + 1; if (loadOsm.tries < 8) setTimeout(loadOsm, 15000 * loadOsm.tries); return; }
-  const taxiLines = TAXI_LINES = scene.primitives.add(new Cesium.PolylineCollection());
-  setTimeout(() => { taxiShade = -1; shadeTaxiLines(WX.light); }, 1500);
+  const taxiLines = TAXI_LINES = new TaxiPaint();
+  setTimeout(() => { taxiLines.build(new Cesium.Color(...TAXI_BASE)); taxiShade = -1; shadeTaxiLines(WX.light); }, 1500);
   if (!window.__taxiFadeIv) window.__taxiFadeIv = setInterval(taxiFade, 250);
   buildTaxiGraph(data.elements);
   setTimeout(() => { osmReady = true; snapLights(); }, 1500);
@@ -1041,8 +1066,7 @@ async function loadOsm(){
         const P = el.geometry.map(p=>Cesium.Cartesian3.fromDegrees(p.lon,p.lat,groundAt(p.lat,p.lon)+0.35));
         let seg = [P[0]], len = 0;
         const flush = () => { if (seg.length < 2) return; const mid = seg[Math.floor(seg.length/2)];
-          const pl = taxiLines.add({positions:seg, width:1.4, material:Cesium.Material.fromType('Color',{color:C('#e0bd52').withAlpha(0.5)})});
-          pl._mid = Cesium.Cartesian3.midpoint(seg[0], seg[seg.length-1], new Cesium.Cartesian3()); pl._n = -1; };
+          taxiLines.add(seg, Cesium.Cartesian3.midpoint(seg[0], seg[seg.length-1], new Cesium.Cartesian3())); };
         for (let i = 1; i < P.length; i++){ len += Cesium.Cartesian3.distance(P[i-1], P[i]); seg.push(P[i]); if (len > 120 && i < P.length-1){ flush(); seg = [P[i]]; len = 0; } }
         flush();
       }
