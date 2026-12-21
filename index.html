@@ -77,7 +77,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #live .s{color:var(--amb);font-weight:800}
 #live .s i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#3ddc6a;margin-right:6px}
 #live .s i.err{background:#ff4d4d}
-#clock{font-size:22px;font-weight:600}
+#clock{font-size:22px;font-weight:600;cursor:pointer;pointer-events:auto;user-select:none}
 #credit{font-size:10px;color:var(--dim);margin-top:4px}
 #credit a{color:var(--dim)}
 #globe canvas{touch-action:none}
@@ -428,7 +428,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   </div>
   <div id="live">
     <div class="s"><i id="dot"></i><span id="stxt">Connecting</span></div>
-    <div id="clock">--:--:-- <small>UTC</small></div>
+    <div id="clock" role="button" tabindex="0" title="Tap to switch between UTC and Memphis local time">--:--:-- <small>UTC</small></div>
     <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri <span id="ttCred" hidden>· Traffic: <a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> </span>· Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA) · Not for operational use</div>
   </div>
 </div>
@@ -2840,7 +2840,19 @@ document.addEventListener('keydown', e => {
   if (e.key==='t'||e.key==='T') towerView();
   if (towerLook && e.key.startsWith('Arrow')){ e.preventDefault(); const st = 3*cam.frustum.fov/Cesium.Math.PI_OVER_THREE; if (e.key==='ArrowLeft') towerLook.h=(towerLook.h-st+360)%360; if (e.key==='ArrowRight') towerLook.h=(towerLook.h+st)%360; if (e.key==='ArrowUp') towerLook.p=Math.min(TOWER_PMAX,towerLook.p+st); if (e.key==='ArrowDown') towerLook.p=Math.max(TOWER_PMIN,towerLook.p-st); applyTower(); }
 });
-setInterval(()=>{ $('clock').firstChild.textContent = new Date().toISOString().slice(11,19)+' '; },1000);
+// Clock: UTC (Zulu) by default; tap or click it to switch to Memphis local time (CST/CDT) and back. The choice is remembered.
+let clockLocal = false; try{ clockLocal = localStorage.getItem('memClock') === 'local'; }catch(e){}
+const LOCAL_FMT = new Intl.DateTimeFormat('en-US', {timeZone:'America/Chicago', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZoneName:'short'});
+function tickClock(){
+  const c = $('clock'), d = new Date();
+  if (!clockLocal){ c.firstChild.textContent = d.toISOString().slice(11,19) + ' '; c.lastElementChild.textContent = 'UTC'; return; }
+  const p = Object.fromEntries(LOCAL_FMT.formatToParts(d).map(x => [x.type, x.value]));
+  c.firstChild.textContent = `${p.hour}:${p.minute}:${p.second} `; c.lastElementChild.textContent = p.timeZoneName || 'CT';
+}
+function flipClock(){ clockLocal = !clockLocal; try{ localStorage.setItem('memClock', clockLocal ? 'local' : 'utc'); }catch(e){} tickClock(); }
+$('clock').addEventListener('click', flipClock);
+$('clock').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); flipClock(); } });
+tickClock(); setInterval(tickClock, 1000);
 // Phones: keep the top bar to two rows (lighting moves into Options), put the weather box just under it,
 // and show the flight list on first load so it's obvious where it is.
 { const L = document.createElement('label'); L.className = 'mlight'; L.textContent = 'Lighting';
