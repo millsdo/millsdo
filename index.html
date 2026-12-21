@@ -318,7 +318,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 </div>
 <div id="aptTip" hidden role="dialog"><b>Change the airport here</b>Tap the airport name in the top left corner to switch between KMEM, KNQA, 2M8, M01, KOLV, KAWM, KFYE or all area airports.<br><button id="aptTipOk">Got it</button></div>
 
-<div id="wx" hidden tabindex="0" role="button" aria-expanded="false" title="Tap for raw METAR and TAF"><div class="top" id="wxTop"></div><div class="more"><h4 id="wxMh">METAR</h4><pre id="wxRaw"></pre><h4 id="wxTh">TAF</h4><pre id="wxTaf"></pre><div class="note">Sources: aviationweather.gov (KMEM, KNQA, KAWM, KFYE, TAF) and Iowa Environmental Mesonet (2M8, M01, KOLV AWOS). Not for flight planning.</div></div></div>
+<div id="wx" hidden tabindex="0" role="button" aria-expanded="false" title="Tap for raw METAR and TAF"><div class="top" id="wxTop"></div><div class="more"><h4 id="wxMh">METAR</h4><pre id="wxRaw"></pre><h4 id="wxTh">TAF</h4><pre id="wxTaf"></pre><div class="note">Sources: aviationweather.gov (KMEM, KNQA, KOLV, KAWM, KFYE, TAF) and Iowa Environmental Mesonet (2M8, M01 AWOS). Not for flight planning.</div></div></div>
 
 <div id="toasts"></div><div id="bino"></div>
 <aside id="panel"><button id="phandle" aria-label="Show or hide the flight list"></button>
@@ -2967,8 +2967,11 @@ async function getMetar(id){
         const r = await fetch(`/api/iem/json/current.py?station=${encodeURIComponent(stn)}&network=${net}`, {cache:'no-store', signal:tmo(10000)});
         if (!r.ok) throw new Error('HTTP '+r.status); const raw = findRaw(await r.json()); if (raw) return raw; throw new Error('no METAR');
       }catch(e){
-        const r = await fetch(`/api/wx/metar?ids=${id}&format=json`, {cache:'no-store', signal:tmo(10000)});
-        if (!r.ok) throw e; const j = (await r.json())[0]; if (j && j.rawOb) return j.rawOb; throw e;
+        // aviationweather.gov for the same field, else Millington (KNQA), the nearest METAR, which the box labels as such
+        const r = await fetch(`/api/wx/metar?ids=${id},KNQA&format=json`, {cache:'no-store', signal:tmo(10000)});
+        if (!r.ok) throw e; const j = await r.json();
+        const own = j.find(x => x.icaoId === id), near = j.find(x => x.icaoId === 'KNQA');
+        if (own && own.rawOb) return own.rawOb; if (near && near.rawOb) return near.rawOb; throw e;
       }
     }
     const r = await fetch(`/api/wx/metar?ids=${id}&format=json`, {cache:'no-store', signal:tmo(10000)});
@@ -3022,11 +3025,12 @@ async function updateWx(){
     const o = parseMetar(raw), top = $('wxTop'); top.textContent = '';
     applyWeather(o, id);
     const cat = document.createElement('span'); cat.className = 'cat ' + o.cat; cat.textContent = o.cat;
-    const b = document.createElement('b'); b.textContent = id;
+    const stn = (/^(?:METAR |SPECI )?([A-Z0-9]{3,4}) /.exec(raw) || [])[1], other = stn && stn !== id && 'K' + stn !== id && stn !== 'K' + id;
+    const b = document.createElement('b'); b.textContent = other ? `${stn} (nearest, ${id} AWOS offline)` : id;
     const sum = document.createElement('span'); sum.textContent = wxSummary(o);
     top.append(cat, b, sum);
     if (/ AUTO /.test(raw) && WX_SRC[id] === 'iem'){ const n = document.createElement('span'); n.className = 'note'; n.textContent = 'AWOS'; top.append(n); }
-    $('wxMh').textContent = `METAR ${id}`; $('wxRaw').textContent = raw;
+    $('wxMh').textContent = `METAR ${other ? stn : id}`; $('wxRaw').textContent = raw;
     const tafId = TAF_STATIONS.includes(id) ? id : 'KMEM';
     const taf = await getTaf(tafId).catch(() => null);
     $('wxTh').textContent = `TAF ${tafId}${tafId !== id ? ' (nearest TAF)' : ''}`;
