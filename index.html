@@ -229,6 +229,19 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 #hub .nx{font-size:11px;margin-top:7px;color:#ddd} #hub .nx b{color:#ffb070}
 #hub .nt{font-size:10px;color:var(--dim);margin-top:5px}
 
+#bHelp{min-width:34px;padding-left:0;padding-right:0;font-weight:800}
+#help{position:fixed;inset:0;z-index:31;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px}
+#help[hidden]{display:none}
+#help .box{width:min(560px,100%);max-height:calc(100vh - 28px);overflow:auto;background:#17171c;border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+#help h3{margin:0 0 4px;font-size:18px} #help .sub{color:var(--dim);font-size:12px;margin-bottom:10px}
+#help .tabs{display:flex;gap:6px;margin:8px 0 10px} #help .tabs button{flex:1;padding:7px;border-radius:8px;border:1px solid var(--line);background:#25252c;color:var(--ink);font-weight:700;cursor:pointer}
+#help .tabs button.on{background:#f2c46b;color:#141414;border-color:#f2c46b}
+#help h4{margin:12px 0 5px;font:700 11px "JetBrains Mono",monospace;letter-spacing:.6px;color:#f2c46b}
+#help table{width:100%;border-collapse:collapse} #help td{padding:4px 0;vertical-align:top;border-bottom:1px solid rgba(255,255,255,.06)} #help td:first-child{width:42%;color:#fff;font-weight:600;padding-right:10px}
+#help kbd{font:600 11px "JetBrains Mono",monospace;background:#2a2a33;border:1px solid #3a3a44;border-bottom-width:2px;border-radius:5px;padding:1px 5px}
+#help .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+#help .foot{margin-top:12px;color:var(--dim);font-size:12px} #help .row{display:flex;justify-content:flex-end;margin-top:10px}
+#help .row button{padding:9px 16px;border-radius:9px;border:1px solid #f2c46b;background:#f2c46b;color:#141414;font-weight:800;cursor:pointer}
 #meAsk{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px}
 #meAsk[hidden]{display:none}
 #meAsk .box{max-width:420px;background:#17171c;border:1px solid var(--line);border-radius:14px;padding:18px 18px 14px;color:var(--ink);font:14px/1.45 system-ui,sans-serif}
@@ -286,6 +299,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   </select>
   <button id="bOpt" title="Display options" aria-expanded="false">Options</button>
   <button id="bList">Flights</button>
+  <button id="bHelp" title="How to use MEM Approach" aria-label="Help">?</button>
 </div>
 <div id="opts" hidden>
   <h4>DISPLAY OPTIONS</h4>
@@ -321,6 +335,72 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 </aside>
 
 <aside id="det" hidden aria-label="Flight details"></aside>
+<div id="help" hidden role="dialog" aria-modal="true" aria-labelledby="helpT"><div class="box">
+  <h3 id="helpT">How to use MEM Approach</h3>
+  <div class="sub">Live Memphis-area flights in 3D. Not for operational use.</div>
+  <div class="tabs"><button id="hTouch">Phone / tablet</button><button id="hMouse">Computer</button></div>
+  <div id="hT">
+    <h4>MOVING THE CAMERA</h4>
+    <table>
+      <tr><td>Move around</td><td>Drag with one finger</td></tr>
+      <tr><td>Zoom</td><td>Pinch in or out</td></tr>
+      <tr><td>Tilt</td><td>Drag up or down with two fingers</td></tr>
+      <tr><td>Turn</td><td>Twist with two fingers</td></tr>
+      <tr><td>Back to the airport</td><td>Overview (in the flight list)</td></tr>
+    </table>
+    <h4>IN THE TOWER</h4>
+    <table>
+      <tr><td>Look around</td><td>Drag with one finger</td></tr>
+      <tr><td>Binoculars zoom</td><td>Pinch</td></tr>
+    </table>
+  </div>
+  <div id="hM" hidden>
+    <h4>MOVING THE CAMERA</h4>
+    <table>
+      <tr><td>Move around</td><td>Left-click and drag</td></tr>
+      <tr><td>Zoom</td><td>Scroll wheel, or right-click and drag</td></tr>
+      <tr><td>Tilt and turn</td><td>Middle-click and drag, or <kbd>Ctrl</kbd> + left-drag</td></tr>
+      <tr><td>Back to the airport</td><td>Overview (in the flight list)</td></tr>
+    </table>
+    <h4>IN THE TOWER</h4>
+    <table>
+      <tr><td>Look around</td><td>Drag, or the arrow keys</td></tr>
+      <tr><td>Binoculars zoom</td><td>Scroll wheel, or <kbd>+</kbd> and <kbd>-</kbd></td></tr>
+    </table>
+    <h4>KEYBOARD</h4>
+    <table>
+      <tr><td><kbd>T</kbd></td><td>Tower view</td></tr>
+      <tr><td><kbd>V</kbd></td><td>Next camera on the selected plane</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Stop following the plane</td></tr>
+    </table>
+  </div>
+  <h4>FOLLOWING A PLANE</h4>
+  <table>
+    <tr><td>Pick a plane</td><td>Tap it on the map or in the flight list</td></tr>
+    <tr><td>Camera menu</td><td>Orbit, Chase, Wingman, Cockpit or Tower (bottom of the screen)</td></tr>
+    <tr><td>Stop following</td><td>The × button</td></tr>
+  </table>
+  <h4>BUTTONS</h4>
+  <table>
+    <tr><td>Airport name</td><td>Switch between KMEM, KNQA, 2M8, M01, KOLV or the whole area</td></tr>
+    <tr><td>2D / 3D</td><td>Flat map or 3D view</td></tr>
+    <tr><td>Tower</td><td>Look out from the control tower</td></tr>
+    <tr><td>My view</td><td>Watch from where you are (asks for your location; passengers only)</td></tr>
+    <tr><td>Flights</td><td>Show or hide the flight list</td></tr>
+    <tr><td>Options</td><td>Trails, tags, road traffic, lights, points of interest and more</td></tr>
+    <tr><td>Weather box</td><td>Tap for the raw METAR and TAF</td></tr>
+    <tr><td>MEM: FAA status</td><td>Tap for ground stops and delays at Memphis</td></tr>
+  </table>
+  <h4>TAG COLORS</h4>
+  <table>
+    <tr><td><span class="dot" style="background:#ffc93c"></span>Gold</td><td>Arriving</td></tr>
+    <tr><td><span class="dot" style="background:#4dff88"></span>Green</td><td>Departing</td></tr>
+    <tr><td><span class="dot" style="background:#8fd8ff"></span>Light blue</td><td>On the ground</td></tr>
+    <tr><td><span class="dot" style="background:#fff"></span>White</td><td>Everything else</td></tr>
+  </table>
+  <div class="foot">Flight data from community ADS-B receivers and FAA feeds; positions can lag by a few seconds and some aircraft are not shown.</div>
+  <div class="row"><button id="helpOk">Got it</button></div>
+</div></div>
 <div id="meAsk" hidden role="dialog" aria-modal="true" aria-labelledby="meAskT"><div class="box">
   <h3 id="meAskT">See the airplanes from where you are</h3>
   <p>MEM Approach will ask your browser for your location and put the 3D view at your spot. As you move, the view moves with you.</p>
@@ -3163,6 +3243,17 @@ setInterval(() => { if (!document.hidden) ttUpdate(); }, 120000);
 // for checking from the console: how many road stretches are jammed and how many cars are out
 Object.assign(window.MEMV, {traffic:() => { let seg = [0,0,0,0], on = 0; for (const rd of roads) for (const f of rd.fac || []) seg[f >= 1 ? 0 : f >= 0.55 ? 1 : f >= 0.25 ? 2 : 3]++; for (const c of carList) if (c.on) on++; return {free:seg[0], slow:seg[1], heavy:seg[2], jam:seg[3], cars:on, pool:carList.length, at:TT.at}; }});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - Math.max(TT.at, TT.tried || 0) > 120000) ttUpdate(); });
+
+/* ===================== HELP ===================== */
+{
+  const showTab = touch => { $('hT').hidden = !touch; $('hM').hidden = touch; $('hTouch').classList.toggle('on', touch); $('hMouse').classList.toggle('on', !touch); };
+  const open = () => { showTab(matchMedia('(pointer:coarse)').matches); $('help').hidden = false; $('helpOk').focus(); };
+  const close = () => { $('help').hidden = true; };
+  $('bHelp').onclick = open; $('helpOk').onclick = close;
+  $('hTouch').onclick = () => showTab(true); $('hMouse').onclick = () => showTab(false);
+  $('help').addEventListener('click', e => { if (e.target.id === 'help') close(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('help').hidden){ close(); e.stopImmediatePropagation(); } if (e.key === '?' && e.target.tagName !== 'INPUT' && $('help').hidden) open(); }, true);
+}
 
 /* ===================== IDLE ORBIT ===================== */
 let lastInput = Date.now(), orbit = null, orbitNow = true, orbitAt = 0;
