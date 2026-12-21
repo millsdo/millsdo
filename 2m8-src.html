@@ -96,6 +96,9 @@ const viewer = new Cesium.Viewer('globe', {
 const scene = viewer.scene, cam = viewer.camera;
 window.B2M8 = {viewer, scene, cam};
 scene.globe.enableLighting = true;
+// Cesium normally switches sun shading off when you're close to the ground; keep it on so dusk and night look right at the field
+scene.globe.lightingFadeOutDistance = 0; scene.globe.lightingFadeInDistance = 1;
+scene.globe.nightFadeOutDistance = 0; scene.globe.nightFadeInDistance = 1;
 scene.globe.depthTestAgainstTerrain = true;
 scene.globe.maximumScreenSpaceError = 1.33;           // sharpest imagery the screen can show
 scene.globe.tileCacheSize = LOW_POWER ? 200 : 600;
