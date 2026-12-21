@@ -850,12 +850,16 @@ var TAXI_BASE = [0.88, 0.74, 0.32, 0.58];
 const _taxiEye = new Cesium.Cartesian3();
 function taxiNear(){
   if (!TAXI_LINES || !TAXI_LINES.show) return;
-  const eye = cam.positionWC, zoom = Math.min(1, (cam.frustum.fov || 1.05) / 1.05), B = TAXI_BASE, wide = taxiFar > 0.6 ? 1.4 : 1;
+  const eye = cam.positionWC, B = TAXI_BASE, wide = taxiFar > 0.6 ? 1.4 : 1, zoomed = (cam.frustum.fov || 1.05) < 0.6;
   for (let i = 0; i < TAXI_LINES.length; i++){
     const pl = TAXI_LINES.get(i); if (!pl._mid) continue;
-    const d = Cesium.Cartesian3.distance(eye, pl._mid) * zoom;
-    let n = d < 250 ? 1 : d < 2500 ? 1 - 0.72 * (d - 250) / 2250 : 0.28;
+    const d = Cesium.Cartesian3.distance(eye, pl._mid);
+    // real distance only: through the binoculars far lines stay off, since up close at a shallow angle they'd stack into stripes
+    // and draw over hangars (the scenery and the line heights don't match exactly that far out)
+    let n = d < 250 ? 1 : d < 1300 ? 1 - 0.75 * (d - 250) / 1050 : d < 1600 ? 0.25 * (1600 - d) / 300 : 0;
+    if (zoomed) n *= 0.7;
     n = Math.round(n * 10) / 10; if (n === pl._n) continue; pl._n = n;
+    pl.show = n > 0; if (!pl.show) continue;
     pl.material.uniforms.color = new Cesium.Color(B[0], B[1], B[2], B[3] * n); pl.width = n > 0.6 ? wide : 1;
   }
 }
