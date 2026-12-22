@@ -63,7 +63,7 @@ button:disabled{opacity:.4;cursor:default}
 <div id="hint" hidden></div>
 <div id="joy" hidden><div id="knob"></div></div>
 <div id="cross" hidden></div>
-<div id="foot">Buildings: OpenStreetMap footprints (ODbL), heights from Google 3D · Imagery: Esri · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> · Aircraft models: FlightGear (GPL) · Weather: Iowa Environmental Mesonet · Not for operational use</div>
+<div id="foot">Buildings: OpenStreetMap footprints (ODbL), heights from Google 3D · Imagery: Esri · Flight data: <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a>, <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Aircraft models: FlightGear (GPL) · Weather: Iowa Environmental Mesonet · Not for operational use</div>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>
 <script>
 'use strict';
@@ -378,7 +378,7 @@ function addAircraft(a){
 function dropAircraft(a){ viewer.entities.remove(a.entity); for (const l of a.lights) LIGHTS.remove(l); ac.delete(a.hex); if (selected === a) select(null); }
 
 /* ===================== LIVE TRAFFIC ===================== */
-const FEEDS = [`/api/adsb/v2/point/${FIELD.lat}/${FIELD.lon}/${RADIUS_NM}`, `/api/adsbfi/api/v2/lat/${FIELD.lat}/lon/${FIELD.lon}/dist/${RADIUS_NM}`, `/api/apl/v2/point/${FIELD.lat}/${FIELD.lon}/${RADIUS_NM}`];
+const FEEDS = [`/api/apl/v2/point/${FIELD.lat}/${FIELD.lon}/${RADIUS_NM}`, `/api/adsbfi/api/v2/lat/${FIELD.lat}/lon/${FIELD.lon}/dist/${RADIUS_NM}`, `/api/adsb/v2/point/${FIELD.lat}/${FIELD.lon}/${RADIUS_NM}`];
 let lastFeedOk = 0;
 async function poll(){
   const got = await Promise.all(FEEDS.map(u => fetch(u, {cache:'no-store', signal:tmo(8000)}).then(r => r.ok ? r.json() : null).catch(() => null)));
