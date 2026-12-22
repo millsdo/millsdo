@@ -429,7 +429,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <div id="live">
     <div class="s"><i id="dot"></i><span id="stxt">Connecting</span></div>
     <div id="clock" role="button" tabindex="0" title="Tap to switch between UTC and Memphis local time">--:--:-- <small>UTC</small></div>
-    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a>, <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri <span id="ttCred" hidden>· Traffic: <a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> </span>· Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA), constellations: <a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener">d3-celestial</a> · Not for operational use</div>
+    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a> · Imagery: Esri <span id="ttCred" hidden>· Traffic: <a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> </span>· Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA), constellations: <a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener">d3-celestial</a> · Not for operational use</div>
   </div>
 </div>
 
@@ -499,9 +499,9 @@ function groundAt(lat, lon = -89.976679){
 }
 const altToH = ft => REAL ? ft*FT + GEOID : (ft - KMEM.elevFt)*FT;
 const FEEDS = [
-  `/api/apl/v2/point/${KMEM.lat}/${KMEM.lon}/${CONFIG.RADIUS_NM}`,   // airplanes.live
   `/api/adsb/v2/point/${KMEM.lat}/${KMEM.lon}/${CONFIG.RADIUS_NM}`,
   `/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/${CONFIG.RADIUS_NM}`,
+  `/api/apl/v2/point/${KMEM.lat}/${KMEM.lon}/${CONFIG.RADIUS_NM}`,   // airplanes.live
 ];
 const ROUTE_API = '/api/routes/v0/callsign';
 const FT = 0.3048, KT = 0.514444, D2R = Math.PI/180;
@@ -2208,8 +2208,8 @@ let HUBIN = [], hubAt = 0;
 async function hubFetch(){
   if (APT.id !== 'KMEM') return;
   try{
-    let r = await fetch(`/api/apl/v2/point/${KMEM.lat}/${KMEM.lon}/250`, {signal:tmo(15000)}).catch(() => null);   // airplanes.live first
-    if (!r || !r.ok) r = await fetch(`/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/250`, {signal:tmo(15000)});   // adsb.fi if it's busy
+    let r = await fetch(`/api/adsbfi/api/v2/lat/${KMEM.lat}/lon/${KMEM.lon}/dist/250`, {signal:tmo(15000)}).catch(() => null);
+    if (!r || !r.ok) r = await fetch(`/api/apl/v2/point/${KMEM.lat}/${KMEM.lon}/250`, {signal:tmo(15000)});   // airplanes.live if adsb.fi is busy
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     const out = [];
