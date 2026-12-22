@@ -4,7 +4,6 @@
 $UP = [
   'adsb'   => ['https://api.adsb.lol/', 3],
   'adsbfi' => ['https://opendata.adsb.fi/', 3],
-  'apl'    => ['https://api.airplanes.live/', 3],   // airplanes.live: free, non-commercial, 1 request a second
   'wx'     => ['https://aviationweather.gov/api/data/', 300],
   'iem'    => ['https://mesonet.agron.iastate.edu/', 300],
   'routes' => ['https://api.adsbdb.com/', 21600],

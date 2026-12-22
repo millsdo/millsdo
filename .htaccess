@@ -1,7 +1,7 @@
 # MEM Approach on Hostinger (Apache / LiteSpeed)
 RewriteEngine On
 RewriteRule ^api/swim$ swim.php [L]
-RewriteRule ^api/(adsb|adsbfi|apl|wx|iem|routes|nas|tt)/(.*)$ api.php?svc=$1&path=$2 [QSA,L]
+RewriteRule ^api/(adsb|adsbfi|wx|iem|routes|nas|tt)/(.*)$ api.php?svc=$1&path=$2 [QSA,L]
 RewriteRule ^api/osm$ api.php?svc=osm [QSA,L]
 # Charles W. Baker (2M8) 3D page
 RewriteRule ^2m8/$ /2m8 [R=301,L]
