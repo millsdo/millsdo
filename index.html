@@ -873,7 +873,7 @@ function shadeTaxiLines(L){
 var TAXI_BASE = [0.88, 0.74, 0.32, 0.58];
 // Each ~120 m piece fades with its distance from the eye, so lines far across the field (tower view, binoculars) stay faint
 // like real paint does, instead of stacking into bright stripes.
-const _taxiEye = new Cesium.Cartesian3();
+const _taxiEye = new Cesium.Cartesian3(), _taxiCol = new Cesium.Color();
 function taxiNear(){
   if (!TAXI_LINES || !TAXI_LINES.show || !TAXI_LINES.ready()) return;
   const eye = cam.positionWC, B = TAXI_BASE, zoomed = (cam.frustum.fov || 1.05) < 0.6;
@@ -887,7 +887,8 @@ function taxiNear(){
     let n = d < 250 ? 1 : Math.max(0, Math.min(1, (ang - 1.5) / 6));
     if (zoomed) n *= 0.7;
     n = Math.round(n * 10) / 10; if (n === pl._n) continue;
-    if (TAXI_LINES.paint(pl, new Cesium.Color(B[0], B[1], B[2], B[3] * n), n > 0)) pl._n = n;
+    _taxiCol.red = B[0]; _taxiCol.green = B[1]; _taxiCol.blue = B[2]; _taxiCol.alpha = B[3] * n;
+    if (TAXI_LINES.paint(pl, _taxiCol, n > 0)) pl._n = n;
   }
 }
 function taxiFade(){   // full strength within about 1.5 km of the airport, faint by 6 km, gone past 14 km
@@ -3032,7 +3033,7 @@ async function updateWx(){
     const b = document.createElement('b'); b.textContent = other ? `${stn} (nearest, ${id} AWOS offline)` : id;
     const sum = document.createElement('span'); sum.textContent = wxSummary(o);
     top.append(cat, b, sum);
-    if (/ AUTO /.test(raw) && WX_SRC[id] === 'iem'){ const n = document.createElement('span'); n.className = 'note'; n.textContent = 'AWOS'; top.append(n); }
+    if (!other && / AUTO /.test(raw) && WX_SRC[id] === 'iem'){ const n = document.createElement('span'); n.className = 'note'; n.textContent = 'AWOS'; top.append(n); }
     $('wxMh').textContent = `METAR ${other ? stn : id}`; $('wxRaw').textContent = raw;
     const tafId = TAF_STATIONS.includes(id) ? id : 'KMEM';
     const taf = await getTaf(tafId).catch(() => null);
@@ -3103,7 +3104,7 @@ function applyWeather(o, id){
   WX.dimRaw = (cover.includes('OVC') || cover.includes('VV') ? 0.74 : cover.includes('BKN') ? 0.86 : 1) * (WX.precipOn ? 0.9 : 1); WX.dim = OPT.wx ? WX.dimRaw : 1;
   // Ceiling deck: broken or overcast layers become a solid gray sheet at the reported base, so the sky looks like the report
   // (gray overhead, no stars through an overcast). Cheap, so it's on even with the weather-effects option off.
-  const rank = {FEW:1, SCT:2, BKN:3, OVC:4, VV:5}, low = o.clouds.filter(c => c.base <= 12000);
+  const rank = {FEW:1, SCT:2, BKN:3, OVC:4, VV:5}, low = o.clouds;   // any ceiling height (an OVC150 still hides the stars)
   const ceil = low.find(c => rank[c.cover] >= 3), apD = AIRPORTS[id] || KMEM;
   WX.cover = low.reduce((m, c) => rank[c.cover] > (rank[m] || 0) ? c.cover : m, '');
   if (WX.deck){ scene.primitives.remove(WX.deck); WX.deck = null; }
@@ -3142,9 +3143,13 @@ function applyWeather(o, id){
 }
 
 // Deck color follows daylight; from above it turns nearly see-through so the flights below stay visible; hidden in 2D.
+const WS_CLEAR_M = 4000;   // metres above the deck before the sky clears (the default views sit a little above a low deck)
 function deckTick(){
   const d = WX.deck, below = WX.deckM != null && cam.positionCartographic.height < WX.deckM - 30;
-  WX.overcast = WX.cover === 'OVC' || WX.cover === 'VV';   // matches the report at whichever airport is picked, from any camera height
+  // under an overcast (and in the normal views just above it) the sky is gray; climb well clear of the deck and the sun, moon
+  // and stars come back
+  const above = WX.deckM != null && cam.positionCartographic.height > WX.deckM + WS_CLEAR_M;
+  WX.overcast = (WX.cover === 'OVC' || WX.cover === 'VV') && !above;
   const sa = scene.skyAtmosphere;
   if (sa){ sa.saturationShift = WX.overcast ? -0.75 : below && WX.cover === 'BKN' ? -0.35 : 0; sa.brightnessShift = WX.overcast ? -0.12 : 0; }
   if (scene.moon) scene.moon.show = !WX.overcast;
@@ -3228,7 +3233,10 @@ function wsTick(){
     w.sock.show = w.pole.show = vis; if (!vis) continue;
     const W = WS_WIND[WS_WIND_SRC[w.id]] || {dir:null, spd:0, gst:0}, t = t0 + w.ph;
     const spd = W.spd + (W.gst > W.spd ? (W.gst - W.spd) * (0.5 + 0.5*Math.sin(t*0.9)) : 0);
-    const from = W.dir == null ? (t*8) % 360 : W.dir + Math.sin(t*1.7)*(W.gst > W.spd ? 9 : 3);
+    // calm or no report: hang where it last pointed; variable: drift slowly back and forth around that
+    if (W.dir != null) w.lastFrom = W.dir;
+    const base = w.lastFrom ?? 0;
+    const from = W.dir != null ? W.dir + Math.sin(t*1.7)*(W.gst > W.spd ? 9 : 3) : W.spd >= 2 ? base + Math.sin(t*0.12)*45 : base;
     const az = (from + 180) * D2R, ext = Math.min(1, spd/15), el = -(1 - ext) * 80 * D2R + Math.sin(t*3.1)*0.03*ext;
     const d = Cesium.Cartesian3.fromElements(Math.sin(az)*Math.cos(el), Math.cos(az)*Math.cos(el), Math.sin(el), w.d);
     const ax = Cesium.Cartesian3.cross(Cesium.Cartesian3.UNIT_Z, d, _wsAx), ang = Math.acos(Math.max(-1, Math.min(1, d.z)));
@@ -3281,6 +3289,7 @@ function wsAvoidPavement(){
 }
 // Stand each pole on the actual 3D ground (Google tiles), ignoring clouds; repeated as nearby scenery sharpens
 async function windsockGround(){
+  if (document.hidden) return;
   const near = WS.filter(w => distTo(w.lat, w.lon, {lat:cam.positionCartographic.latitude/D2R, lon:cam.positionCartographic.longitude/D2R}) < 8);
   if (!near.length) return;
   try{
@@ -3291,6 +3300,7 @@ async function windsockGround(){
 }
 setInterval(windsockGround, 15000); setTimeout(windsockGround, 6000);
 async function windsockWind(){
+  if (document.hidden) return;
   try{
     const r = await fetch('/api/wx/metar?ids=KMEM,KNQA,KOLV,KAWM,KFYE&format=json', {cache:'no-store', signal:tmo(10000)});
     if (!r.ok) return;
@@ -3300,6 +3310,7 @@ async function windsockWind(){
 }
 try{ buildWindsocks(); }catch(e){ console.warn('windsocks', e); }
 windsockWind(); setInterval(windsockWind, 5*60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ windsockWind(); setTimeout(windsockGround, 2000); } });
 window.MEMV.WS = WS;
 Object.assign(window.MEMV, {WX, applyWeather, hazeStage, precipStage, parseMetar});
 /* ===================== RUNWAY EVENTS ===================== */
@@ -3451,11 +3462,13 @@ async function loadRoads(ap){
   // each road gets its normal number of cars plus spares (hidden) that live traffic can switch on when it's congested
   // normal counts first, then share the spares out evenly so no road is left without any
   const MAX = LOW_POWER ? 200 : 900, plan = [];
+  // work out what every road wants first, then scale them all down together if that's over the cap (so the roads listed
+  // first don't use up the whole budget)
+  const want = [];
+  for (const rd of roads) for (const dir of rd.oneway ? [1] : [1,-1]) want.push([rd, dir, Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8)))]);
+  const tot = want.reduce((a, w) => a + w[2], 0), k = tot > MAX ? MAX / tot : 1;
   let baseN = 0;
-  for (const rd of roads) for (const dir of rd.oneway ? [1] : [1,-1]){
-    const n = Math.min(Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8))), Math.max(0, MAX - baseN));
-    if (n > 0){ plan.push([rd, dir, n]); baseN += n; }
-  }
+  for (const [rd, dir, w] of want){ const n = Math.max(k < 1 ? 0 : 1, Math.floor(w * k + Math.random())); if (n > 0 && baseN + n <= MAX){ plan.push([rd, dir, n]); baseN += n; } }
   const spare = baseN ? Math.min(2.5, (MAX*3.5 - baseN) / baseN) : 0;
   for (const rd of roads) rd.pool = [];
   for (const [rd, dir, n] of plan){
@@ -3588,8 +3601,8 @@ async function ttUpdateNow(){
   for (const rd of roads) for (const p of rd.pts){ const [x, y] = ttTileXY(p.lat, p.lon); need.add(Math.floor(x) + '/' + Math.floor(y)); }
   if (need.size > 40) return;
   const got = await Promise.all([...need].map(k => { const [a, b] = k.split('/'); return ttTile(+a, +b); }));
-  for (const k of [...TT.tiles.keys()]) if (!need.has(k)) TT.tiles.delete(k);   // only keep the tiles these roads use
   if (roadsFor !== mine) return;                                               // airport changed while we were fetching
+  for (const k of [...TT.tiles.keys()]) if (!need.has(k)) TT.tiles.delete(k);   // only keep the tiles these roads use
   if (!got.some(Boolean)){ TT.on = false; $('ttCred').hidden = true; return; }
   TT.on = true; $('ttCred').hidden = false;
   for (const rd of roads){

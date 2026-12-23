@@ -1,6 +1,6 @@
 // MEM Approach service worker: lets the site install as an app. Always goes to the network first (the data is live);
 // only the page shell and icons are kept, so a dropped connection shows the last page instead of an error.
-const SHELL = 'mem-shell-v2';
+const SHELL = 'mem-shell-v3';
 const SHELL_FILES = ['/', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
 self.addEventListener('install', e => {
   // one file failing (a slow network) shouldn't block installing; each is added on its own
@@ -19,5 +19,10 @@ self.addEventListener('fetch', e => {
       if (r.ok && r.type === 'basic'){ const c = r.clone(); e.waitUntil(caches.open(SHELL).then(s => s.put('/', c))); }
       return r;
     }).catch(() => caches.match('/')));
+    return;
+  }
+  // icons and the app manifest: network first, the kept copy when offline
+  if (SHELL_FILES.includes(u.pathname) && u.pathname !== '/'){
+    e.respondWith(fetch(e.request).catch(() => caches.match(u.pathname)));
   }
 });

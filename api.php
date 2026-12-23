@@ -38,7 +38,7 @@ $post = $method === 'POST';
 if ($svc === 'osm' ? !$post : $method !== 'GET') { http_response_code(405); header('Allow: ' . ($svc === 'osm' ? 'POST' : 'GET')); exit('method not allowed'); }   // map data is POST only, everything else GET only
 if ($svc === 'tt') {
   // only plain traffic tiles: zoom/x/y.png inside the map, nothing else, with the TomTom key from a file kept off GitHub
-  if ($q || !preg_match('#^(1[0-4])/(\d{1,5})/(\d{1,5})\.png\z#', $path, $tm) || (int)$tm[2] >= (1 << (int)$tm[1]) || (int)$tm[3] >= (1 << (int)$tm[1])) { http_response_code(400); exit('bad tile'); }
+  if ($q || !preg_match('#^(1[0-4])/(0|[1-9]\d{0,4})/(0|[1-9]\d{0,4})\.png\z#', $path, $tm) || (int)$tm[2] >= (1 << (int)$tm[1]) || (int)$tm[3] >= (1 << (int)$tm[1])) { http_response_code(400); exit('bad tile'); }
   if (!is_file(__DIR__ . '/tomtom-key.php')) { http_response_code(503); exit('traffic not set up'); }
   require __DIR__ . '/tomtom-key.php';
   if (!defined('TOMTOM_KEY') || !is_string(TOMTOM_KEY) || !preg_match('/^[A-Za-z0-9]{16,64}\z/', TOMTOM_KEY)) { http_response_code(503); exit('traffic not set up'); }
@@ -76,16 +76,29 @@ if ($hit = cache_read($key, $ttl)) {
 }
 
 // Back-off: when an upstream says "too many requests" (429) or fails (5xx), stop asking it for a while (15 s, doubling to
-// 2 min while it keeps refusing) and hand viewers the last good answer (up to 2 min old) instead of an error.
+// 2 min while it keeps refusing) and hand viewers the last good answer instead of an error. Stale answers are kept for
+// twice the feed's normal cache time (at least 2 min), so every feed has something to fall back on.
 $coolF = $cacheDir . '/cool-' . $svc;   // per feed: once a feed refuses us, every request to it backs off
-function cool_left($f){ if (!is_file($f)) return 0; $s = (int)@file_get_contents($f); return max(0, filemtime($f) + $s - time()); }
-function serve_stale($key, $SAFE_TYPES){
-  if ($old = cache_read($key, 120)) { header('Content-Type: ' . safe_type($old[0], $SAFE_TYPES)); header('X-Relay-Cache: stale'); echo $old[1]; return true; }
+// the cooldown file holds "<until unix time> <step seconds>", written whole (temp file + rename) so readers never see half of it
+function cool_read($f){
+  $raw = @file_get_contents($f);
+  if ($raw === false || !preg_match('/^(\d+) (\d+)$/', trim($raw), $m)) return [0, 0];
+  return [(int)$m[1], (int)$m[2]];
+}
+function cool_write($f, $until, $step){
+  $tmp = $f . '.' . getmypid() . '.tmp';
+  if (@file_put_contents($tmp, $until . ' ' . $step, LOCK_EX) !== false) @rename($tmp, $f); else @unlink($tmp);
+}
+function serve_stale($key, $maxAge, $SAFE_TYPES){
+  if ($old = cache_read($key, $maxAge)) { header('Content-Type: ' . safe_type($old[0], $SAFE_TYPES)); header('X-Relay-Cache: stale'); echo $old[1]; return true; }
   return false;
 }
-if ($svc !== 'osm' && cool_left($coolF) > 0) {
-  if (serve_stale($key, $SAFE_TYPES)) exit;
-  http_response_code(503); header('Retry-After: ' . cool_left($coolF)); exit('upstream busy');
+$staleAge = max(120, $ttl * 2);
+[$coolUntil, $coolStep] = $svc !== 'osm' ? cool_read($coolF) : [0, 0];
+$left = max(0, $coolUntil - time());
+if ($svc !== 'osm' && $left > 0) {
+  if (serve_stale($key, $staleAge, $SAFE_TYPES)) exit;
+  http_response_code(503); header('Retry-After: ' . $left); exit('upstream busy');
 }
 
 function relay($url, $post, $body, $timeout, $follow = true){
@@ -119,17 +132,21 @@ if ($svc === 'osm') {
 } else {
   [$data, $code, $ctype] = relay($url, false, null, 15, $svc !== 'tt');   // never follow a redirect with the TomTom key on it
 }
-if ($svc !== 'osm' && ($data === false || $code === 429 || $code >= 500)) {
-  $prev = is_file($coolF) && time() - filemtime($coolF) < 600 ? (int)@file_get_contents($coolF) : 0;
-  @file_put_contents($coolF, (string)min(120, max(15, $prev * 2)));
-  if (serve_stale($key, $SAFE_TYPES)) exit;
-} elseif ($code === 200 && is_file($coolF)) @unlink($coolF);
-if ($data === false) { http_response_code(502); exit('upstream unreachable'); }
-http_response_code($code);
-header('Content-Type: ' . safe_type($ctype, $SAFE_TYPES));
 // only keep good answers: non-empty, and JSON where the service is a JSON service
 $jsonSvc = $svc !== 'tt' && (in_array($svc, ['adsb', 'adsbfi', 'routes', 'osm'], true) || stripos($path . '?' . http_build_query($q), 'json') !== false);   // look at the request, not the URL (it can carry a key)
 $tileOk = $svc !== 'tt' || stripos((string)$ctype, 'image/png') === 0;
-if ($code === 200 && $tileOk && $ttl > 0 && strlen($data) > 0 && (!$jsonSvc || $jsonOk || json_decode($data) !== null)) cache_write($key, $ctype, $data);
+$good = $data !== false && $code === 200 && $tileOk && strlen($data) > 0 && (!$jsonSvc || $jsonOk || json_decode($data) !== null);
+if ($svc !== 'osm' && ($data === false || $code === 429 || $code >= 500)) {
+  [$u2, $s2] = cool_read($coolF);                      // re-read: another request may have just backed off
+  if ($u2 <= time()) {                                 // only the first failure in a burst sets (and doubles) the wait
+    $step = $u2 > 0 && time() - $u2 < 600 ? min(120, max(15, $s2 * 2)) : 15;
+    cool_write($coolF, time() + $step, $step);
+  }
+  if (serve_stale($key, $staleAge, $SAFE_TYPES)) exit;
+} elseif ($good && $coolUntil > 0) @unlink($coolF);   // a real answer: the feed is back
+if ($data === false) { http_response_code(502); exit('upstream unreachable'); }
+http_response_code($code);
+header('Content-Type: ' . safe_type($ctype, $SAFE_TYPES));
+if ($good && $ttl > 0) cache_write($key, $ctype, $data);
 if ($svc === 'tt' && $code !== 200) { header('Content-Type: text/plain; charset=utf-8'); exit('traffic tile unavailable'); }   // never pass on an upstream error (it could quote the request)
 echo $data;
