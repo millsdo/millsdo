@@ -1049,6 +1049,7 @@ async function loadOsm(){
   setTimeout(() => { taxiLines.build(new Cesium.Color(...TAXI_BASE)); taxiShade = -1; shadeTaxiLines(WX.light); }, 1500);
   if (!window.__taxiFadeIv) window.__taxiFadeIv = setInterval(taxiFade, 250);
   buildTaxiGraph(data.elements);
+  try{ wsAvoidPavement(); }catch(e){ console.warn('windsock spots', e); }
   setTimeout(() => { osmReady = true; snapLights(); }, 1500);
   loadStep('map');
   const bldg = [];
@@ -3168,7 +3169,7 @@ function wsSpots(ap){
   const out = [], toXY = (p, q) => [(q.lon - p.lon)*111320*Math.cos(p.lat*D2R), (q.lat - p.lat)*111320];
   const put = (p, dx, dy) => out.push([p.lat + dy/111320, p.lon + dx/(111320*Math.cos(p.lat*D2R))]);
   if (!ap.big){ const r = ap.rwys[0], [x, y] = toXY(r.a, r.b), L = Math.hypot(x, y), ux = x/L, uy = y/L;
-    put(r.a, ux*L*0.5 + uy*110, uy*L*0.5 - ux*110); return out; }
+    put(r.a, ux*L*0.5 + uy*150, uy*L*0.5 - ux*150); return out; }
   for (const r of ap.rwys) for (const [t, o] of [[r.a, r.b], [r.b, r.a]]){
     const [x, y] = toXY(t, o), L = Math.hypot(x, y), ux = x/L, uy = y/L;      // unit vector down the runway from this threshold
     put(t, ux*300 - uy*120, uy*300 + ux*120);                                  // 300 m in, 120 m to the left as you land
@@ -3210,7 +3211,7 @@ function wsTick(){
   if (!WS.length) return;
   const t0 = performance.now()/1000, cp = cam.positionWC;
   for (const w of WS){
-    const vis = !V2D.on && Cesium.Cartesian3.distance(cp, Cesium.Matrix4.getTranslation(w.enuTop, _wsAx)) < 7000;
+    const vis = !w.hidden && !V2D.on && Cesium.Cartesian3.distance(cp, Cesium.Matrix4.getTranslation(w.enuTop, _wsAx)) < 7000;
     w.sock.show = w.pole.show = vis; if (!vis) continue;
     const W = WS_WIND[WS_WIND_SRC[w.id]] || {dir:null, spd:0, gst:0}, t = t0 + w.ph;
     const spd = W.spd + (W.gst > W.spd ? (W.gst - W.spd) * (0.5 + 0.5*Math.sin(t*0.9)) : 0);
@@ -3224,6 +3225,46 @@ function wsTick(){
   }
 }
 scene.preRender.addEventListener(() => { try{ wsTick(); }catch(e){} });
+// Once the OpenStreetMap taxiways, runways and gates are loaded, nudge any sock that landed on pavement out onto the grass:
+// at least 55 m from a taxiway centerline, 95 m from a runway centerline and 90 m from a gate, searching outward from the
+// FAA spot (farther from the runway first, then along it). Mapped positions (KNQA, KOLV) are left alone.
+function wsAvoidPavement(){
+  const segs = [];
+  for (const [a, list] of TG.adj){ const pa = TG.pos.get(a); if (!pa) continue;
+    for (const [b] of list){ if (b < a) continue; const pb = TG.pos.get(b); if (pb) segs.push([pa, pb, TG.rwy.has(a) && TG.rwy.has(b)]); } }
+  if (!segs.length) return;
+  const clear = (lat, lon) => {
+    const kx = 111320*Math.cos(lat*D2R), ky = 111320;
+    for (const [p, q, rwy] of segs){
+      const ax = (p.lon - lon)*kx, ay = (p.lat - lat)*ky, bx = (q.lon - lon)*kx, by = (q.lat - lat)*ky;
+      const dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy, t = L2 ? Math.max(0, Math.min(1, -(ax*dx + ay*dy)/L2)) : 0;
+      if (Math.hypot(ax + t*dx, ay + t*dy) < (rwy ? 95 : 55)) return false;
+    }
+    for (const g of TG.gates) if (mDist(g, {lat, lon}) < 90) return false;
+    return true;
+  };
+  let moved = 0;
+  for (const w of WS){
+    if (WS_KNOWN[w.id] || clear(w.lat, w.lon)) continue;
+    const ap = AIRPORTS[w.id]; let best = null;
+    // direction away from the nearest runway centerline, and along it
+    let rx = 1, ry = 0, ux = 0, uy = 1;
+    { let bd = 1e9; for (const r of ap.rwys){ const kx = 111320*Math.cos(w.lat*D2R);
+        const ax = (r.a.lon - w.lon)*kx, ay = (r.a.lat - w.lat)*111320, bx = (r.b.lon - w.lon)*kx, by = (r.b.lat - w.lat)*111320;
+        const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy), t = Math.max(0, Math.min(1, -(ax*dx + ay*dy)/(L*L)));
+        const px = -(ax + t*dx), py = -(ay + t*dy), d = Math.hypot(px, py);
+        if (d < bd){ bd = d; ux = dx/L; uy = dy/L; const s = (px*-uy + py*ux) >= 0 ? 1 : -1; rx = -uy*s; ry = ux*s; } } }
+    search:
+    for (let out = 0; out <= 260; out += 20) for (const along of [0, 60, -60, 120, -120, 200, -200]) for (const side of [1, -1]){
+      const ex = rx*out*side + ux*along, ey = ry*out*side + uy*along;
+      const lat = w.lat + ey/111320, lon = w.lon + ex/(111320*Math.cos(w.lat*D2R));
+      if (clear(lat, lon)){ best = [lat, lon]; break search; }
+    }
+    if (!best){ w.sock.show = w.pole.show = false; w.hidden = true; continue; }
+    w.lat = best[0]; w.lon = best[1]; w.g = groundAt(w.lat, w.lon); wsPlace(w); moved++;
+  }
+  if (moved) setTimeout(windsockGround, 1500);
+}
 // Stand each pole on the actual 3D ground (Google tiles), ignoring clouds; repeated as nearby scenery sharpens
 async function windsockGround(){
   const near = WS.filter(w => distTo(w.lat, w.lon, {lat:cam.positionCartographic.latitude/D2R, lon:cam.positionCartographic.longitude/D2R}) < 8);
