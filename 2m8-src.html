@@ -35,6 +35,11 @@ button:disabled{opacity:.4;cursor:default}
 .row{padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
 .row:hover,.row.sel{background:rgba(242,196,107,.14)} .row b{font-size:14px} .row small{display:block;color:var(--dim);font-size:11px}
 .empty{padding:12px;color:var(--dim);font-size:12px}
+#compass{position:fixed;right:320px;top:calc(64px + env(safe-area-inset-top));z-index:6;width:44px;height:44px;border-radius:50%;background:var(--bar);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:pointer;padding:0;display:grid;place-items:center;transition:opacity .3s}
+#compass svg{width:38px;height:38px;display:block}
+#compass.north{opacity:.55}#compass.north:hover{opacity:1}
+body:has(#list[hidden]) #compass{right:10px}
+@media (max-width:700px){ #compass{right:10px} }
 #foot{position:fixed;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;font-size:10px;color:#cfc9bf;text-align:right;text-shadow:0 1px 2px #000;max-width:70vw}
 #foot a{color:inherit}
 #hint{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12px;text-align:center;max-width:calc(100vw - 20px)}
@@ -59,6 +64,13 @@ button:disabled{opacity:.4;cursor:default}
   <button id="bList">Traffic</button>
 </div>
 <div id="wx">Loading weather…</div>
+<button id="compass" aria-label="Compass: tap to face north" title="Tap to face north"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g id="compassRose">
+  <circle r="18.5" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+  <g stroke="rgba(255,255,255,.45)" stroke-width="1.2"><line x1="18" x2="15"/><line y1="18" y2="15"/><line x1="-18" x2="-15"/></g>
+  <path d="M0,-11 L3.8,1 L-3.8,1Z" fill="#ff5a4e"/><path d="M0,11 L3.8,-1 L-3.8,-1Z" fill="#d9dde3"/>
+  <circle r="1.5" fill="#141414"/>
+  <text y="-15" text-anchor="middle" dominant-baseline="central" font-size="6.5" font-weight="800" fill="#ff5a4e" font-family="system-ui,sans-serif">N</text>
+</g></svg></button>
 <div id="list"><h4 id="lh">TRAFFIC NEAR 2M8</h4><div id="rows"></div></div>
 <div id="hint" hidden></div>
 <div id="joy" hidden><div id="knob"></div></div>
@@ -530,6 +542,56 @@ scene.preUpdate.addEventListener(() => {
   try{ updateLights(nightness() > 0.45); }catch(e){ console.warn('lights', e); }
   try{ if (t - (window.__nlT || 0) > 500){ window.__nlT = t; nightLook(); } }catch(e){}
 });
+
+/* ===================== COMPASS ===================== */
+// Turns with the view (red needle = north). Tap it to swing back to north-up: around the spot you're looking at when flying
+// above the field, turning on the spot when walking, and circling the plane when following one.
+{
+  const el = $('compass'), rose = $('compassRose');
+  let lastH = NaN, anim = null;
+  scene.postRender.addEventListener(() => {
+    if (innerWidth <= 700){ const r = $('wx').getBoundingClientRect(); el.style.top = Math.round(r.bottom + 8) + 'px'; } else el.style.top = '';
+    const h = cam.heading; if (Math.abs(h - lastH) < 0.002) return; lastH = h;
+    const deg = ((h/D2R) % 360 + 360) % 360;
+    rose.setAttribute('transform', `rotate(${(-deg).toFixed(1)})`);
+    const near = Math.min(deg, 360 - deg) < 1.5;
+    el.classList.toggle('north', near);
+    el.title = near ? 'Facing north' : `Heading ${String(Math.round(deg) % 360).padStart(3, '0')}° · tap to face north`;
+  });
+  const wrap = x => ((x + Math.PI) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI) - Math.PI;
+  const ease = t => t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2)/2;
+  function spin(apply, from, done){
+    if (anim) cancelAnimationFrame(anim);
+    const d = wrap(from), t0 = performance.now(), dur = 350 + 400*Math.abs(d)/Math.PI;
+    const step = now => {
+      let k = Math.min(1, (now - t0)/dur);
+      try{ apply(d*(1 - ease(k))); }catch(e){ k = 1; }
+      if (k < 1) anim = requestAnimationFrame(step); else { anim = null; if (done) done(); }
+    };
+    anim = requestAnimationFrame(step);
+  }
+  el.addEventListener('click', () => {
+    if (mode === 'walk'){ spin(a => { WALK.hdg = (a/D2R + 360) % 360; }, WALK.hdg*D2R); return; }
+    if (mode === 'follow' && selected){
+      const base = selected.uhdg || 0;   // camera heading = plane heading + FOLLOW.hdg
+      spin(a => { FOLLOW.hdg = a/D2R - (selected ? selected.uhdg || 0 : base); }, (base + FOLLOW.hdg)*D2R);
+      return;
+    }
+    cam.cancelFlight();
+    const mid = new Cesium.Cartesian2(scene.canvas.clientWidth/2, scene.canvas.clientHeight/2);
+    let target = scene.pickPositionSupported ? scene.pickPosition(mid) : undefined;
+    if (!target) target = cam.pickEllipsoid(mid);
+    const camH = cam.positionCartographic.height, tgtH = target ? Cesium.Cartographic.fromCartesian(target).height : 0;
+    const range = target ? Cesium.Cartesian3.distance(cam.positionWC, target) : 0;
+    if (!target || camH - tgtH < 40 || range > 100000 || cam.pitch > -0.05){
+      const pos = Cesium.Cartesian3.clone(cam.positionWC), pitch = cam.pitch, roll = cam.roll;
+      spin(a => cam.setView({destination:pos, orientation:{heading:a, pitch, roll}}), cam.heading);
+      return;
+    }
+    const pitch = cam.pitch;
+    spin(a => cam.lookAt(target, new Cesium.HeadingPitchRange(a, pitch, range)), cam.heading, () => cam.lookAtTransform(Cesium.Matrix4.IDENTITY));
+  });
+}
 home(true);
 buildLights();
 fetch('/2m8-data.json?v=1', {signal:tmo(20000)}).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => { buildBuildings(j.b); $('ldTxt').textContent = 'Ready'; })
