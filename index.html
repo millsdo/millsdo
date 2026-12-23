@@ -248,6 +248,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 #help kbd{font:600 11px "JetBrains Mono",monospace;background:#2a2a33;border:1px solid #3a3a44;border-bottom-width:2px;border-radius:5px;padding:1px 5px}
 #help .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
 #help .foot{margin-top:12px;color:var(--dim);font-size:12px} #help .row{display:flex;justify-content:flex-end;margin-top:10px}
+#help .cred a{color:#f2c46b} #help .cred td:first-child{width:32%}
 #help .row button{padding:9px 16px;border-radius:9px;border:1px solid #f2c46b;background:#f2c46b;color:#141414;font-weight:800;cursor:pointer}
 #meAsk{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px}
 #meAsk[hidden]{display:none}
@@ -321,6 +322,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Points of interest (Graceland, Pyramid…)<input type="checkbox" data-opt="poi"></label>
   <label>Constellation lines and names, planets (at night)<input type="checkbox" data-opt="skylab"></label>
   <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install MEM Approach as an app</button>
+  <button id="bAbout" type="button" style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#25252c;color:var(--ink);font-weight:700;cursor:pointer">About &amp; credits</button>
   <div id="iosInstall" hidden style="margin-top:8px;font-size:12px;color:var(--dim)">To install on iPhone or iPad: tap Share, then <b>Add to Home Screen</b>.</div>
 </div>
 <div id="aptTip" hidden role="dialog"><b>Change the airport here</b>Tap the airport name in the top left corner to switch between KMEM, KNQA, 2M8, M01, KOLV, KAWM, KFYE or all area airports.<br><button id="aptTipOk">Got it</button></div>
@@ -407,6 +409,20 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
     <tr><td><span class="dot" style="background:#fff"></span>White</td><td>Everything else</td></tr>
   </table>
   <div class="foot">Flight data from community ADS-B receivers and FAA feeds; positions can lag by a few seconds and some aircraft are not shown.</div>
+  <h4 id="aboutH">ABOUT &amp; CREDITS</h4>
+  <table class="cred">
+    <tr><td>Flight data</td><td><a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> community receivers (adsb.lol data: ODbL)</td></tr>
+    <tr><td>3D city</td><td>Google Photorealistic 3D Tiles</td></tr>
+    <tr><td>Imagery</td><td>Esri, Maxar, Earthstar Geographics · night lights: NASA Black Marble</td></tr>
+    <tr><td>Map data</td><td>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL): taxiways, roads, buildings; 2D map by OpenFreeMap</td></tr>
+    <tr><td>Road traffic</td><td><a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> traffic flow</td></tr>
+    <tr><td>Aircraft models</td><td><a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> aircraft (GPL)</td></tr>
+    <tr><td>Aircraft photos</td><td><a href="https://www.planespotters.net" target="_blank" rel="noopener">Planespotters.net</a> (photographer named on each photo)</td></tr>
+    <tr><td>Weather</td><td>aviationweather.gov · <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a></td></tr>
+    <tr><td>Stars</td><td><a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG database</a> (CC BY-SA 4.0) · constellation lines: <a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener">d3-celestial</a> (BSD)</td></tr>
+    <tr><td>3D engine</td><td><a href="https://cesium.com/platform/cesiumjs/" target="_blank" rel="noopener">CesiumJS</a> (Apache 2.0) · 2D: MapLibre</td></tr>
+  </table>
+  <div class="foot">MEM Approach is a hobby project. Not for operational use: don't use it for flight planning, navigation or air traffic decisions.</div>
   <div class="row"><button id="helpOk">Got it</button></div>
 </div></div>
 <div id="meAsk" hidden role="dialog" aria-modal="true" aria-labelledby="meAskT"><div class="box">
@@ -443,7 +459,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <div id="live">
     <div class="s"><i id="dot"></i><span id="stxt">Connecting</span></div>
     <div id="clock" role="button" tabindex="0" title="Tap to switch between UTC and Memphis local time">--:--:-- <small>UTC</small></div>
-    <div id="credit">Aircraft models: <a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> (GPL) · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> · Imagery: Esri <span id="ttCred" hidden>· Traffic: <a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> </span>· Stars: <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG</a> (CC BY-SA), constellations: <a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener">d3-celestial</a> · Not for operational use</div>
+    <div id="credit">Not for operational use</div>
   </div>
 </div>
 
@@ -3632,8 +3648,8 @@ async function ttUpdateNow(){
   const got = await Promise.all([...need].map(k => { const [a, b] = k.split('/'); return ttTile(+a, +b); }));
   if (roadsFor !== mine) return;                                               // airport changed while we were fetching
   for (const k of [...TT.tiles.keys()]) if (!need.has(k)) TT.tiles.delete(k);   // only keep the tiles these roads use
-  if (!got.some(Boolean)){ TT.on = false; $('ttCred').hidden = true; return; }
-  TT.on = true; $('ttCred').hidden = false;
+  if (!got.some(Boolean)){ TT.on = false; return; }
+  TT.on = true;
   for (const rd of roads){
     const fac = [];
     for (let i = 0; i < rd.pts.length - 1; i++){
@@ -3659,6 +3675,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
   const open = () => { showTab(matchMedia('(pointer:coarse)').matches); $('help').hidden = false; $('helpOk').focus(); };
   const close = () => { $('help').hidden = true; };
   $('bHelp').onclick = open; $('helpOk').onclick = close;
+  $('bAbout').onclick = () => { open(); $('opts').hidden = true; $('bOpt').setAttribute('aria-expanded', 'false'); requestAnimationFrame(() => $('aboutH').scrollIntoView({block:'start'})); };
   $('hTouch').onclick = () => showTab(true); $('hMouse').onclick = () => showTab(false);
   $('help').addEventListener('click', e => { if (e.target.id === 'help') close(); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('help').hidden){ close(); e.stopImmediatePropagation(); } if (e.key === '?' && e.target.tagName !== 'INPUT' && $('help').hidden) open(); }, true);

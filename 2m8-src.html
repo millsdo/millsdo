@@ -40,6 +40,14 @@ button:disabled{opacity:.4;cursor:default}
 #compass.north{opacity:.55}#compass.north:hover{opacity:1}
 body:has(#list[hidden]) #compass{right:10px}
 @media (max-width:700px){ #compass{right:10px} }
+#bAbout{min-width:34px;padding-left:0;padding-right:0;font:800 15px Georgia,serif;font-style:italic}
+#about{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px}
+#about[hidden]{display:none}
+#about .box{width:min(520px,100%);max-height:calc(100vh - 28px);overflow:auto;background:#17171c;border:1px solid var(--line);border-radius:14px;padding:16px 18px 14px;font:14px/1.45 system-ui,sans-serif;color:#eee}
+#about h3{margin:0 0 4px;font-size:18px} #about .sub{color:#aaa;font-size:12px;margin:0 0 10px}
+#about a{color:#f2c46b} #about table{width:100%;border-collapse:collapse} #about td{padding:5px 0;vertical-align:top;border-bottom:1px solid rgba(255,255,255,.06)}
+#about td:first-child{width:32%;font-weight:600;padding-right:10px}
+#about .row{display:flex;justify-content:flex-end;margin-top:10px} #about .row button{padding:9px 16px;border-radius:9px;border:1px solid #f2c46b;background:#f2c46b;color:#141414;font-weight:800;cursor:pointer}
 #foot{position:fixed;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;font-size:10px;color:#cfc9bf;text-align:right;text-shadow:0 1px 2px #000;max-width:70vw}
 #foot a{color:inherit}
 #hint{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;background:var(--bar);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12px;text-align:center;max-width:calc(100vw - 20px)}
@@ -62,6 +70,7 @@ body:has(#list[hidden]) #compass{right:10px}
   <div id="modes"><button id="mFly" class="on" title="Fly around the field">Fly</button><button id="mWalk" title="Walk around at ground level">Walk</button><button id="mFollow" disabled title="Ride along with the selected plane">Follow</button></div>
   <select id="light" aria-label="Lighting"><option value="live">Light: live</option><option value="day">Day</option><option value="dusk">Dusk</option><option value="night">Night</option></select>
   <button id="bList">Traffic</button>
+  <button id="bAbout" title="About and credits" aria-label="About and credits">i</button>
 </div>
 <div id="wx">Loading weather…</div>
 <button id="compass" aria-label="Compass: tap to face north" title="Tap to face north"><svg viewBox="-20 -20 40 40" aria-hidden="true"><g id="compassRose">
@@ -75,7 +84,19 @@ body:has(#list[hidden]) #compass{right:10px}
 <div id="hint" hidden></div>
 <div id="joy" hidden><div id="knob"></div></div>
 <div id="cross" hidden></div>
-<div id="foot">Buildings: OpenStreetMap footprints (ODbL), heights from Google 3D · Imagery: Esri · Flight data: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a>, <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> · Aircraft models: FlightGear (GPL) · Weather: Iowa Environmental Mesonet · Not for operational use</div>
+<div id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutT"><div class="box">
+  <h3 id="aboutT">About &amp; credits</h3>
+  <p class="sub">Charles W. Baker Airport (2M8), live in 3D, a companion to <a href="/">MEM Approach</a>. Not for operational use: don't use it for flight planning or navigation.</p>
+  <table>
+    <tr><td>Flight data</td><td><a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> community receivers (adsb.lol data: ODbL)</td></tr>
+    <tr><td>Buildings</td><td>Footprints © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), heights from Google 3D</td></tr>
+    <tr><td>Imagery</td><td>Esri, Maxar, Earthstar Geographics</td></tr>
+    <tr><td>Aircraft models</td><td><a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> aircraft (GPL)</td></tr>
+    <tr><td>Weather</td><td><a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a> · aviationweather.gov</td></tr>
+    <tr><td>3D engine</td><td><a href="https://cesium.com/platform/cesiumjs/" target="_blank" rel="noopener">CesiumJS</a> (Apache 2.0)</td></tr>
+  </table>
+  <div class="row"><button id="aboutOk">Close</button></div>
+</div></div>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>
 <script>
 'use strict';
@@ -417,6 +438,9 @@ function renderList(){
     : `<div class="empty">${Date.now() - lastFeedOk < 30000 ? 'No aircraft within ' + RADIUS_NM + ' NM right now. Ground traffic at 2M8 shows up once a receiver on the field is feeding.' : 'Connecting to the flight feeds…'}</div>`;
 }
 $('rows').onclick = e => { const r = e.target.closest('.row'); if (r) select(ac.get(r.dataset.hex)); };
+{ const op = () => { $('about').hidden = false; $('aboutOk').focus(); }, cl = () => { $('about').hidden = true; };
+  $('bAbout').onclick = op; $('aboutOk').onclick = cl; $('about').addEventListener('click', e => { if (e.target.id === 'about') cl(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('about').hidden) cl(); }); }
 $('bList').onclick = () => { $('list').hidden = !$('list').hidden; $('bList').classList.toggle('on', !$('list').hidden); };
 $('bList').classList.add('on');
 function select(a){
