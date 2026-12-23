@@ -3143,14 +3143,14 @@ function applyWeather(o, id){
 // Deck color follows daylight; from above it turns nearly see-through so the flights below stay visible; hidden in 2D.
 function deckTick(){
   const d = WX.deck, below = WX.deckM != null && cam.positionCartographic.height < WX.deckM - 30;
-  WX.overcast = below && (WX.cover === 'OVC' || WX.cover === 'VV');
+  WX.overcast = WX.cover === 'OVC' || WX.cover === 'VV';   // matches the report at whichever airport is picked, from any camera height
   const sa = scene.skyAtmosphere;
   if (sa){ sa.saturationShift = WX.overcast ? -0.75 : below && WX.cover === 'BKN' ? -0.35 : 0; sa.brightnessShift = WX.overcast ? -0.12 : 0; }
   if (scene.moon) scene.moon.show = !WX.overcast;
   if (scene.sun) scene.sun.show = !WX.overcast;
   if (!d || !d.ready) return;
   d.show = !V2D.on;
-  const g = Math.max(0.05, Math.min(0.78, 0.08 + 0.72 * WX.light)), a = below ? WX.deckA : Math.min(0.14, WX.deckA);
+  const g = Math.max(0.05, Math.min(0.78, 0.08 + 0.72 * WX.light)), a = below ? WX.deckA : Math.min(0.22, WX.deckA);
   const key = g.toFixed(2) + a; if (key === WX.deckKey) return; WX.deckKey = key;
   const at = d.getGeometryInstanceAttributes('deck'); if (at) at.color = Cesium.ColorGeometryInstanceAttribute.toValue(new Cesium.Color(g*0.97, g, g*1.04, a), at.color);
 }
