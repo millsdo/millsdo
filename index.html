@@ -1924,10 +1924,10 @@ function updateStars(){
   const t = viewer.clock.currentTime, ms = Cesium.JulianDate.toDate(t).getTime();
   if (skyLinesOn !== !!(OPT.skylab && CLINES)) skyAt = 0;   // constellation lines switched on or off: repaint now
   if (STARS && Math.abs(ms - skyAt) > 20*60000){ skyAt = ms; try{ buildSky(t); }catch(e){ console.warn('sky', e); } }   // planets move: repaint every 20 min
-  const want = !!mySky && DAYK < 0.3 && !V2D.on;
+  const want = !!mySky && DAYK < 0.3 && !V2D.on && !WX.overcast;   // no stars through an overcast
   const sb = want ? mySky : stockSky;
   if (scene.skyBox !== sb) scene.skyBox = sb;
-  if (scene.skyBox) scene.skyBox.show = want || DAYK >= 0.3;
+  if (scene.skyBox) scene.skyBox.show = want || (DAYK >= 0.3 && !WX.overcast);
 }
 // Sky labels: constellation names and planets, placed along their real directions (equatorial / ICRF) and turned with the earth,
 // so they sit on the painted stars. Only at night, only above the horizon.
@@ -1955,7 +1955,7 @@ const SKYLAB = {col:scene.primitives.add(new Cesium.LabelCollection()), dots:sce
 }
 const _skyM = new Cesium.Matrix3(), _skyV = new Cesium.Cartesian3(), _skyUp = new Cesium.Cartesian3(), _skyP = new Cesium.Cartesian3();
 function updateSkyLabels(){
-  const on = OPT.skylab && DAYK < 0.3 && !V2D.on && !!mySky;
+  const on = OPT.skylab && DAYK < 0.3 && !V2D.on && !!mySky && !WX.overcast;
   if (!on){ if (SKYLAB.shown){ for (const it of SKYLAB.items){ it.l.show = false; if (it.d) it.d.show = false; } SKYLAB.shown = false; } return; }
   SKYLAB.shown = true;
   const t = viewer.clock.currentTime, ms = Cesium.JulianDate.toDate(t).getTime();
@@ -3100,6 +3100,22 @@ function applyWeather(o, id){
   WX.precipOn = (WX.rain + WX.snow) > 0; precipStage.enabled = WX.precipOn && OPT.wx;
   const cover = o.clouds.map(c => c.cover);
   WX.dimRaw = (cover.includes('OVC') || cover.includes('VV') ? 0.74 : cover.includes('BKN') ? 0.86 : 1) * (WX.precipOn ? 0.9 : 1); WX.dim = OPT.wx ? WX.dimRaw : 1;
+  // Ceiling deck: broken or overcast layers become a solid gray sheet at the reported base, so the sky looks like the report
+  // (gray overhead, no stars through an overcast). Cheap, so it's on even with the weather-effects option off.
+  const rank = {FEW:1, SCT:2, BKN:3, OVC:4, VV:5}, low = o.clouds.filter(c => c.base <= 12000);
+  const ceil = low.find(c => rank[c.cover] >= 3), apD = AIRPORTS[id] || KMEM;
+  WX.cover = low.reduce((m, c) => rank[c.cover] > (rank[m] || 0) ? c.cover : m, '');
+  if (WX.deck){ scene.primitives.remove(WX.deck); WX.deck = null; }
+  WX.deckM = ceil ? (apD.elevFt ?? KMEM.elevFt)*0.3048 + ceil.base*0.3048 : null;
+  WX.deckA = !ceil ? 0 : ceil.cover === 'BKN' ? 0.62 : ceil.cover === 'VV' ? 0.97 : 0.95;
+  if (ceil){
+    WX.deck = scene.primitives.add(new Cesium.Primitive({
+      geometryInstances:new Cesium.GeometryInstance({id:'deck', geometry:new Cesium.EllipseGeometry({center:Cesium.Cartesian3.fromDegrees(apD.lon, apD.lat),
+        semiMajorAxis:90000, semiMinorAxis:90000, height:WX.deckM, vertexFormat:Cesium.PerInstanceColorAppearance.FLAT_VERTEX_FORMAT}),
+        attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(new Cesium.Color(0.5, 0.52, 0.55, WX.deckA))}}),
+      appearance:new Cesium.PerInstanceColorAppearance({flat:true, translucent:true, closed:false}), asynchronous:false}));
+    WX.deckKey = '';
+  }
   // cloud layers below 12,000 ft around the airport (seeded, so they don't jump around between updates)
   if (WX.clouds){ scene.primitives.remove(WX.clouds); WX.clouds = null; }
   const layers = o.clouds.filter(c => c.base <= 12000 && c.cover !== 'VV');
@@ -3124,6 +3140,88 @@ function applyWeather(o, id){
   updateDaylight();
 }
 
+// Deck color follows daylight; from above it turns nearly see-through so the flights below stay visible; hidden in 2D.
+function deckTick(){
+  const d = WX.deck, below = WX.deckM != null && cam.positionCartographic.height < WX.deckM - 30;
+  WX.overcast = below && (WX.cover === 'OVC' || WX.cover === 'VV');
+  const sa = scene.skyAtmosphere;
+  if (sa){ sa.saturationShift = WX.overcast ? -0.75 : below && WX.cover === 'BKN' ? -0.35 : 0; sa.brightnessShift = WX.overcast ? -0.12 : 0; }
+  if (scene.moon) scene.moon.show = !WX.overcast;
+  if (scene.sun) scene.sun.show = !WX.overcast;
+  if (!d || !d.ready) return;
+  d.show = !V2D.on;
+  const g = Math.max(0.05, Math.min(0.78, 0.08 + 0.72 * WX.light)), a = below ? WX.deckA : Math.min(0.14, WX.deckA);
+  const key = g.toFixed(2) + a; if (key === WX.deckKey) return; WX.deckKey = key;
+  const at = d.getGeometryInstanceAttributes('deck'); if (at) at.color = Cesium.ColorGeometryInstanceAttribute.toValue(new Cesium.Color(g*0.97, g, g*1.04, a), at.color);
+}
+setInterval(() => { try{ deckTick(); }catch(e){} }, 400);
+
+/* ===================== WINDSOCKS ===================== */
+// Orange-and-white socks that swing to each field's reported wind and stand out straight at 15 kt (FAA standard), drooping below
+// that, with flutter in gusts. Positions: OpenStreetMap where mapped (KNQA, KOLV); otherwise the FAA layout, a sock near each
+// runway end about 1,000 ft in from the threshold and 400 ft off the left side (one midfield sock at the small fields).
+const WS_KNOWN = {KNQA:[[35.354804, -89.869663]], KOLV:[[34.978377, -89.788822]]};
+const WS_WIND_SRC = {KMEM:'KMEM', KNQA:'KNQA', KOLV:'KOLV', KAWM:'KAWM', KFYE:'KFYE', '2M8':'KNQA', M01:'KNQA'};
+const WS_WIND = {};
+function wsSpots(ap){
+  if (WS_KNOWN[ap.id]) return WS_KNOWN[ap.id];
+  const out = [], toXY = (p, q) => [(q.lon - p.lon)*111320*Math.cos(p.lat*D2R), (q.lat - p.lat)*111320];
+  const put = (p, dx, dy) => out.push([p.lat + dy/111320, p.lon + dx/(111320*Math.cos(p.lat*D2R))]);
+  if (!ap.big){ const r = ap.rwys[0], [x, y] = toXY(r.a, r.b), L = Math.hypot(x, y), ux = x/L, uy = y/L;
+    put(r.a, ux*L*0.5 + uy*110, uy*L*0.5 - ux*110); return out; }
+  for (const r of ap.rwys) for (const [t, o] of [[r.a, r.b], [r.b, r.a]]){
+    const [x, y] = toXY(t, o), L = Math.hypot(x, y), ux = x/L, uy = y/L;      // unit vector down the runway from this threshold
+    put(t, ux*300 - uy*120, uy*300 + ux*120);                                  // 300 m in, 120 m to the left as you land
+  }
+  return out;
+}
+const WS = [];
+function buildWindsocks(){
+  const stripe = new Cesium.StripeMaterialProperty({evenColor:Cesium.Color.fromCssColorString('#ff6a13'), oddColor:Cesium.Color.WHITE,
+    repeat:5, orientation:Cesium.StripeOrientation.VERTICAL});
+  const show = new Cesium.DistanceDisplayCondition(0, 7000);
+  for (const ap of APT_LIST) for (const [lat, lon] of wsSpots(ap)){
+    const H = ap.big ? 7 : 5.5, len = ap.big ? 3.7 : 2.7, rM = ap.big ? 0.45 : 0.33;
+    const base = Cesium.Cartesian3.fromDegrees(lon, lat), enu = Cesium.Transforms.eastNorthUpToFixedFrame(base);
+    const w = {id:ap.id, enu, H, len, ph:Math.random()*10};
+    viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon, lat, H/2), cylinder:{length:H, topRadius:0.06, bottomRadius:0.08,
+      material:Cesium.Color.fromCssColorString('#cfd3d6'), heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND, distanceDisplayCondition:show}});
+    const dir = new Cesium.Cartesian3();
+    const vecFor = () => {   // unit vector the sock points along (downwind, drooping), in the local east-north-up frame
+      const W = WS_WIND[WS_WIND_SRC[ap.id]] || {dir:null, spd:0, gst:0}, t = performance.now()/1000 + w.ph;
+      const spd = W.spd + (W.gst > W.spd ? (W.gst - W.spd) * (0.5 + 0.5*Math.sin(t*0.9)) : 0);
+      const from = W.dir == null ? (t*8) % 360 : W.dir + Math.sin(t*1.7)*(W.gst > W.spd ? 9 : 3);
+      const az = (from + 180) * D2R, ext = Math.min(1, spd/15), el = -(1 - ext) * 80 * D2R + Math.sin(t*3.1)*0.03*ext;
+      return Cesium.Cartesian3.fromElements(Math.sin(az)*Math.cos(el), Math.cos(az)*Math.cos(el), Math.sin(el), dir);
+    };
+    const pos = new Cesium.CallbackProperty(() => {
+      const d = vecFor(), local = new Cesium.Cartesian3(d.x*len/2, d.y*len/2, H + d.z*len/2);
+      const c = Cesium.Matrix4.multiplyByPoint(enu, local, new Cesium.Cartesian3());
+      const cg = Cesium.Cartographic.fromCartesian(c); return Cesium.Cartesian3.fromRadians(cg.longitude, cg.latitude, cg.height);
+    }, false);
+    const ori = new Cesium.CallbackProperty(() => {
+      const d = vecFor(), z = Cesium.Cartesian3.UNIT_Z, ax = Cesium.Cartesian3.cross(z, d, new Cesium.Cartesian3());
+      const ang = Math.acos(Math.max(-1, Math.min(1, Cesium.Cartesian3.dot(z, d))));
+      const qLocal = Cesium.Cartesian3.magnitude(ax) < 1e-6 ? Cesium.Quaternion.IDENTITY : Cesium.Quaternion.fromAxisAngle(Cesium.Cartesian3.normalize(ax, ax), ang);
+      const qEnu = Cesium.Quaternion.fromRotationMatrix(Cesium.Matrix4.getMatrix3(enu, new Cesium.Matrix3()));
+      return Cesium.Quaternion.multiply(qEnu, qLocal, new Cesium.Quaternion());
+    }, false);
+    // the mouth (wide end) sits at the pole top; the cylinder's +Z end (narrow tail) points downwind
+    viewer.entities.add({position:pos, orientation:ori, cylinder:{length:len, topRadius:rM*0.38, bottomRadius:rM, material:stripe,
+      heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND, distanceDisplayCondition:show}});
+    WS.push(w);
+  }
+}
+async function windsockWind(){
+  try{
+    const r = await fetch('/api/wx/metar?ids=KMEM,KNQA,KOLV,KAWM,KFYE&format=json', {cache:'no-store', signal:tmo(10000)});
+    if (!r.ok) return;
+    for (const m of await r.json()){ const o = parseMetar(m.rawOb || ''); if (o.wspd == null) continue;
+      WS_WIND[m.icaoId] = {dir:o.wdir === 'VRB' ? null : +o.wdir, spd:o.wspd, gst:o.wgst || 0}; }
+  }catch(e){}
+}
+try{ buildWindsocks(); }catch(e){ console.warn('windsocks', e); }
+windsockWind(); setInterval(windsockWind, 5*60000);
 Object.assign(window.MEMV, {WX, applyWeather, hazeStage, precipStage, parseMetar});
 /* ===================== RUNWAY EVENTS ===================== */
 // Spots landings and takeoffs as they happen and works out which runway was used
