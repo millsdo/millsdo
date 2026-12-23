@@ -3176,48 +3176,62 @@ function wsSpots(ap){
   return out;
 }
 const WS = [];
+const WS_ORANGE = Cesium.Color.fromCssColorString('#ff6a13');
+function wsPrim(len, rM){   // the sock in its own frame: mouth at the origin, tail along +Z, five bands orange/white/orange/white/orange
+  const inst = [];
+  for (let k = 0; k < 5; k++){
+    const z0 = len*k/5, z1 = len*(k+1)/5, r0 = rM*(1 - 0.62*k/5), r1 = rM*(1 - 0.62*(k+1)/5);
+    inst.push(new Cesium.GeometryInstance({geometry:new Cesium.CylinderGeometry({length:z1 - z0, topRadius:r1, bottomRadius:r0, slices:16,
+      vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+      modelMatrix:Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(0, 0, (z0 + z1)/2)),
+      attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(k % 2 ? Cesium.Color.WHITE : WS_ORANGE)}}));
+  }
+  return scene.primitives.add(new Cesium.Primitive({geometryInstances:inst, appearance:new Cesium.PerInstanceColorAppearance({closed:false}), asynchronous:false}));
+}
 function buildWindsocks(){
-  const stripe = new Cesium.StripeMaterialProperty({evenColor:Cesium.Color.fromCssColorString('#ff6a13'), oddColor:Cesium.Color.WHITE,
-    repeat:5, orientation:Cesium.StripeOrientation.VERTICAL});
-  const show = new Cesium.DistanceDisplayCondition(0, 7000);
   for (const ap of APT_LIST) for (const [lat, lon] of wsSpots(ap)){
     const H = ap.big ? 7 : 5.5, len = ap.big ? 3.7 : 2.7, rM = ap.big ? 0.45 : 0.33;
-    const base = Cesium.Cartesian3.fromDegrees(lon, lat), enu = Cesium.Transforms.eastNorthUpToFixedFrame(base);
-    const w = {id:ap.id, enu, H, len, lat, lon, g:groundAt(lat, lon), ph:Math.random()*10};   // g: ground height, refined from the 3D scenery below
-    w.pole = viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon, lat, w.g + H/2), cylinder:{length:H, topRadius:0.06, bottomRadius:0.08,
-      material:Cesium.Color.fromCssColorString('#cfd3d6'), distanceDisplayCondition:show}});
-    const dir = new Cesium.Cartesian3();
-    const vecFor = () => {   // unit vector the sock points along (downwind, drooping), in the local east-north-up frame
-      const W = WS_WIND[WS_WIND_SRC[ap.id]] || {dir:null, spd:0, gst:0}, t = performance.now()/1000 + w.ph;
-      const spd = W.spd + (W.gst > W.spd ? (W.gst - W.spd) * (0.5 + 0.5*Math.sin(t*0.9)) : 0);
-      const from = W.dir == null ? (t*8) % 360 : W.dir + Math.sin(t*1.7)*(W.gst > W.spd ? 9 : 3);
-      const az = (from + 180) * D2R, ext = Math.min(1, spd/15), el = -(1 - ext) * 80 * D2R + Math.sin(t*3.1)*0.03*ext;
-      return Cesium.Cartesian3.fromElements(Math.sin(az)*Math.cos(el), Math.cos(az)*Math.cos(el), Math.sin(el), dir);
-    };
-    const pos = new Cesium.CallbackProperty(() => {
-      const d = vecFor(), local = new Cesium.Cartesian3(d.x*len/2, d.y*len/2, w.g + H + d.z*len/2);
-      return Cesium.Matrix4.multiplyByPoint(enu, local, new Cesium.Cartesian3());
-    }, false);
-    const ori = new Cesium.CallbackProperty(() => {
-      const d = vecFor(), z = Cesium.Cartesian3.UNIT_Z, ax = Cesium.Cartesian3.cross(z, d, new Cesium.Cartesian3());
-      const ang = Math.acos(Math.max(-1, Math.min(1, Cesium.Cartesian3.dot(z, d))));
-      const qLocal = Cesium.Cartesian3.magnitude(ax) < 1e-6 ? Cesium.Quaternion.IDENTITY : Cesium.Quaternion.fromAxisAngle(Cesium.Cartesian3.normalize(ax, ax), ang);
-      const qEnu = Cesium.Quaternion.fromRotationMatrix(Cesium.Matrix4.getMatrix3(enu, new Cesium.Matrix3()));
-      return Cesium.Quaternion.multiply(qEnu, qLocal, new Cesium.Quaternion());
-    }, false);
-    // the mouth (wide end) sits at the pole top; the cylinder's +Z end (narrow tail) points downwind
-    viewer.entities.add({position:pos, orientation:ori, cylinder:{length:len, topRadius:rM*0.38, bottomRadius:rM, material:stripe, distanceDisplayCondition:show}});
-    WS.push(w);
+    const w = {id:ap.id, H, len, lat, lon, g:groundAt(lat, lon), ph:Math.random()*10, d:new Cesium.Cartesian3()};
+    w.pole = scene.primitives.add(new Cesium.Primitive({geometryInstances:new Cesium.GeometryInstance({
+      geometry:new Cesium.CylinderGeometry({length:H, topRadius:0.06, bottomRadius:0.08, slices:10, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+      attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#cfd3d6'))}}),
+      appearance:new Cesium.PerInstanceColorAppearance({closed:true}), asynchronous:false}));
+    w.sock = wsPrim(len, rM);
+    wsPlace(w); WS.push(w);
   }
 }
+function wsPlace(w){   // new ground height: re-anchor pole and sock frames
+  w.enuPole = Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(w.lon, w.lat, w.g + w.H/2));
+  w.enuTop = Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(w.lon, w.lat, w.g + w.H));
+  w.pole.modelMatrix = w.enuPole;
+}
+const _wsR = new Cesium.Matrix3(), _wsM = new Cesium.Matrix4(), _wsQ = new Cesium.Quaternion(), _wsAx = new Cesium.Cartesian3();
+function wsTick(){
+  if (!WS.length) return;
+  const t0 = performance.now()/1000, cp = cam.positionWC;
+  for (const w of WS){
+    const vis = !V2D.on && Cesium.Cartesian3.distance(cp, Cesium.Matrix4.getTranslation(w.enuTop, _wsAx)) < 7000;
+    w.sock.show = w.pole.show = vis; if (!vis) continue;
+    const W = WS_WIND[WS_WIND_SRC[w.id]] || {dir:null, spd:0, gst:0}, t = t0 + w.ph;
+    const spd = W.spd + (W.gst > W.spd ? (W.gst - W.spd) * (0.5 + 0.5*Math.sin(t*0.9)) : 0);
+    const from = W.dir == null ? (t*8) % 360 : W.dir + Math.sin(t*1.7)*(W.gst > W.spd ? 9 : 3);
+    const az = (from + 180) * D2R, ext = Math.min(1, spd/15), el = -(1 - ext) * 80 * D2R + Math.sin(t*3.1)*0.03*ext;
+    const d = Cesium.Cartesian3.fromElements(Math.sin(az)*Math.cos(el), Math.cos(az)*Math.cos(el), Math.sin(el), w.d);
+    const ax = Cesium.Cartesian3.cross(Cesium.Cartesian3.UNIT_Z, d, _wsAx), ang = Math.acos(Math.max(-1, Math.min(1, d.z)));
+    const q = Cesium.Cartesian3.magnitude(ax) < 1e-6 ? Cesium.Quaternion.IDENTITY : Cesium.Quaternion.fromAxisAngle(Cesium.Cartesian3.normalize(ax, ax), ang, _wsQ);
+    Cesium.Matrix3.fromQuaternion(q, _wsR);
+    w.sock.modelMatrix = Cesium.Matrix4.multiply(w.enuTop, Cesium.Matrix4.fromRotationTranslation(_wsR, Cesium.Cartesian3.ZERO, _wsM), w.sock.modelMatrix || new Cesium.Matrix4());
+  }
+}
+scene.preRender.addEventListener(() => { try{ wsTick(); }catch(e){} });
 // Stand each pole on the actual 3D ground (Google tiles), ignoring clouds; repeated as nearby scenery sharpens
 async function windsockGround(){
   const near = WS.filter(w => distTo(w.lat, w.lon, {lat:cam.positionCartographic.latitude/D2R, lon:cam.positionCartographic.longitude/D2R}) < 8);
   if (!near.length) return;
   try{
-    const res = await scene.sampleHeightMostDetailed(near.map(w => Cesium.Cartographic.fromDegrees(w.lon, w.lat)), [WX.deck, WX.clouds].filter(Boolean));
+    const res = await scene.sampleHeightMostDetailed(near.map(w => Cesium.Cartographic.fromDegrees(w.lon, w.lat)), [WX.deck, WX.clouds, ...WS.flatMap(x => [x.pole, x.sock])].filter(Boolean));
     res.forEach((c, i) => { const w = near[i]; if (c && c.height != null && Math.abs(c.height - w.g) < 60){ w.g = c.height;
-      w.pole.position = Cesium.Cartesian3.fromDegrees(w.lon, w.lat, w.g + w.H/2); } });
+      wsPlace(w); } });
   }catch(e){}
 }
 setInterval(windsockGround, 15000); setTimeout(windsockGround, 6000);
