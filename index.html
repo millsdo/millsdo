@@ -3183,9 +3183,9 @@ function buildWindsocks(){
   for (const ap of APT_LIST) for (const [lat, lon] of wsSpots(ap)){
     const H = ap.big ? 7 : 5.5, len = ap.big ? 3.7 : 2.7, rM = ap.big ? 0.45 : 0.33;
     const base = Cesium.Cartesian3.fromDegrees(lon, lat), enu = Cesium.Transforms.eastNorthUpToFixedFrame(base);
-    const w = {id:ap.id, enu, H, len, ph:Math.random()*10};
-    viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon, lat, H/2), cylinder:{length:H, topRadius:0.06, bottomRadius:0.08,
-      material:Cesium.Color.fromCssColorString('#cfd3d6'), heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND, distanceDisplayCondition:show}});
+    const w = {id:ap.id, enu, H, len, lat, lon, g:groundAt(lat, lon), ph:Math.random()*10};   // g: ground height, refined from the 3D scenery below
+    w.pole = viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon, lat, w.g + H/2), cylinder:{length:H, topRadius:0.06, bottomRadius:0.08,
+      material:Cesium.Color.fromCssColorString('#cfd3d6'), distanceDisplayCondition:show}});
     const dir = new Cesium.Cartesian3();
     const vecFor = () => {   // unit vector the sock points along (downwind, drooping), in the local east-north-up frame
       const W = WS_WIND[WS_WIND_SRC[ap.id]] || {dir:null, spd:0, gst:0}, t = performance.now()/1000 + w.ph;
@@ -3195,9 +3195,8 @@ function buildWindsocks(){
       return Cesium.Cartesian3.fromElements(Math.sin(az)*Math.cos(el), Math.cos(az)*Math.cos(el), Math.sin(el), dir);
     };
     const pos = new Cesium.CallbackProperty(() => {
-      const d = vecFor(), local = new Cesium.Cartesian3(d.x*len/2, d.y*len/2, H + d.z*len/2);
-      const c = Cesium.Matrix4.multiplyByPoint(enu, local, new Cesium.Cartesian3());
-      const cg = Cesium.Cartographic.fromCartesian(c); return Cesium.Cartesian3.fromRadians(cg.longitude, cg.latitude, cg.height);
+      const d = vecFor(), local = new Cesium.Cartesian3(d.x*len/2, d.y*len/2, w.g + H + d.z*len/2);
+      return Cesium.Matrix4.multiplyByPoint(enu, local, new Cesium.Cartesian3());
     }, false);
     const ori = new Cesium.CallbackProperty(() => {
       const d = vecFor(), z = Cesium.Cartesian3.UNIT_Z, ax = Cesium.Cartesian3.cross(z, d, new Cesium.Cartesian3());
@@ -3207,11 +3206,21 @@ function buildWindsocks(){
       return Cesium.Quaternion.multiply(qEnu, qLocal, new Cesium.Quaternion());
     }, false);
     // the mouth (wide end) sits at the pole top; the cylinder's +Z end (narrow tail) points downwind
-    viewer.entities.add({position:pos, orientation:ori, cylinder:{length:len, topRadius:rM*0.38, bottomRadius:rM, material:stripe,
-      heightReference:Cesium.HeightReference.RELATIVE_TO_GROUND, distanceDisplayCondition:show}});
+    viewer.entities.add({position:pos, orientation:ori, cylinder:{length:len, topRadius:rM*0.38, bottomRadius:rM, material:stripe, distanceDisplayCondition:show}});
     WS.push(w);
   }
 }
+// Stand each pole on the actual 3D ground (Google tiles), ignoring clouds; repeated as nearby scenery sharpens
+async function windsockGround(){
+  const near = WS.filter(w => distTo(w.lat, w.lon, {lat:cam.positionCartographic.latitude/D2R, lon:cam.positionCartographic.longitude/D2R}) < 8);
+  if (!near.length) return;
+  try{
+    const res = await scene.sampleHeightMostDetailed(near.map(w => Cesium.Cartographic.fromDegrees(w.lon, w.lat)), [WX.deck, WX.clouds].filter(Boolean));
+    res.forEach((c, i) => { const w = near[i]; if (c && c.height != null && Math.abs(c.height - w.g) < 60){ w.g = c.height;
+      w.pole.position = Cesium.Cartesian3.fromDegrees(w.lon, w.lat, w.g + w.H/2); } });
+  }catch(e){}
+}
+setInterval(windsockGround, 15000); setTimeout(windsockGround, 6000);
 async function windsockWind(){
   try{
     const r = await fetch('/api/wx/metar?ids=KMEM,KNQA,KOLV,KAWM,KFYE&format=json', {cache:'no-store', signal:tmo(10000)});
