@@ -358,7 +358,7 @@ function heightOf(a){   // metres above the field
   if (a.ground) return 0;
   return Math.max(0, (a.alt + (QNH - 29.92)*1000 - FIELD.elevFt)*0.3048);
 }
-const _hpr = new Cesium.HeadingPitchRoll(), _p = new Cesium.Cartesian3(), _E = new Cesium.Matrix4();
+const _hpr = new Cesium.HeadingPitchRoll(), _p = new Cesium.Cartesian3(), _lp = new Cesium.Cartesian3(), _E = new Cesium.Matrix4();
 function addAircraft(a){
   const m = modelFor(a); a.uri = `/models/${m.file}.glb?v=${MODEL_VER}`; a.sc = m.sc; a.anch = ANCH[m.file] || ANCH.c172;
   a.pos = new Cesium.Cartesian3(); a.ori = new Cesium.Quaternion();
@@ -379,13 +379,18 @@ function dropAircraft(a){ viewer.entities.remove(a.entity); for (const l of a.li
 
 /* ===================== LIVE TRAFFIC ===================== */
 const FEEDS = [`/api/adsb/v2/point/${FIELD.lat}/${FIELD.lon}/${RADIUS_NM}`, `/api/adsbfi/api/v2/lat/${FIELD.lat}/lon/${FIELD.lon}/dist/${RADIUS_NM}`];
-let lastFeedOk = 0;
+let lastFeedOk = 0, polling = false;
 async function poll(){
+  if (polling) return;          // the last poll is still waiting on a slow feed (3 s timer, 8 s timeout): don't stack them
+  polling = true;
+  try{ await pollNow(); } finally { polling = false; }
+}
+async function pollNow(){
   const got = await Promise.all(FEEDS.map(u => fetch(u, {cache:'no-store', signal:tmo(8000)}).then(r => r.ok ? r.json() : null).catch(() => null)));
   const now = Date.now(), seen = new Map();
   for (const j of got){ if (!j) continue; lastFeedOk = now;
     for (const s of (j.ac || j.aircraft || [])){
-      if (s.lat == null || s.lon == null || (s.seen_pos ?? 0) > 30) continue;
+      if (typeof s.hex !== 'string' || !s.hex || s.lat == null || s.lon == null || (s.seen_pos ?? 0) > 30) continue;
       const prev = seen.get(s.hex); if (prev && (prev.seen_pos ?? 99) <= (s.seen_pos ?? 99)) continue; seen.set(s.hex, s); } }
   for (const [hex, s] of seen){
     const ground = s.alt_baro === 'ground' || (s.alt_baro != null && +s.alt_baro - FIELD.elevFt < 60 && (s.gs ?? 0) < 45 && distNm(s.lat, s.lon, FIELD.lat, FIELD.lon) < 1.2);
@@ -422,8 +427,8 @@ function updateAircraft(dt){
       a.lights.forEach((l, i) => { const k2 = 'lrtb'[i], q = a.anch[k2]; if (!q){ l.show = false; return; }
         // model axes: x = left, y = up, z = forward
         const x = (-fy*q[0] + fx*q[2])*a.sc, y = (fx*q[0] + fy*q[2])*a.sc, z = q[1]*a.sc;
-        l.position = Cesium.Matrix4.multiplyByPoint(E, Cesium.Cartesian3.fromElements(x, y, z, _p), new Cesium.Cartesian3());
-        l.show = k2 !== 'b' || (performance.now() + a.hex.charCodeAt(0)*37) % 1200 < 120; });
+        l.position = Cesium.Matrix4.multiplyByPoint(E, Cesium.Cartesian3.fromElements(x, y, z, _p), _lp);   // the light copies it
+        l.show = k2 !== 'b' || (performance.now() + (a.hex || '0').charCodeAt(0)*37) % 1200 < 120; });
     } else for (const l of a.lights) l.show = false;
   }
 }
@@ -561,18 +566,27 @@ function spinParts(dt){
 let lastT = performance.now();
 scene.preUpdate.addEventListener(() => {
   const t = performance.now(), dt = Math.min(0.1, (t - lastT)/1000); lastT = t;
-  updateAircraft(dt); try{ spinParts(dt); }catch(e){}
-  if (mode === 'walk') updateWalk(dt); else if (mode === 'follow') updateFollow();
-  updateLights(nightness() > 0.45);
+  // each step on its own, so one failing (bad data on one aircraft) can't stop the camera or the lights
+  try{ updateAircraft(dt); }catch(e){ console.warn('aircraft', e); }
+  try{ spinParts(dt); }catch(e){}
+  try{ if (mode === 'walk') updateWalk(dt); else if (mode === 'follow') updateFollow(); }catch(e){ console.warn('camera', e); }
+  try{ updateLights(nightness() > 0.45); }catch(e){ console.warn('lights', e); }
 });
 home(true);
 buildLights();
-fetch('/2m8-data.json?v=1').then(r => r.json()).then(j => { buildBuildings(j.b); $('ldTxt').textContent = 'Ready'; })
+fetch('/2m8-data.json?v=1', {signal:tmo(20000)}).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => { buildBuildings(j.b); $('ldTxt').textContent = 'Ready'; })
   .catch(() => { $('ldTxt').textContent = 'Couldn\'t load the buildings'; })
   .finally(() => { setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); }, 600); });
 applyLight();
 loadWx(); setInterval(loadWx, 5*60000);
 poll(); setInterval(() => { if (!document.hidden) poll(); }, 3000);
+// if the graphics card drops the 3D view (driver reset, too many tabs), say so and reload instead of showing a frozen page
+viewer.canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  const n = document.createElement('div'); n.textContent = 'The 3D view was reset by the graphics driver. Reloading…';
+  n.style.cssText = 'position:fixed;inset:auto 0 40% 0;margin:auto;width:max-content;padding:10px 16px;background:#111c;color:#fff;font:14px system-ui;border-radius:8px;z-index:99';
+  document.body.append(n); setTimeout(() => location.reload(), 2000);
+});
 setInterval(renderList, 5000);
 </script>
 </body>

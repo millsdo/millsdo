@@ -1,4 +1,5 @@
 import org.w3c.dom.*;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -25,23 +26,55 @@ public class Parse {
   public long messages, reports, fixmMessages, fixmFlights, fixmKept, bytesStdds, bytesFixm;
   // Airports the site shows: SFDPS (Memphis Center flight plans) entries are kept only when one end is one of these
   public static final Set<String> AREA = new HashSet<>(Arrays.asList("KMEM", "KOLV", "KNQA", "M01", "2M8", "KAWM", "KFYE"));
-  public final Set<String> unknownRoots = new TreeSet<>();
+  public final Set<String> unknownRoots = new TreeSet<>();   // capped (see accept) so odd messages can't grow it forever
+  static final int MAX_TRACKS = 5000, MAX_PLANS = 20000, MAX_ROOTS = 40;
 
+  // XML from the feed is parsed with every external-entity / DTD feature off (no XXE, no entity expansion bombs).
+  // Each setting is tried on its own and a failure is logged, never silently skipped.
   private static final DocumentBuilderFactory DBF = DocumentBuilderFactory.newInstance();
-  static { try { DBF.setNamespaceAware(false); DBF.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true); } catch (Exception e) {} }
+  static {
+    DBF.setNamespaceAware(false);
+    DBF.setXIncludeAware(false);
+    DBF.setExpandEntityReferences(false);
+    feature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    feature("http://xml.org/sax/features/external-general-entities", false);
+    feature("http://xml.org/sax/features/external-parameter-entities", false);
+    feature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+    feature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+    try { DBF.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, ""); DBF.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, ""); }
+    catch (IllegalArgumentException e) { System.err.println("XML parser: can't block external DTD/schema access: " + e); }
+  }
+  private static void feature(String f, boolean on) {
+    try { DBF.setFeature(f, on); } catch (ParserConfigurationException e) { System.err.println("XML parser: can't set " + f + " = " + on + ": " + e); }
+  }
+  // one parser per thread (DocumentBuilder isn't thread-safe), so the two feeds can parse at the same time
+  private static final ThreadLocal<DocumentBuilder> DB = ThreadLocal.withInitial(() -> {
+    try {
+      DocumentBuilder b = DBF.newDocumentBuilder();
+      b.setErrorHandler(new org.xml.sax.helpers.DefaultHandler());   // bad messages are skipped quietly, not printed to the log
+      return b;
+    } catch (ParserConfigurationException e) { throw new IllegalStateException(e); }
+  });
 
   public void accept(String xml, long now) { accept(xml, now, false); }
+  // The slow part (parsing the XML) runs outside the lock; only merging into the shared state is synchronized, so the
+  // poster thread taking a snapshot never waits on a parse.
   public void accept(String xml, long now, boolean fixmFeed) {
-    if (fixmFeed){ fixmMessages++; bytesFixm += xml.length(); } else { messages++; bytesStdds += xml.length(); }
     Document d;
-    try { d = DBF.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))); }
-    catch (Exception e) { return; }
+    try { DocumentBuilder b = DB.get(); d = b.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))); }
+    catch (Exception e) { d = null; }
+    synchronized (this) {
+      if (fixmFeed){ fixmMessages++; bytesFixm += xml.length(); } else { messages++; bytesStdds += xml.length(); }
+      if (d != null) merge(d, now);
+    }
+  }
+  private void merge(Document d, long now) {
     Element root = d.getDocumentElement();
     boolean any = false;
     for (Element pr : all(root, "positionReport")) { asdex(pr, now); any = true; }
     for (Element rec : all(root, "record")) { if (first(rec, "track") != null || first(rec, "flightPlan") != null) { tais(rec, now); any = true; } }
     for (Element fl : all(root, "flight")) { if (first(fl, "flightIdentification") != null) { fixm(fl, now); any = true; } }
-    if (!any) unknownRoots.add(local(root.getTagName()));
+    if (!any && unknownRoots.size() < MAX_ROOTS) unknownRoots.add(local(root.getTagName()));
   }
 
   private void asdex(Element pr, long now) {
@@ -104,7 +137,7 @@ public class Parse {
     String dep = attr(first(fl, "departure"), "departurePoint"), dest = attr(first(fl, "arrival"), "arrivalPoint");
     Element st = first(fl, "flightStatus"); String status = attr(st, "fltStatus");
     Plan old = plans.get(cs);
-    if (status != null && status.toUpperCase().contains("CANCEL")) { if (old != null && old.fromFixm) { old.dep = null; old.dest = null; } return; }
+    if (status != null && status.toUpperCase(Locale.ROOT).contains("CANCEL")) { if (old != null && old.fromFixm) { old.dep = null; old.dest = null; } return; }
     boolean ours = (dep != null && AREA.contains(dep)) || (dest != null && AREA.contains(dest));
     if (!ours && (old == null || !old.fromFixm)) return;
     fixmKept++;
@@ -128,15 +161,16 @@ public class Parse {
   public static final Pattern AIRLINE = Pattern.compile("^[A-Z]{3}[0-9]{1,4}[A-Z]{0,2}$");
   public static boolean shareable(String cs) { return cs != null && AIRLINE.matcher(cs).matches(); }
 
-  public String snapshot(long now) {
+  public synchronized String snapshot(long now) {
     tracks.values().removeIf(t -> now - t.seen > 60000);
     plans.values().removeIf(p -> now - p.seen > 4 * 3600000L);
+    trim(tracks, MAX_TRACKS, t -> t.seen); trim(plans, MAX_PLANS, p -> p.seen);
     StringBuilder sb = new StringBuilder(8192);
     sb.append("{\"t\":").append(now).append(",\"ground\":[");
     boolean f = true;
     for (Track t : tracks.values()) {
-      if (!"asdex".equals(t.src) || now - t.seen > 15000 || !shareable(t.cs) || Double.isNaN(t.lat) || Double.isNaN(t.lon)) continue;
-      if (t.tgt != null && t.tgt.toLowerCase().contains("vehicle")) continue;
+      if (!"asdex".equals(t.src) || now - t.seen > 15000 || !shareable(t.cs) || !Double.isFinite(t.lat) || !Double.isFinite(t.lon)) continue;
+      if (t.tgt != null && t.tgt.toLowerCase(Locale.ROOT).contains("vehicle")) continue;
       if (!f) sb.append(','); f = false;
       sb.append('{');
       kv(sb, "id", t.id, true); kv(sb, "cs", t.cs, false); kv(sb, "hex", t.hex, false); kv(sb, "type", t.type, false);
@@ -184,12 +218,38 @@ public class Parse {
     try { return Double.parseDouble(s); } catch (NumberFormatException e) { return keep; }
   }
   static String hex(String s) {
-    if (s == null) return null; s = s.trim().toLowerCase();
+    if (s == null) return null; s = s.trim().toLowerCase(Locale.ROOT);
     if (s.matches("[0-9a-f]{6}")) return s;
     if (s.matches("[0-7]{8}")) return String.format("%06x", Integer.parseInt(s, 8));   // some feeds send octal
     return null;
   }
-  static String q(String s) { return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""; }
-  static void kv(StringBuilder sb, String k, String v, boolean first) { if (v == null) { if (first) sb.append("\"_\":0"); return; } if (!first) sb.append(','); sb.append(q(k)).append(':').append(q(v)); }
-  static void kn(StringBuilder sb, String k, double v) { if (!Double.isNaN(v)) sb.append(",\"").append(k).append("\":").append(Math.round(v * 1e6) / 1e6); }
+  // full JSON string escaping: quotes, backslash and every control character (feeds can carry tabs, newlines, stray bytes)
+  static String q(String s) {
+    StringBuilder o = new StringBuilder(s.length() + 2).append('"');
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      switch (c) {
+        case '"': o.append("\\\""); break;
+        case '\\': o.append("\\\\"); break;
+        case '\n': o.append("\\n"); break;
+        case '\r': o.append("\\r"); break;
+        case '\t': o.append("\\t"); break;
+        default:
+          if (c < 0x20 || c == 0x2028 || c == 0x2029) o.append(String.format("\\u%04x", (int) c)); else o.append(c);
+      }
+    }
+    return o.append('"').toString();
+  }
+  // add a field to the object being written; the comma is decided by what's already there, so a missing first field
+  // never leaves a dummy key or a stray comma
+  private static void sep(StringBuilder sb) { if (sb.charAt(sb.length() - 1) != '{') sb.append(','); }
+  static void kv(StringBuilder sb, String k, String v, boolean first) { if (v == null) return; sep(sb); sb.append(q(k)).append(':').append(q(v)); }
+  static void kn(StringBuilder sb, String k, double v) { if (!Double.isFinite(v)) return; sep(sb); sb.append('"').append(k).append("\":").append(Math.round(v * 1e6) / 1e6); }
+  // keep a map under its cap by dropping the entries heard from longest ago
+  static <T> void trim(Map<String, T> m, int max, java.util.function.ToLongFunction<T> seen) {
+    if (m.size() <= max) return;
+    List<Map.Entry<String, T>> es = new ArrayList<>(m.entrySet());
+    es.sort(Comparator.comparingLong(e -> seen.applyAsLong(e.getValue())));
+    for (int i = 0, n = m.size() - max; i < n; i++) m.remove(es.get(i).getKey());
+  }
 }
