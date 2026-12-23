@@ -3161,7 +3161,7 @@ setInterval(() => { try{ deckTick(); }catch(e){} }, 400);
 // Orange-and-white socks that swing to each field's reported wind and stand out straight at 15 kt (FAA standard), drooping below
 // that, with flutter in gusts. Positions: OpenStreetMap where mapped (KNQA, KOLV); otherwise the FAA layout, a sock near each
 // runway end about 1,000 ft in from the threshold and 400 ft off the left side (one midfield sock at the small fields).
-const WS_KNOWN = {KNQA:[[35.354804, -89.869663]], KOLV:[[34.978377, -89.788822]]};
+const WS_KNOWN = {KNQA:[[35.354804, -89.869663]], KOLV:[[34.978377, -89.788822]], '2M8':[[35.277380, -89.930552]]};   // 2M8: center of the segmented circle (aerial photo)
 const WS_WIND_SRC = {KMEM:'KMEM', KNQA:'KNQA', KOLV:'KOLV', KAWM:'KAWM', KFYE:'KFYE', '2M8':'KNQA', M01:'KNQA'};
 const WS_WIND = {};
 function wsSpots(ap){
