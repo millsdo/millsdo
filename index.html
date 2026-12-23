@@ -3286,6 +3286,7 @@ async function windsockWind(){
 }
 try{ buildWindsocks(); }catch(e){ console.warn('windsocks', e); }
 windsockWind(); setInterval(windsockWind, 5*60000);
+window.MEMV.WS = WS;
 Object.assign(window.MEMV, {WX, applyWeather, hazeStage, precipStage, parseMetar});
 /* ===================== RUNWAY EVENTS ===================== */
 // Spots landings and takeoffs as they happen and works out which runway was used
