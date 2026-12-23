@@ -3061,6 +3061,11 @@ void main(){
   float dist = 2.0e5;
   if (d < 1.0){ vec4 e = czm_windowToEyeCoordinates(gl_FragCoord.xy, d); dist = length(e.xyz / e.w); }
   float f = (1.0 - exp(-dist * u_k)) * u_max;
+  // lights (runway, taxiway, approach, beacons) are much brighter than the haze around them: let them shine through, the way
+  // real lights do in rain and mist, instead of being washed into the gray
+  float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114)), fogL = dot(u_col, vec3(0.299, 0.587, 0.114));
+  float glow = smoothstep(0.10, 0.45, lum - fogL) * smoothstep(0.0, 0.25, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)) + lum * 0.4);
+  f *= 1.0 - 0.85 * glow;
   out_FragColor = vec4(mix(c.rgb, u_col, f), c.a);
 }`,
   uniforms: { u_k: () => WX.k, u_max: () => WX.max, u_col: () => new Cesium.Cartesian3(0.70*WX.light+0.04, 0.73*WX.light+0.04, 0.77*WX.light+0.05) }
@@ -3103,7 +3108,7 @@ function applyWeather(o, id){
   const cover = o.clouds.map(c => c.cover);
   WX.dimRaw = (cover.includes('OVC') || cover.includes('VV') ? 0.74 : cover.includes('BKN') ? 0.86 : 1) * (WX.precipOn ? 0.9 : 1); WX.dim = OPT.wx ? WX.dimRaw : 1;
   // Ceiling deck: broken or overcast layers become a solid gray sheet at the reported base, so the sky looks like the report
-  // (gray overhead, no stars through an overcast). Cheap, so it's on even with the weather-effects option off.
+  // (gray overhead, no stars through an overcast). Follows the weather-effects option: off means a clear sky.
   const rank = {FEW:1, SCT:2, BKN:3, OVC:4, VV:5}, low = o.clouds;   // any ceiling height (an OVC150 still hides the stars)
   const ceil = low.find(c => rank[c.cover] >= 3), apD = AIRPORTS[id] || KMEM;
   WX.cover = low.reduce((m, c) => rank[c.cover] > (rank[m] || 0) ? c.cover : m, '');
@@ -3149,13 +3154,13 @@ function deckTick(){
   // under an overcast (and in the normal views just above it) the sky is gray; climb well clear of the deck and the sun, moon
   // and stars come back
   const above = WX.deckM != null && cam.positionCartographic.height > WX.deckM + WS_CLEAR_M;
-  WX.overcast = (WX.cover === 'OVC' || WX.cover === 'VV') && !above;
+  WX.overcast = OPT.wx && (WX.cover === 'OVC' || WX.cover === 'VV') && !above;   // weather effects off: clear sky
   const sa = scene.skyAtmosphere;
-  if (sa){ sa.saturationShift = WX.overcast ? -0.75 : below && WX.cover === 'BKN' ? -0.35 : 0; sa.brightnessShift = WX.overcast ? -0.12 : 0; }
+  if (sa){ sa.saturationShift = WX.overcast ? -0.75 : OPT.wx && below && WX.cover === 'BKN' ? -0.35 : 0; sa.brightnessShift = WX.overcast ? -0.12 : 0; }
   if (scene.moon) scene.moon.show = !WX.overcast;
   if (scene.sun) scene.sun.show = !WX.overcast;
   if (!d || !d.ready) return;
-  d.show = !V2D.on;
+  d.show = !V2D.on && OPT.wx;
   const g = Math.max(0.05, Math.min(0.78, 0.08 + 0.72 * WX.light)), a = below ? WX.deckA : Math.min(0.22, WX.deckA);
   const key = g.toFixed(2) + a; if (key === WX.deckKey) return; WX.deckKey = key;
   const at = d.getGeometryInstanceAttributes('deck'); if (at) at.color = Cesium.ColorGeometryInstanceAttribute.toValue(new Cesium.Color(g*0.97, g, g*1.04, a), at.color);
