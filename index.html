@@ -3163,6 +3163,7 @@ setInterval(() => { try{ deckTick(); }catch(e){} }, 400);
 // from the chart's lat/lon ticks; OpenStreetMap where mapped (KNQA, KOLV, M01); the 2M8 segmented circle; otherwise an estimate near
 // each runway end about 1,000 ft in from the threshold and 400 ft off the left side (one midfield sock at the small fields).
 const WS_KNOWN = {KNQA:[[35.354804, -89.869663]], KOLV:[[34.978377, -89.788822]], M01:[[35.200587, -90.054624]], '2M8':[[35.277395, -89.930686]],
+  KFYE:[[35.205347, -89.396206]],   // segmented circle west of the runway (measured on Google 3D tiles)
   KMEM:[[35.059130, -89.983867],   // Rwy 9 end, by Twy N/V
         [35.056960, -89.960277],   // Rwy 27 end, by Twy A
         [35.047213, -89.986637],   // Rwy 18R north, by M8
@@ -3173,7 +3174,7 @@ const WS_KNOWN = {KNQA:[[35.354804, -89.869663]], KOLV:[[34.978377, -89.788822]]
         [35.027773, -89.971889],   // Rwy 36C south, east side by S1
         [35.027471, -89.987471]]}; // Rwy 36L south, by M3
 // hand fixes checked on the aerial photo, for spots that land on pavement the map doesn't show (parking lots): from -> to
-const WS_FIX = [[35.20752, -89.39282, 35.20734, -89.39451]];    // KFYE estimate fell on a hangar -> grass west of the runway, midfield
+const WS_FIX = [];
 const WS_WIND_SRC = {KMEM:'KMEM', KNQA:'KNQA', KOLV:'KOLV', KAWM:'KAWM', KFYE:'KFYE', '2M8':'KNQA', M01:'KNQA'};
 const WS_WIND = {};
 function wsSpots(ap){
