@@ -3285,11 +3285,17 @@ function wsAvoidPavement(){
     w.lat = best[0]; w.lon = best[1]; w.g = groundAt(w.lat, w.lon); wsPlace(w); moved++;
   }
   for (const w of WS) for (const [a, b, c, d] of WS_FIX) if (mDist({lat:w.lat, lon:w.lon}, {lat:a, lon:b}) < 80){ w.lat = c; w.lon = d; w.g = groundAt(c, d); wsPlace(w); moved++; }
-  if (moved) setTimeout(windsockGround, 1500);
+  if (moved) setTimeout(() => windsockGround(true), 1500);
 }
 // Stand each pole on the actual 3D ground (Google tiles), ignoring clouds; repeated as nearby scenery sharpens
-async function windsockGround(){
+// it only re-measures after the camera has moved, or a few times while the scenery under a new view sharpens
+const WSG = {pos:null, n:0};
+async function windsockGround(force){
   if (document.hidden) return;
+  const cp = cam.positionWC;
+  if (force !== true && WSG.pos && Cesium.Cartesian3.distance(cp, WSG.pos) < 150 && WSG.n >= 3) return;
+  if (!WSG.pos || Cesium.Cartesian3.distance(cp, WSG.pos) >= 150){ WSG.pos = Cesium.Cartesian3.clone(cp, WSG.pos); WSG.n = 0; }
+  WSG.n++;
   const near = WS.filter(w => distTo(w.lat, w.lon, {lat:cam.positionCartographic.latitude/D2R, lon:cam.positionCartographic.longitude/D2R}) < 8);
   if (!near.length) return;
   try{
@@ -3299,8 +3305,10 @@ async function windsockGround(){
   }catch(e){}
 }
 setInterval(windsockGround, 15000); setTimeout(windsockGround, 6000);
+let wsWindAt = 0;
 async function windsockWind(){
   if (document.hidden) return;
+  wsWindAt = Date.now();
   try{
     const r = await fetch('/api/wx/metar?ids=KMEM,KNQA,KOLV,KAWM,KFYE&format=json', {cache:'no-store', signal:tmo(10000)});
     if (!r.ok) return;
@@ -3310,7 +3318,7 @@ async function windsockWind(){
 }
 try{ buildWindsocks(); }catch(e){ console.warn('windsocks', e); }
 windsockWind(); setInterval(windsockWind, 5*60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden){ windsockWind(); setTimeout(windsockGround, 2000); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - wsWindAt > 60000){ windsockWind(); setTimeout(windsockGround, 2000); } });   // at most once a minute
 window.MEMV.WS = WS;
 Object.assign(window.MEMV, {WX, applyWeather, hazeStage, precipStage, parseMetar});
 /* ===================== RUNWAY EVENTS ===================== */
@@ -3468,7 +3476,7 @@ async function loadRoads(ap){
   for (const rd of roads) for (const dir of rd.oneway ? [1] : [1,-1]) want.push([rd, dir, Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8)))]);
   const tot = want.reduce((a, w) => a + w[2], 0), k = tot > MAX ? MAX / tot : 1;
   let baseN = 0;
-  for (const [rd, dir, w] of want){ const n = Math.max(k < 1 ? 0 : 1, Math.floor(w * k + Math.random())); if (n > 0 && baseN + n <= MAX){ plan.push([rd, dir, n]); baseN += n; } }
+  for (const [rd, dir, w] of want){ const n = Math.max(1, Math.floor(w * k)); if (baseN + n <= MAX){ plan.push([rd, dir, n]); baseN += n; } }   // rounding down keeps the total under the cap
   const spare = baseN ? Math.min(2.5, (MAX*3.5 - baseN) / baseN) : 0;
   for (const rd of roads) rd.pool = [];
   for (const [rd, dir, n] of plan){
@@ -3590,9 +3598,11 @@ function ttAt(lat, lon){
   return best;
 }
 async function ttUpdate(){
-  if (TT.busy || !roads.length || document.hidden) return;
+  if (!roads.length || document.hidden) return;
+  if (TT.busy){ TT.again = true; return; }          // one is running: do another right after it (new airport, new roads)
   TT.busy = true; TT.tried = Date.now();
   try{ await ttUpdateNow(); } finally { TT.busy = false; }
+  if (TT.again){ TT.again = false; ttUpdate(); }
 }
 async function ttUpdateNow(){
   const mine = roadsFor;

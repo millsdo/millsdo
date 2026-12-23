@@ -143,6 +143,7 @@ if ($svc !== 'osm' && ($data === false || $code === 429 || $code >= 500)) {
     cool_write($coolF, time() + $step, $step);
   }
   if (serve_stale($key, $staleAge, $SAFE_TYPES)) exit;
+  header('Retry-After: ' . max(1, cool_read($coolF)[0] - time()));   // no stale copy: tell the browser when to try again
 } elseif ($good && $coolUntil > 0) @unlink($coolF);   // a real answer: the feed is back
 if ($data === false) { http_response_code(502); exit('upstream unreachable'); }
 http_response_code($code);
