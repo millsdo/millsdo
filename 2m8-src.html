@@ -458,6 +458,8 @@ async function loadWx(){
   if (!raw) try{ const r = await fetch('/api/wx/metar?ids=KNQA&format=json', {cache:'no-store', signal:tmo(10000)}); if (r.ok){ const j = (await r.json())[0]; if (j && j.rawOb){ raw = j.rawOb; note = ' (2M8 AWOS unavailable: Millington KNQA shown)'; } } }catch(e){}
   if (!raw){ $('wx').textContent = 'Weather for 2M8 unavailable right now'; clearTimeout(loadWx.retry); loadWx.retry = setTimeout(loadWx, 30000); return; }
   const alt = /\bA(\d{4})\b/.exec(raw); if (alt) QNH = +alt[1]/100;
+  const wm = /\b(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT\b/.exec(raw);   // the windsock follows the reported wind
+  if (wm) SOCK.wind = {dir:wm[1] === 'VRB' ? null : +wm[1], spd:+wm[2], gst:wm[3] ? +wm[3] : 0};
   const vis = /\s(?:(\d+) )?(\d+)(?:\/(\d+))?SM\b/.exec(raw), ceil = /\b(BKN|OVC|VV)(\d{3})/.exec(raw);
   const v = !vis ? 10 : vis[3] ? (+(vis[1] || 0)) + (+vis[2]) / (+vis[3]) : +vis[2], c = ceil ? +ceil[2]*100 : 99999;
   const cat = v < 1 || c < 500 ? ['LIFR', '#e05cff'] : v < 3 || c < 1000 ? ['IFR', '#ff5a4e'] : v <= 5 || c <= 3000 ? ['MVFR', '#58a6ff'] : ['VFR', '#5ee07a'];
@@ -622,6 +624,44 @@ fetch('/2m8-data.json?v=1', {signal:tmo(20000)}).then(r => { if (!r.ok) throw ne
   .catch(() => { $('ldTxt').textContent = 'Couldn\'t load the buildings'; })
   .finally(() => { setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 700); }, 600); });
 applyLight();
+
+/* ===================== WINDSOCK ===================== */
+// The lighted windsock in the middle of the segmented circle east of the runway (spot measured on the Esri photo). Orange
+// and white bands, swings to the reported wind, stands straight out at 15 kt and droops below that, flutters in gusts.
+const SOCK = {lat:35.277380, lon:-89.930552, H:5.5, len:2.7, rM:0.33, wind:{dir:null, spd:0, gst:0}, lastFrom:null};
+{
+  const ORANGE = Cesium.Color.fromCssColorString('#ff6a13'), inst = [];
+  for (let k = 0; k < 5; k++){
+    const z0 = SOCK.len*k/5, z1 = SOCK.len*(k+1)/5, r0 = SOCK.rM*(1 - 0.62*k/5), r1 = SOCK.rM*(1 - 0.62*(k+1)/5);
+    inst.push(new Cesium.GeometryInstance({geometry:new Cesium.CylinderGeometry({length:z1 - z0, topRadius:r1, bottomRadius:r0, slices:16,
+      vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}), modelMatrix:Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(0, 0, (z0 + z1)/2)),
+      attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(k % 2 ? Cesium.Color.WHITE : ORANGE)}}));
+  }
+  SOCK.sock = scene.primitives.add(new Cesium.Primitive({geometryInstances:inst, appearance:new Cesium.PerInstanceColorAppearance({closed:false}), asynchronous:false}));
+  SOCK.pole = scene.primitives.add(new Cesium.Primitive({geometryInstances:new Cesium.GeometryInstance({
+    geometry:new Cesium.CylinderGeometry({length:SOCK.H, topRadius:0.06, bottomRadius:0.08, slices:10, vertexFormat:Cesium.PerInstanceColorAppearance.VERTEX_FORMAT}),
+    attributes:{color:Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#cfd3d6'))}}),
+    appearance:new Cesium.PerInstanceColorAppearance({closed:true}), asynchronous:false}));
+  SOCK.pole.modelMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(cart(SOCK.lat, SOCK.lon, SOCK.H/2));
+  SOCK.top = Cesium.Transforms.eastNorthUpToFixedFrame(cart(SOCK.lat, SOCK.lon, SOCK.H));
+  // a small light on top of the pole at night (the real sock is lighted)
+  SOCK.light = scene.primitives.add(new Cesium.PointPrimitiveCollection()).add({position:cart(SOCK.lat, SOCK.lon, SOCK.H + 0.25), pixelSize:5, color:Cesium.Color.fromCssColorString('#fff3d6'), show:false});
+  const R = new Cesium.Matrix3(), M = new Cesium.Matrix4(), Q = new Cesium.Quaternion(), ax = new Cesium.Cartesian3(), d = new Cesium.Cartesian3(), ph = Math.random()*10;
+  scene.preRender.addEventListener(() => { try{
+    const W = SOCK.wind, t = performance.now()/1000 + ph;
+    const spd = W.spd + (W.gst > W.spd ? (W.gst - W.spd)*(0.5 + 0.5*Math.sin(t*0.9)) : 0);
+    if (W.dir != null) SOCK.lastFrom = W.dir;
+    const base = SOCK.lastFrom ?? 0;   // calm or no report: hang where it last pointed; variable: drift slowly around that
+    const from = W.dir != null ? W.dir + Math.sin(t*1.7)*(W.gst > W.spd ? 9 : 3) : W.spd >= 2 ? base + Math.sin(t*0.12)*45 : base;
+    const az = (from + 180)*D2R, ext = Math.min(1, spd/15), el = -(1 - ext)*80*D2R + Math.sin(t*3.1)*0.03*ext;
+    Cesium.Cartesian3.fromElements(Math.sin(az)*Math.cos(el), Math.cos(az)*Math.cos(el), Math.sin(el), d);
+    Cesium.Cartesian3.cross(Cesium.Cartesian3.UNIT_Z, d, ax);
+    const q = Cesium.Cartesian3.magnitude(ax) < 1e-6 ? Cesium.Quaternion.IDENTITY : Cesium.Quaternion.fromAxisAngle(Cesium.Cartesian3.normalize(ax, ax), Math.acos(Math.max(-1, Math.min(1, d.z))), Q);
+    Cesium.Matrix3.fromQuaternion(q, R);
+    SOCK.sock.modelMatrix = Cesium.Matrix4.multiply(SOCK.top, Cesium.Matrix4.fromRotationTranslation(R, Cesium.Cartesian3.ZERO, M), SOCK.sock.modelMatrix || new Cesium.Matrix4());
+    SOCK.light.show = nightness() > 0.45;
+  }catch(e){} });
+}
 loadWx(); setInterval(loadWx, 5*60000);
 poll(); setInterval(() => { if (!document.hidden) poll(); }, 3000);
 // if the graphics card drops the 3D view (driver reset, too many tabs), say so and reload instead of showing a frozen page
