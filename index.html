@@ -2809,7 +2809,7 @@ async function towerView(){
     await Promise.race([measureAptTower(APT), new Promise(r => setTimeout(r, 4000))]);
     measureAptTower(APT)?.then?.(() => { if (towerLook) applyTower(); });
   }
-  const lk = APT.twr ? brgTo((APT.twr.at || APT.twr).lat, (APT.twr.at || APT.twr).lon, rwyMid(APT)) : (!APT.big && !APT.all) ? fieldView(APT).look : 135;   // KMEM: toward the center runways and the FedEx ramp
+  const lk = APT.twr ? brgTo((APT.twr.at || APT.twr).lat, (APT.twr.at || APT.twr).lon, rwyMid(APT)) : (!APT.big && !APT.all) ? fieldView(APT).look : 180;   // KMEM: due south, down the parallel runways
   cam.flyTo({destination:towerCart(),orientation:{heading:lk*D2R,pitch:-7*D2R,roll:0},duration:1.8,complete:()=>enterTowerLook(lk,-7)});
 }
 function setLight(v){
