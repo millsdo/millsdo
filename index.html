@@ -490,6 +490,7 @@ const AIRPORTS = {
       {a:{id:'9', lat:35.0586239,lon:-89.9857371,el:253.2,app:'MALSR',papi:4,gs:3},b:{id:'27', lat:35.0577813,lon:-89.9558560,el:292.0,app:'MALSR',papi:4,gs:3},tdz:false}
     ]},
   KNQA:{id:'KNQA', name:'Millington-Memphis', iata:'NQA', lat:35.3566389, lon:-89.8704300, elevFt:322, big:false, edge:'HIRL', cl:false, w:46,
+    twr:{lat:35.3495921, lon:-89.8698095, top:null},   // control tower (position from Lee); cab height measured from the 3D city when it loads
     rwys:[{a:{id:'4',lat:35.348086,lon:-89.878852,el:277.4,app:null,reil:true,papi:4,gs:3},b:{id:'22',lat:35.365192,lon:-89.862006,el:322.3,app:'MALSR',papi:4,gs:3},tdz:false}]},
   '2M8':{id:'2M8', name:'Charles W. Baker', iata:null, lat:35.2784804, lon:-89.9329966, elevFt:247, big:false, edge:'MIRL', cl:false, w:23,
     rwys:[{a:{id:'18',lat:35.28383,lon:-89.93097,el:246.8,app:null,reil:true,papi:2,gs:4},b:{id:'36',lat:35.27425,lon:-89.93187,el:242.3,app:null,reil:true,papi:2,gs:4},tdz:false}]},
@@ -2560,7 +2561,20 @@ function fieldView(ap){
   const lat = m.lat + off*Math.cos(h)/111320, lon = m.lon + off*Math.sin(h)/(111320*Math.cos(m.lat*D2R));
   return {lat, lon, h:groundAt(m.lat,m.lon) + (ap.w > 30 ? 45 : 25), look:(m.hdg+270)%360};
 }
+// airports with their own control tower (KNQA): stand in the cab. The roof height comes from the 3D city when it can be
+// measured (accepting only 12-70 m above the ground, so a passing plane isn't mistaken for the roof); until then ~28 m.
+async function measureAptTower(ap){
+  const t = ap.twr; if (!t || t.top != null || t.busy) return; t.busy = true;
+  try{
+    const g = groundAt(t.lat, t.lon), pts = [[0,0],[1.5,0],[-1.5,0],[0,1.5],[0,-1.5]].map(([dx, dy]) => Cesium.Cartographic.fromDegrees(t.lon + dx/(111320*Math.cos(t.lat*D2R)), t.lat + dy/111320));
+    const r = await scene.sampleHeightMostDetailed(pts);
+    const hs = r.map(c => c && c.height).filter(h => Number.isFinite(h) && h - g > 12 && h - g < 70);
+    if (hs.length) t.top = Math.max(...hs);
+  }catch(e){} finally { t.busy = false; }
+}
+const twrEye = ap => { const t = ap.twr, g = groundAt(t.lat, t.lon); return Cesium.Cartesian3.fromDegrees(t.lon, t.lat, (t.top != null ? t.top + 2 : g + 28)); };
 const towerCart = () => {
+  if (APT.twr) return twrEye(APT);
   if (!APT.big && !APT.all){ const v = fieldView(APT); return Cesium.Cartesian3.fromDegrees(v.lon, v.lat, v.h); }
   // eye ~10 ft above the cab roof (157.7 m measured top of the KMEM tower in the 3D city)
   return Cesium.Cartesian3.fromDegrees(TOWER.lon,TOWER.lat, Math.max(towerTop ?? 0, CONFIG.GOOGLE_KEY ? 157.7 : groundAt(TOWER.lat)+102) + 3);
@@ -2775,7 +2789,8 @@ async function towerView(){
   if (selected){ $('cam').value='tower'; setCam('tower'); return; }
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
   scene.screenSpaceCameraController.enableInputs = false; orbit = null;
-  const lk = (!APT.big && !APT.all) ? fieldView(APT).look : 135;   // KMEM: toward the center runways and the FedEx ramp
+  if (APT.twr && CONFIG.GOOGLE_KEY) measureAptTower(APT).then(() => { if (towerLook) applyTower(); });
+  const lk = APT.twr ? brgTo(APT.twr.lat, APT.twr.lon, rwyMid(APT)) : (!APT.big && !APT.all) ? fieldView(APT).look : 135;   // KMEM: toward the center runways and the FedEx ramp
   cam.flyTo({destination:towerCart(),orientation:{heading:lk*D2R,pitch:-7*D2R,roll:0},duration:1.8,complete:()=>enterTowerLook(lk,-7)});
 }
 function setLight(v){
@@ -3702,7 +3717,7 @@ function setApt(id, fly=true){
   APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KMEM);
   $('apt').value = APT.id; try{ localStorage.setItem('memApt', APT.id); }catch(e){}
   if (location.hash !== '#'+APT.id.toLowerCase() && !PEND_HEX) history.replaceState(null,'','#'+APT.id.toLowerCase());
-  $('bTower').title = (APT.big || APT.all) ? 'View from the tower' : 'View from beside the runway';
+  $('bTower').title = (APT.big || APT.all || APT.twr) ? 'View from the tower' : 'View from beside the runway';
   // the FedEx filter (and its hub bank tracker) only makes sense at Memphis
   const mem = APT.id === 'KMEM'; $('fFdx').hidden = !mem;
   if (!mem && filters.fdx){ filters.fdx = false; $('fFdx').classList.remove('on'); try{ renderHub(); }catch(e){} }
