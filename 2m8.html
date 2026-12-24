@@ -497,7 +497,7 @@ function renderList(){
   const list = [...ac.values()].map(a => ({a, d:distNm(...toLL(a.x, a.y), FIELD.lat, FIELD.lon)})).sort((p, q) => (q.a.ground - p.a.ground) || p.d - q.d);
   $('lh').textContent = `TRAFFIC NEAR 2M8 · ${list.length}`;
   $('rows').innerHTML = list.length ? list.map(({a}) => `<div class="row${a === selected ? ' sel' : ''}" data-hex="${esc(a.hex)}"><b>${esc(a.cs)}</b> ${esc(a.type)}<small>${esc(phase(a))}</small></div>`).join('')
-    : `<div class="empty">${Date.now() - lastFeedOk < 30000 ? 'No aircraft within ' + RADIUS_NM + ' NM right now. Ground traffic at 2M8 shows up once a receiver on the field is feeding.' : 'Connecting to the flight feeds…'}</div>`;
+    : `<div class="empty">${Date.now() - lastFeedOk < 30000 ? 'No aircraft within ' + RADIUS_NM + ' NM right now, in the air or on the ground at 2M8.' : 'Connecting to the flight feeds…'}</div>`;
 }
 $('rows').onclick = e => { const r = e.target.closest('.row'); if (r) select(ac.get(r.dataset.hex)); };
 { const op = () => { $('about').hidden = false; $('aboutOk').focus(); }, cl = () => { $('about').hidden = true; };
