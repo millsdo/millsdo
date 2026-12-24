@@ -519,6 +519,9 @@ const REAL = !!(CONFIG.GOOGLE_KEY || CONFIG.ION_TOKEN); // true = real-world ter
 const GEOID = -29.6; // local geoid offset, meters
 // Ground height (ellipsoid meters) at a point, from the nearest airport's field elevation.
 function nearestApt(lat,lon){ let best=null, bd=1e9; for (const p of APT_LIST){ const d=Math.hypot((lat-p.lat)*60,(lon-p.lon)*60*Math.cos(lat*D2R)); if (d<bd){bd=d;best=p;} } return [best,bd]; }
+// height samples from the 3D city must ignore our own weather and windsock objects (the gray cloud deck, cloud puffs),
+// or an overcast day puts the "ground" at the cloud base
+function sampleExcl(){ return [typeof WX !== 'undefined' && WX.deck, typeof WX !== 'undefined' && WX.clouds, ...(typeof WS !== 'undefined' ? WS.flatMap(x => [x.pole, x.sock]) : [])].filter(Boolean); }
 function groundAt(lat, lon = -89.976679){
   if (!REAL) return 0;
   const [p,d] = nearestApt(lat,lon);
@@ -1207,7 +1210,7 @@ async function snapLights(){
     if (!loaderShown) await viewIdle();
     const chunk = all.slice(i, i + 300);
     try{
-      const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p._ll[1], p._ll[0])));
+      const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p._ll[1], p._ll[0])), sampleExcl());
       res.forEach((c, k) => { const p = chunk[k]; if (c && Number.isFinite(c.height)){ const est = groundAt(p._ll[0], p._ll[1]); if (Math.abs(c.height - est) < 30){ p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], c.height + 0.9); p._snapped = true; } } });
     }catch(e){ break; }
   }
@@ -1358,7 +1361,7 @@ async function snapPavement(){
   for (let i = 0; i < nodes.length; i += 150){
     await viewIdle();
     const chunk = nodes.slice(i, i+150);
-    try{ const res = await scene.sampleHeightMostDetailed(chunk.map(q => Cesium.Cartographic.fromDegrees(q.lon, q.lat)));
+    try{ const res = await scene.sampleHeightMostDetailed(chunk.map(q => Cesium.Cartographic.fromDegrees(q.lon, q.lat)), sampleExcl());
       res.forEach((c, k) => { const q = chunk[k];
         if (c && Number.isFinite(c.height) && Math.abs(c.height - groundAt(q.lat, q.lon)) < 30){
           const key = paveKey(q.lat, q.lon); if (!PAVE.has(key)) PAVE.set(key, []); PAVE.get(key).push([q.lat, q.lon, c.height]); } });
@@ -2552,7 +2555,7 @@ function setCam(mode){
 }
 let towerTop = null; // measured from the 3D tiles when available
 async function measureTower(){
-  try{ const [c] = await scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(TOWER.lon,TOWER.lat)]);
+  try{ const [c] = await scene.sampleHeightMostDetailed([Cesium.Cartographic.fromDegrees(TOWER.lon,TOWER.lat)], sampleExcl());
     // a plane passing overhead can be hit instead of the tower: only accept a sane cab height
     if (c && Number.isFinite(c.height) && c.height > 150 && c.height < 185) towerTop = c.height; }catch(e){}
 }
@@ -2571,7 +2574,7 @@ async function measureAptTower(ap){
     try{
       const kx = 111320*Math.cos(t.lat*D2R), ky = 111320, step = 3, R = 60, pts = [], xy = [];
       for (let dy = -R; dy <= R; dy += step) for (let dx = -R; dx <= R; dx += step){ pts.push(Cesium.Cartographic.fromDegrees(t.lon + dx/kx, t.lat + dy/ky)); xy.push([dx, dy]); }
-      const r = await scene.sampleHeightMostDetailed(pts);
+      const r = await scene.sampleHeightMostDetailed(pts, sampleExcl());
       const hs = r.map(c => c && Number.isFinite(c.height) ? c.height : NaN), ok = hs.filter(Number.isFinite).sort((a, b) => a - b);
       if (ok.length < pts.length*0.5) return;
       const g = ok[Math.floor(ok.length*0.3)];                    // local ground: most of the square is ramp and grass
@@ -3365,7 +3368,7 @@ async function windsockGround(force){
   const near = WS.filter(w => distTo(w.lat, w.lon, {lat:cam.positionCartographic.latitude/D2R, lon:cam.positionCartographic.longitude/D2R}) < 8);
   if (!near.length) return;
   try{
-    const res = await scene.sampleHeightMostDetailed(near.map(w => Cesium.Cartographic.fromDegrees(w.lon, w.lat)), [WX.deck, WX.clouds, ...WS.flatMap(x => [x.pole, x.sock])].filter(Boolean));
+    const res = await scene.sampleHeightMostDetailed(near.map(w => Cesium.Cartographic.fromDegrees(w.lon, w.lat)), sampleExcl());
     res.forEach((c, i) => { const w = near[i]; if (c && c.height != null && Math.abs(c.height - w.g) < 60){ w.g = c.height;
       wsPlace(w); } });
   }catch(e){}
@@ -3572,7 +3575,7 @@ async function snapRoads(){ // seat road vertices on the real 3D ground once til
     // measurements never compete with the 3D city you are looking at
     await viewIdle(); if (roadsFor !== mine) return;
     const chunk = verts.slice(i, i+60);
-    try{ const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p.lon, p.lat)));
+    try{ const res = await scene.sampleHeightMostDetailed(chunk.map(p => Cesium.Cartographic.fromDegrees(p.lon, p.lat)), sampleExcl());
       res.forEach((c, k) => { if (c && Number.isFinite(c.height) && Math.abs(c.height - chunk[k].h) < 40) chunk[k].h = c.height; }); }catch(e){ break; }
   }
   for (const rd of roads) rd.cart = null;   // rebuild 3D points with the refined heights
