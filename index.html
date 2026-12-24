@@ -2561,18 +2561,31 @@ function fieldView(ap){
   const lat = m.lat + off*Math.cos(h)/111320, lon = m.lon + off*Math.sin(h)/(111320*Math.cos(m.lat*D2R));
   return {lat, lon, h:groundAt(m.lat,m.lon) + (ap.w > 30 ? 45 : 25), look:(m.hdg+270)%360};
 }
-// airports with their own control tower (KNQA): stand in the cab. The roof height comes from the 3D city when it can be
-// measured (accepting only 12-70 m above the ground, so a passing plane isn't mistaken for the roof); until then ~28 m.
+// airports with their own control tower (KNQA): stand on the cab roof. The given spot is only approximate, so the 3D city
+// is searched in a 120 m square around it (3 m grid) for the tallest structure 12-70 m above the local ground; the eye
+// goes 2 m above that roof, at its middle. Until that's known: the given spot, ~28 m up.
 async function measureAptTower(ap){
-  const t = ap.twr; if (!t || t.top != null || t.busy) return; t.busy = true;
-  try{
-    const g = groundAt(t.lat, t.lon), pts = [[0,0],[1.5,0],[-1.5,0],[0,1.5],[0,-1.5]].map(([dx, dy]) => Cesium.Cartographic.fromDegrees(t.lon + dx/(111320*Math.cos(t.lat*D2R)), t.lat + dy/111320));
-    const r = await scene.sampleHeightMostDetailed(pts);
-    const hs = r.map(c => c && c.height).filter(h => Number.isFinite(h) && h - g > 12 && h - g < 70);
-    if (hs.length) t.top = Math.max(...hs);
-  }catch(e){} finally { t.busy = false; }
+  const t = ap.twr; if (!t || t.top != null) return;
+  if (t.busy) return t.busy;
+  t.busy = (async () => {
+    try{
+      const kx = 111320*Math.cos(t.lat*D2R), ky = 111320, step = 3, R = 60, pts = [], xy = [];
+      for (let dy = -R; dy <= R; dy += step) for (let dx = -R; dx <= R; dx += step){ pts.push(Cesium.Cartographic.fromDegrees(t.lon + dx/kx, t.lat + dy/ky)); xy.push([dx, dy]); }
+      const r = await scene.sampleHeightMostDetailed(pts);
+      const hs = r.map(c => c && Number.isFinite(c.height) ? c.height : NaN), ok = hs.filter(Number.isFinite).sort((a, b) => a - b);
+      if (ok.length < pts.length*0.5) return;
+      const g = ok[Math.floor(ok.length*0.3)];                    // local ground: most of the square is ramp and grass
+      let best = -1; hs.forEach((h, i) => { if (h - g > 12 && h - g < 70 && (best < 0 || h > hs[best])) best = i; });
+      if (best < 0) return;
+      const top = hs[best], [bx, by] = xy[best]; let sx = 0, sy = 0, n = 0;
+      hs.forEach((h, i) => { const [x, y] = xy[i]; if (h > top - 3 && Math.hypot(x - bx, y - by) < 9){ sx += x; sy += y; n++; } });   // middle of the roof
+      t.at = {lat:t.lat + (sy/n)/ky, lon:t.lon + (sx/n)/kx}; t.g = g; t.top = top;
+    }catch(e){} finally { t.busy = null; }
+  })();
+  return t.busy;
 }
-const twrEye = ap => { const t = ap.twr, g = groundAt(t.lat, t.lon); return Cesium.Cartesian3.fromDegrees(t.lon, t.lat, (t.top != null ? t.top + 2 : g + 28)); };
+const twrEye = ap => { const t = ap.twr, p = t.at || t;
+  return Cesium.Cartesian3.fromDegrees(p.lon, p.lat, t.top != null ? t.top + 2 : (t.g ?? groundAt(t.lat, t.lon)) + 28); };
 const towerCart = () => {
   if (APT.twr) return twrEye(APT);
   if (!APT.big && !APT.all){ const v = fieldView(APT); return Cesium.Cartesian3.fromDegrees(v.lon, v.lat, v.h); }
@@ -2789,8 +2802,11 @@ async function towerView(){
   if (selected){ $('cam').value='tower'; setCam('tower'); return; }
   viewer.trackedEntity = undefined; cam.lookAtTransform(Cesium.Matrix4.IDENTITY); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
   scene.screenSpaceCameraController.enableInputs = false; orbit = null;
-  if (APT.twr && CONFIG.GOOGLE_KEY) measureAptTower(APT).then(() => { if (towerLook) applyTower(); });
-  const lk = APT.twr ? brgTo(APT.twr.lat, APT.twr.lon, rwyMid(APT)) : (!APT.big && !APT.all) ? fieldView(APT).look : 135;   // KMEM: toward the center runways and the FedEx ramp
+  if (APT.twr && CONFIG.GOOGLE_KEY && APT.twr.top == null){   // find the cab first (a few seconds at most), then go there
+    await Promise.race([measureAptTower(APT), new Promise(r => setTimeout(r, 4000))]);
+    measureAptTower(APT)?.then?.(() => { if (towerLook) applyTower(); });
+  }
+  const lk = APT.twr ? brgTo((APT.twr.at || APT.twr).lat, (APT.twr.at || APT.twr).lon, rwyMid(APT)) : (!APT.big && !APT.all) ? fieldView(APT).look : 135;   // KMEM: toward the center runways and the FedEx ramp
   cam.flyTo({destination:towerCart(),orientation:{heading:lk*D2R,pitch:-7*D2R,roll:0},duration:1.8,complete:()=>enterTowerLook(lk,-7)});
 }
 function setLight(v){
