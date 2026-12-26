@@ -38,3 +38,4 @@ b190_white.glb: Beechcraft 1900D from FlightGear (https://github.com/FGMEMBERS/b
 emb120.glb: Embraer EMB-120 Brasilia from FlightGear by Aurino Neves and Isaias V. Prestes, Prestes Hangar (https://github.com/FGMEMBERS/EMB-120), GPL; exterior converted to glTF.
 Propellers on the piston singles, PC-12, King Air, 1900D, ATR 72 and EMB-120 were split into their own parts by MEM Approach so they can spin.
 sf34.glb: Saab 340 from the FlightGear AI aircraft collection (fgdata, AI/Aircraft/SF3, https://gitlab.com/flightgear/fgdata), GPL; converted to glTF, propellers split so they spin.
+rv6a.glb: Van's Aircraft RV-6A from FlightGear by tetsu (3D model), K.T (textures) and Tatsuhiro Nishioka (https://github.com/FGMEMBERS/RV-6A), GPLv2+; red-and-white scheme, converted to glTF, propeller split so it spins. Used for all Van's RV types.
