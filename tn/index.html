@@ -689,7 +689,7 @@ const FLEET = [
   {re:/^E17|^E75|^E70/,        len:31, by:{ENY:'e175_aal', AAL:'e175_aal', ASH:'e175_ual', UAL:'e175_ual', DAL:'e175_dal'}, def:'e175_blank'}
 ];
 // Airport operations vehicles broadcast callsigns like MX4 or OPS1: draw them as the yellow airport pickup truck
-const isVehicle = a => /^(MX|OPS)/.test(a.cs || '');   // airport ops / maintenance trucks
+const isVehicle = a => /^(MX(?![A-Z]\d)|OPS)/.test(a.cs || '');   // airport ops / maintenance trucks (not MXY, which is Breeze Airways)
 // Regional airlines that fly for several majors: pick the brand from the other end of the route (the major's hub)
 const MULTI = {SKW:'DAL', RPA:'AAL', ASH:'UAL', GJS:'UAL', EDV:'DAL', JIA:'AAL', ENY:'AAL', PDT:'AAL', AWI:'AAL', CPZ:'UAL', QXE:'ASA'};
 const HUBS = {DAL:/^K(ATL|DTW|MSP|SLC|JFK|LGA|BOS|SEA|LAX|RDU|CVG)$/, UAL:/^K(IAH|EWR|DEN|IAD|SFO|ORD)$/, AAL:/^K(DFW|CLT|PHL|MIA|DCA|PHX|AUS|ORD|LGA|JFK)$/};
