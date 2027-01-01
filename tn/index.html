@@ -44,6 +44,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #aptL button.cur{background:rgba(242,196,107,.14)}
 #aptL b{color:var(--amb);font-size:15px} #aptL span{font-size:13px} #aptL small{display:block;color:var(--dim);font-size:11px}
 #aptL .none{padding:18px 14px;color:var(--dim)}
+.dvl{color:#f2c46b;font:800 15px "JetBrains Mono",monospace;letter-spacing:.06em;opacity:.8;text-shadow:0 0 4px #000,0 0 4px #000;pointer-events:none;white-space:nowrap}
+@media(max-width:819px){.dvl{font-size:10px}}
 #opts{position:fixed;top:62px;right:12px;z-index:8;background:var(--bar);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:240px;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.45)}
 #opts h4{margin:0 0 8px;font-size:12px;letter-spacing:.12em;color:var(--dim)}
 #opts label{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:7px 0;font-size:14px;cursor:pointer;border-top:1px solid rgba(255,255,255,.06)}
@@ -414,7 +416,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
     <tr><td>Flight data</td><td><a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> community receivers (adsb.lol data: ODbL)</td></tr>
     <tr><td>3D city</td><td>Google Photorealistic 3D Tiles</td></tr>
     <tr><td>Imagery</td><td>Esri, Maxar, Earthstar Geographics · night lights: NASA Black Marble</td></tr>
-    <tr><td>State line</td><td>US Census Bureau</td></tr>
+    <tr><td>State and division lines</td><td>US Census Bureau</td></tr>
     <tr><td>Map data</td><td>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL): taxiways, roads, buildings; 2D map by OpenFreeMap</td></tr>
     <tr><td>Road traffic</td><td><a href="https://www.tomtom.com/" target="_blank" rel="noopener">TomTom</a> traffic flow</td></tr>
     <tr><td>Aircraft models</td><td><a href="https://github.com/FGMEMBERS" target="_blank" rel="noopener">FlightGear</a> aircraft (GPL)</td></tr>
@@ -3711,12 +3713,32 @@ fetch('/tn/data/border.json?v=1').then(r => r.ok ? r.json() : null).then(j => { 
   for (const r of j){ const p = []; for (let i = 0; i < r.length; i += 2) p.push(r[i], r[i+1], 900);
     const c = C('#f2c46b'); BORDER.ents.push(viewer.entities.add({show:!!APT.all, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:3, arcType:Cesium.ArcType.NONE, material:c, depthFailMaterial:c}})); }
   border2d(); }).catch(() => {});
+// the three Grand Divisions (West, Middle, East), along the county lines set in state law: dashed, so they read as lighter than the state line
+const DIVS = {lines:null, names:[['WEST TENNESSEE',-89.15,34.72],['MIDDLE TENNESSEE',-86.9,34.72],['EAST TENNESSEE',-83.5,34.86]]};
+fetch('/tn/data/divisions.json?v=1').then(r => r.ok ? r.json() : null).then(j => { if (!j) return; DIVS.lines = j;
+  const c = C('#f1ede6').withAlpha(0.75), dash = new Cesium.PolylineDashMaterialProperty({color:c, gapColor:Cesium.Color.TRANSPARENT, dashLength:14});
+  for (const r of j){ const p = []; for (let i = 0; i < r.length; i += 2) p.push(r[i], r[i+1], 900);
+    BORDER.ents.push(viewer.entities.add({show:!!APT.all, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:2, arcType:Cesium.ArcType.NONE, material:dash, depthFailMaterial:dash}})); }
+  for (const [t, lon, lat] of DIVS.names) BORDER.ents.push(viewer.entities.add({show:!!APT.all, position:Cesium.Cartesian3.fromDegrees(lon, lat, 900),
+    label:{text:t, font:`800 ${innerWidth < 820 ? 10 : 15}px "JetBrains Mono", monospace`, fillColor:C('#f2c46b').withAlpha(0.8), outlineColor:Cesium.Color.BLACK, outlineWidth:4, style:Cesium.LabelStyle.FILL_AND_OUTLINE, disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
+  border2d(); }).catch(() => {});
 function border2d(){
+  divs2d();
   const map = V2D.map; if (!map || !BORDER.rings || !map.getSource('rt')) return;
   if (!map.getSource('tn')){ const lines = BORDER.rings.map(r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i], r[i+1]]); return o; });
     map.addSource('tn', {type:'geojson', data:{type:'Feature', geometry:{type:'MultiLineString', coordinates:lines}}});
     map.addLayer({id:'tn', type:'line', source:'tn', paint:{'line-color':'#f2c46b', 'line-width':2.5, 'line-opacity':0.9}}, 'rt'); }
   map.setLayoutProperty('tn', 'visibility', APT.all ? 'visible' : 'none');
+}
+function divs2d(){
+  const map = V2D.map; if (!map || !DIVS.lines || !map.getSource('rt')) return;
+  if (!map.getSource('tndiv')){
+    const lines = DIVS.lines.map(r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i], r[i+1]]); return o; });
+    map.addSource('tndiv', {type:'geojson', data:{type:'Feature', geometry:{type:'MultiLineString', coordinates:lines}}});
+    map.addLayer({id:'tndiv', type:'line', source:'tndiv', paint:{'line-color':'#f1ede6', 'line-width':1.8, 'line-opacity':0.7, 'line-dasharray':[4, 3]}}, 'rt');
+    DIVS.mk = DIVS.names.map(([t, lon, lat]) => { const el = document.createElement('div'); el.className = 'dvl'; el.textContent = t; new maplibregl.Marker({element:el, anchor:'center'}).setLngLat([lon, lat]).addTo(map); return el; });
+  }
+  map.setLayoutProperty('tndiv', 'visibility', APT.all ? 'visible' : 'none'); for (const el of DIVS.mk) el.style.display = APT.all ? '' : 'none';
 }
 function setApt(id, fly=true){
   if (fly && ME.on) meStop();

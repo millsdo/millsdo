@@ -182,7 +182,7 @@ sub("You're about ${Math.round(nm*1.151)} miles from Memphis", "You're about ${M
 sub("ae.className = 'apl'; ae.textContent = p.id;", "ae.className = 'apl'; ae.textContent = p.id; ae.title = p.name; ae.onclick = e => { e.stopPropagation(); setApt(p.id); };")
 sub("#map2d.zlo .rw{display:none}", ".apl{pointer-events:auto!important;cursor:pointer}#map2d.zlo .rw{display:none}")
 sub("    // runway end numbers and airport names\n", "    border2d();\n    // runway end numbers and airport names\n")
-sub("<tr><td>Map data</td><td>", "<tr><td>State line</td><td>US Census Bureau</td></tr>\n    <tr><td>Map data</td><td>")
+sub("<tr><td>Map data</td><td>", "<tr><td>State and division lines</td><td>US Census Bureau</td></tr>\n    <tr><td>Map data</td><td>")
 # ---- clock
 cut("const LOCAL_FMT = new Intl", "\n", "const LOCAL_FMTS = Object.fromEntries([['C','America/Chicago'],['E','America/New_York']].map(([k, timeZone]) => [k, new Intl.DateTimeFormat('en-US', {timeZone, hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZoneName:'short'})]));", False)
 sub("LOCAL_FMT.formatToParts(d)", "LOCAL_FMTS[APT.tz || 'C'].formatToParts(d)")
