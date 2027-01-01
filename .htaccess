@@ -1,5 +1,19 @@
 # MEM Approach on Hostinger (Apache / LiteSpeed)
 RewriteEngine On
+
+# volunteerskies.com: same files and live feeds, but its front page is the statewide map (tn/)
+RewriteCond %{HTTP_HOST} ^www\.volunteerskies\.com$ [NC]
+RewriteRule ^(.*)$ https://volunteerskies.com/$1 [R=301,L]
+RewriteCond %{HTTP_HOST} ^volunteerskies\.com$ [NC]
+RewriteCond %{THE_REQUEST} \s/+(tn/?|tn/index\.html|index\.html)[?\s]
+RewriteRule ^ https://volunteerskies.com/ [R=301,L]
+RewriteCond %{HTTP_HOST} ^volunteerskies\.com$ [NC]
+RewriteRule ^2m8/?$ https://memapproach.com/2m8 [R=302,L]
+RewriteCond %{HTTP_HOST} ^volunteerskies\.com$ [NC]
+RewriteRule ^(tn/)?manifest\.webmanifest$ tn/volunteerskies.webmanifest [L]
+RewriteCond %{HTTP_HOST} ^volunteerskies\.com$ [NC]
+RewriteRule ^$ tn/index.html [L]
+
 RewriteRule ^api/swim$ swim.php [L]
 RewriteRule ^api/(adsb|adsbfi|wx|iem|routes|nas|tt)/(.*)$ api.php?svc=$1&path=$2 [QSA,L]
 RewriteRule ^api/osm$ api.php?svc=osm [QSA,L]
