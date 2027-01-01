@@ -14,6 +14,11 @@ RewriteRule ^(tn/)?manifest\.webmanifest$ tn/volunteerskies.webmanifest [L]
 RewriteCond %{HTTP_HOST} ^volunteerskies\.com$ [NC]
 RewriteRule ^$ tn/index.html [L]
 
+# the statewide map moved from memapproach.com/tn/ to its own domain
+RewriteCond %{HTTP_HOST} ^(www\.)?memapproach\.com$ [NC]
+RewriteCond %{THE_REQUEST} \s/+tn(/|/index\.html)?[?\s]
+RewriteRule ^ https://volunteerskies.com/ [R=301,L]
+
 RewriteRule ^api/swim$ swim.php [L]
 RewriteRule ^api/(adsb|adsbfi|wx|iem|routes|nas|tt)/(.*)$ api.php?svc=$1&path=$2 [QSA,L]
 RewriteRule ^api/osm$ api.php?svc=osm [QSA,L]
