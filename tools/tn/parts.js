@@ -428,10 +428,12 @@ setApt(APT.id, false); showLoader(APT); preloadModels();
 #ainf .ph{aspect-ratio:340/190;overflow:hidden} #ainf .ph img{height:100%;object-fit:cover} #ainf .ph svg{position:absolute;inset:0;width:100%;height:100%}
 #ainf .big{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;padding:12px 6px;gap:4px}
 #ainf .big b{display:block;font-size:20px;font-weight:800;color:var(--amb);line-height:1.15} #ainf .big span{font-size:10px;color:var(--dim);letter-spacing:.3px}
-#ainf .say{padding:0 14px 12px;font-size:12px;line-height:1.5;color:var(--ink);text-align:center}
 #ainf .gr .v{font-size:13px;line-height:1.4} #ainf .gr .v small{display:block;font-weight:400;color:var(--dim);font-size:11px}
 #ainf .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 #ainf .tags{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 12px} #ainf .tags span{font-size:11px;padding:3px 8px;border-radius:20px;background:#25252c;border:1px solid var(--line)}
+#ainf .fq{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;padding:10px 14px 12px;font-size:13px} #ainf .fq span{color:var(--dim);font-size:12px} #ainf .fq b{text-align:right}
+#ainf .v small{margin-top:3px} #ainf .v small b{color:var(--amb)} #ainf .v small u{color:#ffb347;text-decoration:none;font-weight:700}
+#ainf .rk{padding:10px 14px 4px;font-size:11px;line-height:1.5} #ainf .rk p{margin:0 0 8px} #ainf .src a{color:var(--amb)}
 #ainf .src{padding:8px 14px 12px;font-size:10px;color:var(--dim);line-height:1.5}
 #ainf .bt a{display:flex;align-items:center;justify-content:center;color:var(--ink);text-decoration:none;padding:10px 2px;font:600 12px "JetBrains Mono",monospace} #ainf .bt a:hover{color:var(--amb)}
 #ainf .hd .x{width:36px;height:36px;min-height:0;padding:0;right:6px;top:6px}
@@ -439,11 +441,12 @@ setApt(APT.id, false); showLoader(APT); preloadModels();
   @keyframes ainfIn{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}}
 //@@INFO
 /* ===================== AIRPORT INFO CARD ===================== */
-// The airport in plain words: what it is, what's happening there now, and what it offers. Facts come from the FAA airport record (ap.inf)
+// A pilot's quick look at the field: current weather worked out against its runways, frequencies, runway details and services.
+// Facts come from the FAA airport record (ap.inf and the runway ends)
 var INFO = {open:false, html:''};      // var: the first airport is set up before this line runs
-const SVC = {INSTR:'Flight lessons', RNTL:'Airplane rental', CHTR:'Charter flights', AMB:'Air ambulance', CARGO:'Air cargo', AFRT:'Air cargo', PAJA:'Skydiving', AGRI:'Crop dusting', GLD:'Gliders', TOW:'Glider towing', SALES:'Airplane sales', SURV:'Aerial surveys', AVNCS:'Avionics shop'};
+const SVC = {INSTR:'Flight instruction', RNTL:'Aircraft rental', CHTR:'Charter', AMB:'Air ambulance', CARGO:'Cargo', AFRT:'Air freight', PAJA:'Parachute jumping', AGRI:'Ag ops', GLD:'Glider ops', TOW:'Glider tow', SALES:'Aircraft sales', SURV:'Aerial survey', AVNCS:'Avionics'};
+const FUEL = {'100':'100', '100LL':'100LL', A:'Jet A', 'A+':'Jet A+', 'A++':'Jet A++', 'A1+':'Jet A-1+', MOGAS:'MOGAS'};
 const DIRW = {N:'north', NE:'northeast', E:'east', SE:'southeast', S:'south', SW:'southwest', W:'west', NW:'northwest'};
-const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th','st','nd','rd'][n % 10] || 'th');
 const longest = ap => Math.max(...ap.rwys.map(r => r.len));
 const zoneOf = ap => ap.tz === 'E' ? 'America/New_York' : 'America/Chicago';
 const clockAt = (t, ap) => new Intl.DateTimeFormat('en-US', {hour:'numeric', minute:'2-digit', timeZone:zoneOf(ap)}).format(t);
@@ -458,14 +461,17 @@ function sunTimes(ap){
     return new Date(day + (min + 0.5)*60000); };
   return [at(true), at(false)];
 }
-function plainWx(o){
-  const w = o.wx || '', c = o.clouds.map(x => x.cover), rank = c.some(x => /OVC|VV/.test(x)) ? 'Overcast' : c.includes('BKN') ? 'Mostly cloudy' : c.includes('SCT') ? 'Partly cloudy' : c.includes('FEW') ? 'A few clouds' : 'Clear skies';
-  const k = /TS/.test(w) ? 'Thunderstorms' : /FZ(RA|DZ)/.test(w) ? 'Freezing rain' : /SN/.test(w) ? (/-SN/.test(w) ? 'Light snow' : 'Snow') : /PL/.test(w) ? 'Sleet' : /RA/.test(w) ? (/(^| )-\w*RA/.test(w) ? 'Light rain' : /\+\w*RA/.test(w) ? 'Heavy rain' : 'Rain') : /DZ/.test(w) ? 'Drizzle' : /FG/.test(w) ? 'Fog' : /BR/.test(w) ? 'Misty' : /HZ/.test(w) ? 'Hazy' : rank;
-  const mph = v => Math.round(v*1.15078), dir = /^\d+$/.test(o.wdir || '') ? ['north','northeast','east','southeast','south','southwest','west','northwest'][Math.round(+o.wdir/45) % 8] : '';
-  const wind = o.wspd == null ? '' : o.wspd === 0 ? 'No wind' : `Wind ${dir ? 'from the ' + dir + ' ' : ''}at ${mph(o.wspd)} mph${o.wgst ? `, gusts to ${mph(o.wgst)}` : ''}`;
-  const fly = {VFR:['#3ddc6a','Good flying weather','Clear enough to fly by sight'], MVFR:['#58a6ff','Fair flying weather','Lower clouds or some haze'], IFR:['#ff5b4d','Low clouds or fog','Pilots are flying on instruments'], LIFR:['#e070ff','Very low clouds or fog','Pilots are flying on instruments']}[o.cat];
-  return {sky:k, temp:o.temp == null ? null : Math.round(o.temp*9/5 + 32), wind, fly};
+const CATC = {VFR:'#3ddc6a', MVFR:'#58a6ff', IFR:'#ff5b4d', LIFR:'#e070ff'};
+const rwyHdg = (p, q) => brgTo(p.lat, p.lon, q);
+// Runway ends with the most headwind (parallels together), worked in true degrees: both the METAR wind and the surveyed runway are true
+function windRwys(ap, o){
+  if (o.wspd == null || !/^\d+$/.test(o.wdir || '') || o.wspd < 1) return null;
+  const e = ap.rwys.flatMap(r => [[r.a, r.b, r], [r.b, r.a, r]]).map(([p, q, r]) => { const d = angDiff(+o.wdir, rwyHdg(p, q))*D2R; return {id:p.id, h:o.wspd*Math.cos(d), x:o.wspd*Math.sin(d), len:r.len}; }).sort((a, b) => b.h - a.h);
+  const top = e.filter(x => x.h > e[0].h - 0.6 && Math.sign(x.x) === Math.sign(e[0].x)), x = Math.round(Math.abs(e[0].x));
+  return {ids:top.sort((a, b) => b.len - a.len).map(x => x.id).join(', '), txt:`${Math.round(e[0].h)} kt headwind${x ? `, ${x} kt ${e[0].x > 0 ? 'right' : 'left'} crosswind` : ', no crosswind'}`};
 }
+// Density altitude: pressure altitude from the altimeter setting, plus 120 ft for each °C above standard
+function densityAlt(ap, o){ if (o.temp == null || o.altim == null) return null; const pa = ap.elevFt + (29.92 - o.altim)*1000; return Math.round((pa + 120*(o.temp - (15 - 1.98*pa/1000)))/10)*10; }
 function infoPhoto(ap){        // aerial photo with the runways traced on it
   const la = ap.rwys.flatMap(r => [r.a.lat, r.b.lat]), lo = ap.rwys.flatMap(r => [r.a.lon, r.b.lon]), c = {lat:(Math.min(...la) + Math.max(...la))/2, lon:(Math.min(...lo) + Math.max(...lo))/2}, k = Math.cos(c.lat*D2R), W = 680, H = 380;
   const half = Math.max((Math.max(...la) - c.lat)*1.36, (Math.max(...lo) - c.lon)*k*1.2*H/W, 0.0045), dx = half*W/H/k;
@@ -481,40 +487,49 @@ function infoCount(){ let inn = 0, out = 0, gnd = 0;
   for (const a of ac.values()){ if (isVehicle(a) || (!APT.all && !a.mem)) continue; if (a.ground) gnd++; else if (/FINAL|DESCENT/.test(a.phase)) inn++; else if (a.phase === 'CLIMB') out++; }
   return {inn, out, gnd}; }
 function infoState(){          // the card for the whole state
-  const by = (f, d = -1) => [...APT_LIST].sort((a, b) => d*(f(a) - f(b)))[0], L = by(longest), S = by(longest, 1), hi = by(a => a.elevFt), lo = by(a => a.elevFt, 1), big = by(a => a.inf.ac), n = infoCount(), cnt = f => APT_LIST.filter(f).length;
-  return `<div class="hd"><span class="cs">TENNESSEE</span><div class="al">All 74 paved public airports</div><button class="x" aria-label="Close" id="infX">✕</button></div>
-  <div class="sc"><div class="big"><div><b>${APT_LIST.length}</b><span>AIRPORTS</span></div><div><b>${cnt(a => a.inf.air)}</b><span>WITH AIRLINES</span></div><div><b>${cnt(a => a.inf.twr)}</b><span>WITH TOWERS</span></div></div>
-  <h5>RIGHT NOW</h5><div class="gr">${cell('COMING IN', n.inn)}${cell('HEADING OUT', n.out)}</div>
-  <h5>RECORD HOLDERS</h5><div class="gr">${cell('LONGEST RUNWAY', esc(L.name), nfmt(longest(L)) + ' feet', 1)}${cell('SHORTEST', esc(S.name), nfmt(longest(S)) + ' feet', 1)}${cell('BIGGEST BY LAND', esc(big.name), nfmt(big.inf.ac) + ' acres', 1)}${cell('HIGHEST', esc(hi.name), nfmt(hi.elevFt) + ' feet above sea level', 1)}${cell('LOWEST', esc(lo.name), nfmt(lo.elevFt) + ' feet above sea level', 1)}</div>
-  <h5>LEARN TO FLY</h5><div class="gr">${cell('AIRPORTS WITH FLIGHT LESSONS', cnt(a => (a.inf.svc || []).includes('INSTR')), 'Pick an airport to see what it offers', 1)}</div>
-  <div class="src">Airport facts: FAA, effective 24 Dec 2026.</div></div>`;
+  const by = (f, d = -1) => [...APT_LIST].sort((a, b) => d*(f(a) - f(b)))[0], L = by(longest), S = by(longest, 1), hi = by(a => a.elevFt), lo = by(a => a.elevFt, 1), n = infoCount(), cnt = f => APT_LIST.filter(f).length, fuel = re => cnt(a => (a.inf.fuel || []).some(x => re.test(x)));
+  const ils = cnt(a => a.rwys.some(r => [r.a, r.b].some(e => e.ils && e.ils[0] !== 'LOC'))), id = a => `${esc(a.id)} ${esc(a.name)}`;
+  return `<div class="hd"><span class="cs">TENNESSEE</span><div class="al">74 paved public-use airports</div><button class="x" aria-label="Close" id="infX">✕</button></div>
+  <div class="sc"><div class="big"><div><b>${APT_LIST.length}</b><span>AIRPORTS</span></div><div><b>${cnt(a => a.inf.twr)}</b><span>TOWERED</span></div><div><b>${ils}</b><span>WITH ILS</span></div></div>
+  <h5>TRAFFIC NOW</h5><div class="gr">${cell('ARRIVING', n.inn)}${cell('DEPARTING', n.out)}</div>
+  <h5>FUEL &amp; TRAINING</h5><div class="gr">${cell('100LL', `${fuel(/^100LL/)} fields`)}${cell('JET A', `${fuel(/^A/)} fields`)}${cell('FLIGHT INSTRUCTION', `${cnt(a => (a.inf.svc || []).includes('INSTR'))} fields`)}${cell('WEATHER STATION', `${cnt(a => a.awos)} fields`, 'AWOS or ASOS')}</div>
+  <h5>EXTREMES</h5><div class="gr">${cell('LONGEST RUNWAY', id(L), nfmt(longest(L)) + ' ft', 1)}${cell('SHORTEST', id(S), nfmt(longest(S)) + ' ft', 1)}${cell('HIGHEST FIELD', id(hi), nfmt(hi.elevFt) + ' ft MSL', 1)}${cell('LOWEST FIELD', id(lo), nfmt(lo.elevFt) + ' ft MSL', 1)}</div>
+  <div class="src">FAA airport data, effective 24 Dec 2026. Not for flight planning.</div></div>`;
+}
+function rwyCell(r){
+  const SF = r.sfc.split('-').map(x => ({ASPH:'asphalt', CONC:'concrete', PEM:'asphalt'}[x] || x.toLowerCase())).join('/'), LG = {HIGH:'HIRL', MED:'MIRL', LOW:'LIRL', NSTD:'nonstandard lights'};
+  const end = e => { const x = [e.ils && `${e.ils[0]}${e.ils[1] ? ' CAT ' + e.ils[1] : ''} ${e.ils[2]}`, e.app, e.tdz && 'TDZL', e.reil && 'REIL', e.papi && `${{P:'PAPI', V:'VASI', S:'SAVASI'}[e.vt]} ${e.gs.toFixed(2)}° (${e.side})`, e.dt && `displaced ${nfmt(e.dt/0.3048)} ft`, e.tp && (e.tp === 'R' ? '<u>right traffic</u>' : 'left traffic'), e.ob && `obstacle: ${esc(e.ob[0])}, ${e.ob[1]} ft, ${nfmt(e.ob[2])} ft from thr`].filter(Boolean);
+    return x.length ? `<small><b>${esc(e.id)}</b> ${x.join(' · ')}</small>` : ''; };
+  return `<div class="w"><div class="k">RWY ${esc(r.a.id)}/${esc(r.b.id)}</div><div class="v">${nfmt(r.len)} x ${r.wft} ft<small>${SF}${r.grv ? ', grooved' : ''}${r.cond ? `, ${esc(r.cond)} condition` : ''} · ${r.lgt ? LG[r.lgt] : 'unlighted'}${r.cl ? ', centerline lights' : ''}</small>${end(r.a)}${end(r.b)}</div></div>`;
 }
 function infoHtml(ap){
-  const f = ap.inf, len = longest(ap), rank = 1 + APT_LIST.filter(a => longest(a) > len).length, n = infoCount(), svc = f.svc || [], [up, dn] = sunTimes(ap), now = Date.now();
-  const kind = f.air ? 'AIRLINE AIRPORT' : f.twr ? 'PRIVATE & BUSINESS FLYING' : 'LOCAL AIRPORT';
-  const w = WXS.cur && WXS.cur.id === ap.id ? plainWx(WXS.cur.o) : null, own = w && (WXS.cur.stn === ap.id || WXS.cur.stn === 'K' + ap.faa);
-  const tags = [...new Set([...svc.map(x => SVC[x]).filter(Boolean), ...(f.fix ? ['Airplane repair'] : [])])];
-  const jet = (f.fuel || []).some(x => /^A/.test(x)), gas = (f.fuel || []).some(x => /^100/.test(x)), car = (f.fuel || []).includes('MOGAS');
-  const fuel = [gas && 'gas for small planes', jet && 'jet fuel', car && 'car gas'].filter(Boolean).join(', ');
-  const SF = s => s.split('-').map(x => ({ASPH:'asphalt', CONC:'concrete', PEM:'asphalt'}[x] || '')).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(' and ');
-  const rad = ap.freq.Tower ? ['Tower', ap.freq.Tower] : ap.freq.CTAF ? ['Local pilots', ap.freq.CTAF] : ap.freq.UNICOM ? ['Local pilots', ap.freq.UNICOM] : null;
-  const where = f.mi ? `${f.mi} mile${f.mi > 1 ? 's' : ''} ${DIRW[f.dir] || ''} of ${esc(ap.city)}` : `In ${esc(ap.city)}`;
-  const nas = ap.big && NAS.data && !NAS.err ? $('nasTtl').textContent.replace(/^[^:]*:\s*/, '') : '';
-  return `<div class="hd"><span class="cs">${esc(ap.id)}</span><span class="bd">${esc(kind)}</span><div class="al">${esc(ap.name)}</div><div class="op">${where}<br>${esc(f.cty)} County, ${ap.reg} Tennessee</div><button class="x" aria-label="Close" id="infX">✕</button></div>
+  const f = ap.inf, n = infoCount(), [up, dn] = sunTimes(ap), now = Date.now(), cur = WXS.cur && WXS.cur.id === ap.id ? WXS.cur : null, o = cur && cur.o, own = cur && (cur.stn === ap.id || cur.stn === 'K' + ap.faa);
+  const da = o ? densityAlt(ap, o) : null, wr = o ? windRwys(ap, o) : null, zulu = new Date(now).toISOString().slice(11, 16).replace(':', '') + 'Z';
+  const badge = f.cls ? `CLASS ${f.cls}${f.cls === 'D' ? ' WHEN TOWER OPEN' : ''}` : 'NON-TOWERED';
+  const where = f.mi ? `${f.mi} NM ${f.dir} of ${esc(ap.city)}` : esc(ap.city);
+  const fuel = (f.fuel || []).map(x => FUEL[x] || x).join(', '), svc = [...new Set((f.svc || []).map(x => SVC[x] || x))];
+  const fix = f.af || f.pp ? [f.af && `Airframe ${f.af.toLowerCase()}`, f.pp && `powerplant ${f.pp.toLowerCase()}`].filter(Boolean).join(', ') : '', park = [f.tie && 'tie-downs', f.hgr && 'hangars'].filter(Boolean).join(', ');
+  const o2 = [f.o2b && `bottled ${f.o2b.toLowerCase()}`, f.o2k && `bulk ${f.o2k.toLowerCase()}`].filter(Boolean).join(', '), cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const nas = ap.big && NAS.data && !NAS.err ? $('nasTtl').textContent.replace(/^[^:]*:\s*/, '') : '', ceil = o && o.ceiling, lay = o ? o.clouds.map(c => `${c.cover} ${c.base.toLocaleString()}`).join(', ') : '';
+  const wind = !o || o.wspd == null ? 'N/A' : o.wspd === 0 ? 'Calm' : `${o.wdir === 'VRB' ? 'Variable' : o.wdir + '°'} at ${o.wspd}${o.wgst ? ' G' + o.wgst : ''} kt`;
+  const rmk = [...(ap.closed ? [`RWY ${ap.closed.join(', ')} CLSD`] : []), ...(ap.lgtNote ? [ap.lgtNote] : []), ...(f.rmk || [])];
+  return `<div class="hd"><span class="cs">${esc(ap.id)}</span><span class="bd">${badge}</span><div class="al">${esc(ap.name)}</div><div class="op">${where} · ${esc(f.cty)} County</div><button class="x" aria-label="Close" id="infX">✕</button></div>
   <div class="sc"><div class="ph">${infoPhoto(ap)}</div>
-  <div class="big"><div><b>${nfmt(len)}</b><span>FOOT RUNWAY</span></div><div><b>${nfmt(ap.elevFt)}</b><span>FEET ABOVE SEA</span></div><div><b>${nfmt(f.ac)}</b><span>ACRES</span></div></div>
-  <div class="say">${rank === 1 ? 'The longest' : `The ${nth(rank)}-longest`} runway of Tennessee's ${APT_LIST.length} paved public airports, about ${Math.round(len/300)} football fields end to end.</div>
-  <h5>RIGHT NOW</h5><div class="gr">
-    ${cell('LOCAL TIME', clockAt(now, ap), ap.tz === 'E' ? 'Eastern' : 'Central')}${cell(now < up || now > dn ? 'SUNRISE' : 'SUNSET', clockAt(now < up || now > dn ? up : dn, ap), now > dn ? 'Sunset was ' + clockAt(dn, ap) : now < up ? 'Sunset ' + clockAt(dn, ap) : 'Sunrise was ' + clockAt(up, ap))}
-    ${w ? cell('WEATHER', `${w.temp != null ? w.temp + '°F, ' : ''}${w.temp != null ? w.sky.toLowerCase() : w.sky}`, w.wind + (own ? '' : `${w.wind ? '. ' : ''}From the nearest station, ${esc(WXS.cur.stn)}`), 1) + cell('FLYING CONDITIONS', `<i class="dot" style="background:${w.fly[0]}"></i>${w.fly[1]}`, w.fly[2], 1) : cell('WEATHER', 'No report right now', '', 1)}
-    ${cell('PLANES', `${n.inn} coming in · ${n.out} heading out`, `${n.gnd} on the ground that we can see`, 1)}${nas ? cell('FAA DELAYS', esc(nas.charAt(0).toUpperCase() + nas.slice(1)), '', 1) : ''}</div>
-  <h5>THE AIRPORT</h5><div class="gr">
-    ${cell('AIRLINE FLIGHTS', f.air ? 'Yes' : 'No', f.air ? '' : 'Private, business and training flights')}${cell('CONTROL TOWER', f.twr ? 'Yes' : 'No', f.twr ? '' : 'Pilots talk to each other by radio')}
-    ${cell(ap.rwys.length > 1 ? `${ap.rwys.length} RUNWAYS` : 'RUNWAY', ap.rwys.map(r => `${esc(r.a.id)}/${esc(r.b.id)}: ${nfmt(r.len)} ft ${SF(r.sfc)}`).join('<br>'), ap.rwys.every(r => r.lgt) ? 'Lit at night' : ap.rwys.some(r => r.lgt) ? 'Some are lit at night' : 'No runway lights: daytime only', 1)}
-    ${fuel ? cell('FUEL', fuel.charAt(0).toUpperCase() + fuel.slice(1), '', 1) : ''}${rad ? cell('LISTEN IN', `${rad[1]} MHz`, `${rad[0]}, on an aviation radio or scanner`, 1) : ''}${ap.priv ? cell('OWNER', 'Privately owned', 'Open to the public', 1) : ''}</div>
-  ${tags.length ? `<h5>WHAT YOU'LL FIND HERE</h5><div class="tags">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
-  <div class="src">Airport facts: FAA, effective 24 Dec 2026. Call ahead: services can change. Not for flight planning.</div></div>
-  <div class="bt"><button id="infO">Fly over</button><button id="infT">${ap.twr ? 'Tower' : 'Field view'}</button><button id="inf2">2D map</button><a id="infD" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${ap.lat.toFixed(5)},${ap.lon.toFixed(5)}">Directions</a></div>`;
+  <div class="big"><div><b>${nfmt(longest(ap))}</b><span>LONGEST RWY, FT</span></div><div><b>${nfmt(ap.elevFt)}</b><span>FIELD ELEV, MSL</span></div><div><b>${da == null ? 'N/A' : nfmt(da)}</b><span>DENSITY ALT, FT</span></div></div>
+  <h5>CURRENT CONDITIONS</h5><div class="gr">
+    ${o ? `${cell('CATEGORY', `<i class="dot" style="background:${CATC[o.cat]}"></i>${o.cat}`, `${own ? '' : 'Nearest station: '}${esc(cur.stn || '')}${o.time ? ' at ' + o.time : ''}`)}${cell('WIND', wind)}
+    ${cell('VISIBILITY', o.visTxt ? esc(o.visTxt) + ' SM' : 'N/A', o.wx ? esc(o.wx) : '')}${cell('CEILING', ceil ? `${ceil.cover} ${ceil.base.toLocaleString()} ft` : 'None', o.clouds.length > 1 || (!ceil && lay) ? lay : o.clear ? 'Sky clear' : '')}
+    ${cell('TEMP / DEWPOINT', o.temp != null ? `${o.temp}° / ${o.dewp ?? '--'}°C` : 'N/A')}${cell('ALTIMETER', o.altim != null ? o.altim.toFixed(2) : 'N/A')}
+    ${cell('WIND FAVORS', wr ? `RWY ${esc(wr.ids)}` : o.wspd == null ? 'N/A' : o.wspd === 0 ? 'Calm, no preference' : 'Variable wind', wr ? wr.txt : '', 1)}` : cell('METAR', 'No report available', '', 1)}
+    ${cell('LOCAL / ZULU', clockAt(now, ap), zulu)}${cell('SUNRISE / SUNSET', `${clockAt(up, ap).replace(/ .M/, '')} / ${clockAt(dn, ap).replace(/ .M/, '')}`, `Night currency from ${clockAt(+dn + 36e5, ap)}`)}
+    ${cell('TRAFFIC', `${n.inn} arriving · ${n.out} departing`, `${n.gnd} on the ground (ADS-B)`, 1)}${nas ? cell('FAA DELAYS', esc(cap(nas)), '', 1) : ''}</div>
+  <h5>FREQUENCIES</h5><div class="fq">${f.fq.map(([l, v]) => `<span>${l}</span><b>${v.map(esc).join(', ')}</b>`).join('')}</div>
+  <h5>${ap.rwys.length > 1 ? 'RUNWAYS' : 'RUNWAY'}</h5><div class="gr">${ap.rwys.map(rwyCell).join('')}</div>
+  <h5>FBO &amp; SERVICES</h5><div class="gr">${cell('FUEL', fuel || 'None listed')}${cell('PARKING', park ? cap(park) : 'None listed')}${fix ? cell('MAINTENANCE', fix) : ''}${o2 ? cell('OXYGEN', cap(o2)) : ''}${f.fee != null ? cell('LANDING FEE', f.fee ? 'Yes' : 'No') : ''}${cell('BEACON', ap.bcn ? 'White-green' : 'None')}</div>
+  ${svc.length ? `<div class="tags">${svc.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+  ${rmk.length ? `<h5>REMARKS</h5><div class="rk">${rmk.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
+  <div class="src">FAA airport data, effective 24 Dec 2026.${ap.priv ? ' Privately owned, open to the public.' : ''} <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${ap.lat.toFixed(5)},${ap.lon.toFixed(5)}">Driving directions</a><br>Check NOTAMs and the Chart Supplement. Not for flight planning or navigation.</div></div>
+  <div class="bt"><button id="infO">Fly over</button><button id="infT">${ap.twr ? 'Tower' : 'Field view'}</button><button id="inf2">2D map</button><a id="infD" target="_blank" rel="noopener" href="https://www.airnav.com/airport/${encodeURIComponent(ap.id)}">AirNav</a></div>`;
 }
 function infoDraw(){
   if (!INFO || !INFO.open) return; const box = $('ainf'), html = APT.all ? infoState() : infoHtml(APT); if (html === INFO.html) return;

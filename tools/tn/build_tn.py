@@ -149,14 +149,45 @@ for b in f['base']:
     if i=='PHT' or not any(o['lgt'] for o in rw): a['twyDark']=True
     if lg: a['lgtNote']=lg
     if b.get('OWNERSHIP_TYPE_CODE')=='PR': a['priv']=True
-    # plain-language facts for the Airport Info card, straight from the FAA airport record
+    # facts for the Airport Info card, straight from the FAA airport record
     cty=b['COUNTY_NAME'].title(); cty=re.sub(r'^Mc (\w)',lambda m:'Mc'+m[1].upper(),cty).replace('De Kalb','DeKalb')
     inf={'cty':cty,'mi':int(float(b['DIST_CITY_TO_AIRPORT'])),'dir':b['DIRECTION_CODE'],'ac':round(float(b['ACREAGE']))}
     for k,c in(('fuel','FUEL_TYPES'),('svc','OTHER_SERVICES')):
         if b.get(c): inf[k]=b[c].split(',')
-    if b.get('AIRFRAME_REPAIR_SER_CODE') in('MAJOR','MINOR'): inf['fix']=True
+    for k,c in(('af','AIRFRAME_REPAIR_SER_CODE'),('pp','PWR_PLANT_REPAIR_SER'),('o2b','BOTTLED_OXY_TYPE'),('o2k','BULK_OXY_TYPE')):
+        if b.get(c) and b[c]!='NONE': inf[k]=b[c]
+    for k,c in(('hgr','TRNS_STRG_HGR_FLAG'),('tie','TRNS_STRG_TIE_FLAG')):
+        if b.get(c)=='Y': inf[k]=True
+    if b.get('LNDG_FEE_FLAG'): inf['fee']=b['LNDG_FEE_FLAG']=='Y'
     if b.get('FAR_139_CARRIER_SER_CODE')=='S': inf['air']=True
     if b['TWR_TYPE_CODE']!='NON-ATCT': inf['twr']=True
+    own=[q for q in f['frq'] if q[0]==i]
+    if i=='MEM': inf['cls']='B'
+    elif any(q[3]=='CLASS C' and q[1]=='ATCT-TRACON' for q in own): inf['cls']='C'
+    elif inf.get('twr'): inf['cls']='D'
+    fq={}
+    for q in own:          # civil VHF only
+        m=re.match(r'\d+\.\d+$',q[2]); use=q[3]
+        if not m or not 118<=float(q[2])<137: continue
+        lab='AWOS/ASOS' if q[1]=='ASOS_AWOS' else 'ATIS' if 'ATIS' in use else 'Clearance' if use.startswith('CD') else 'Ground' if use.startswith('GND') else 'Tower' if use.startswith('LCL') else 'CTAF' if use=='CTAF' else 'UNICOM' if use=='UNICOM' else 'Center' if q[1]=='RCAG' else None
+        labs=[lab] if lab else [l for l,c in(('Approach','APCH'),('Departure','DEP')) if re.search(c+'/[PS]',use)]
+        for l in labs:
+            if q[2] not in fq.setdefault(l,[]): fq[l].append(q[2])
+    if fq.get('Approach')==fq.get('Departure') and fq.get('Approach'): fq['App/Dep']=fq.pop('Approach'); fq.pop('Departure')
+    if 'App/Dep' in fq or 'Approach' in fq: fq.pop('Center',None)
+    inf['fq']=[[l,fq[l]] for l in('ATIS','AWOS/ASOS','Clearance','Ground','Tower','CTAF','UNICOM','App/Dep','Approach','Departure','Center') if l in fq]
+    rm=[('ATTENDANCE: ' if r[1]=='AIRPORT_ATTEND_SCHED' else '')+re.sub(r'\s+',' ',r[4]).strip() if r[2]!='RWY_END_ID' and r[2]!='VGSI_CODE' else f"RWY {r[3]}: "+re.sub(r'\s+',' ',r[4]).strip() for r in f['rmk'] if r[0]==i and r[2] in('GENERAL_REMARK','TPA','RWY_END_ID','VGSI_CODE','DAY','MONTH')]
+    if rm: inf['rmk']=list(dict.fromkeys(rm))
+    for r in rw:
+        R=next(x for x in RW[i] if {x['RWY_ID'].split('/')[0].lstrip('0'),x['RWY_ID'].split('/')[1].lstrip('0')}=={r['a']['id'].lstrip('0'),r['b']['id'].lstrip('0')})
+        if R.get('COND'): r['cond']=R['COND'].lower()
+        if R.get('TREATMENT_CODE')=='GRVD': r['grv']=True
+        for e in(r['a'],r['b']):
+            x=next(x for x in EN[i] if x['RWY_ID']==R['RWY_ID'] and x['RWY_END_ID'].lstrip('0')==e['id'].lstrip('0'))
+            if x.get('RIGHT_HAND_TRAFFIC_PAT_FLAG'): e['tp']='R' if x['RIGHT_HAND_TRAFFIC_PAT_FLAG']=='Y' else 'L'
+            if x.get('OBSTN_TYPE') and x.get('OBSTN_HGT') and x.get('DIST_FROM_THR'): e['ob']=[{'PLINE':'power line','RR':'railroad'}.get(x['OBSTN_TYPE'],x['OBSTN_TYPE'].lower()),int(float(x['OBSTN_HGT'])),int(float(x['DIST_FROM_THR']))]
+            l=next((l for l in f['ils'] if l['ARPT_ID']==i and l['RWY_END_ID'].lstrip('0')==e['id'].lstrip('0')),None)
+            if l: e['ils']=[{'LS':'ILS','LD':'ILS/DME','LC':'LOC','LG':'LOC/GS'}[l['SYSTEM_TYPE_CODE']],l.get('CATEGORY',''),l['LOC_FREQ']]
     a['inf']=inf
     air.append(a)
     ids={}
