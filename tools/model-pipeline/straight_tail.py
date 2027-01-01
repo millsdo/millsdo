@@ -99,6 +99,8 @@ for name, t in new.items():
     if name == 'window': N *= np.sign(N[:, :1]) * np.sign(u[:, :1])
     else:                              # point outward: away from the surface's own mid-plane
         cen = np.where(u[:, 1:2] > 1.56, N[:, :1] * u[:, :1], N[:, 1:2] * (u[:, 1:2] - 1.47)); N *= np.where(cen < 0, -1, 1)
+    t3 = inv.reshape(-1, 3); bad = np.einsum('ij,ij->i', np.cross(u[t3[:, 1]] - u[t3[:, 0]], u[t3[:, 2]] - u[t3[:, 0]]), N[t3].sum(1)) < 0
+    t3[bad] = t3[bad][:, ::-1]; inv = t3.ravel(); print(' ', name, 'faces turned', bad.sum(), 'of', len(t3))   # wind faces the way they point
     u, N = u.astype('<f4'), N.astype('<f4'); idx = inv.astype('<u2'); A = j['accessors']
     A.append({'bufferView': add(u), 'componentType': 5126, 'count': len(u), 'type': 'VEC3', 'min': u.min(0).tolist(), 'max': u.max(0).tolist()})
     A.append({'bufferView': add(N), 'componentType': 5126, 'count': len(N), 'type': 'VEC3'})
