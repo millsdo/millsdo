@@ -3595,6 +3595,7 @@ async function loadRoads(ap){
       rd.pool.push({n, cars:pool});
     }
   }
+  for (const rd of roads) setRoadCars(rd, 1);      // the right number for the hour; live speeds adjust it next
   loadStep('roads');
   snapRoads();
   ttUpdate();
@@ -3666,8 +3667,18 @@ function updateCars(fdt){
   }
 }
 
+// TomTom reports speeds, not how many cars are out, so the number follows a typical US day: share of the rush-hour count for each
+// local hour, weekdays and weekends (midnight is about a tenth of rush hour)
+const CAR_DAY = [.11,.08,.06,.07,.11,.28,.56,.85,.79,.64,.63,.68,.74,.75,.80,.90,.99,1,.74,.55,.44,.36,.26,.18];
+const CAR_WKND = [.21,.15,.11,.09,.09,.14,.23,.34,.47,.61,.71,.78,.81,.81,.80,.79,.77,.72,.63,.52,.43,.36,.29,.21];
+function carShare(){
+  const d = new Date(new Date().toLocaleString('en-US', {timeZone:APT.tz === 'E' ? 'America/New_York' : 'America/Chicago'}));
+  const at = t => (t.getDay() % 6 ? CAR_DAY : CAR_WKND)[t.getHours()], f = d.getMinutes()/60;
+  return at(d)*(1 - f) + at(new Date(+d + 36e5))*f;
+}
 function setRoadCars(rd, mult){
-  for (const d of rd.pool || []){ const want = Math.min(d.cars.length, Math.round(d.n*mult));
+  const sh = carShare();
+  for (const d of rd.pool || []){ d.r ??= Math.random(); const want = Math.min(d.cars.length, Math.floor(d.n*mult*sh + d.r));   // d.r: short roads with one car keep it only some of the time
     d.cars.forEach((c, k) => { const on = k < want; if (c.on !== on){ c.on = on; c.p.show = on; } }); }
 }
 /* ===================== LIVE TRAFFIC (TomTom flow tiles through our relay) =====================
@@ -3719,7 +3730,7 @@ async function ttUpdateNow(){
   const got = await Promise.all([...need].map(k => { const [a, b] = k.split('/'); return ttTile(+a, +b); }));
   if (roadsFor !== mine) return;                                               // airport changed while we were fetching
   for (const k of [...TT.tiles.keys()]) if (!need.has(k)) TT.tiles.delete(k);   // only keep the tiles these roads use
-  if (!got.some(Boolean)){ TT.on = false; return; }
+  if (!got.some(Boolean)){ TT.on = false; for (const rd of roads) setRoadCars(rd, 1); return; }
   TT.on = true;
   for (const rd of roads){
     const fac = [];
