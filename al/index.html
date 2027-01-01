@@ -992,15 +992,9 @@ function dimLights(f){
   }
 }
 updateDaylight(); setInterval(updateDaylight, 5000);
-// Darken daytime imagery at night and fade in real city lights (NASA Black Marble)
+// Darken the daytime photo at night
 viewer.imageryLayers.get(0).nightAlpha = 0.3;
 {
-  const night = viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({
-    url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
-    maximumLevel:8, credit:'NASA Black Marble'}));
-  night.dayAlpha = 0; night.brightness = 1.6;
-  const fade = () => { const h = viewer.camera.positionCartographic.height, k = Math.max(0, Math.min(1, (h - 120000)/130000)); night.nightAlpha = 0.85*k; night.show = k > 0; };
-  scene.preRender.addEventListener(fade); fade();
   scene.globe.baseColor = Cesium.Color.fromCssColorString('#06080f');   // dark ground under the dimmed photo (Cesium's default is bright blue)
 }
 
@@ -1610,7 +1604,7 @@ function inApt(a, ap){
   if (ap.big){
     if (d < 6 && agl < 4000) return true;
     if (agl > 15000) return false;
-    if (a.vs < -300 && off < 70) return true;
+    if (a.vs < -300 && off < 70 && d < 45) return true;
     if (a.vs > 300 && off > 110 && d < 30) return true;
     return false;
   }

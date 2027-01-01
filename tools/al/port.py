@@ -66,6 +66,11 @@ sub(": 'Beacon: none');", ": ap.bcnOts ? 'Beacon: out of service' : 'Beacon: non
 sub("out.push(`Windsock: ${ap.wsLit", "out.push(!ap.ws.length ? 'Windsock: none listed' : `Windsock: ${ap.wsLit")
 sub("ap.bcn ? 'White-green' : 'None')", "ap.bcn ? 'White-green' : ap.bcnOts ? 'Out of service' : 'None')")
 sub("r.lgt ? LG[r.lgt] : 'unlighted'", "r.lgt ? LG[r.lgt] : ots ? 'lights out of service' : 'unlighted'"); sub("function rwyCell(r){", "function rwyCell(r, ots){"); sub("ap.rwys.map(rwyCell)", "ap.rwys.map(r => rwyCell(r, ap.lgtOts))")
+# ---- backup map (only seen when Google's 3D scenery can't load): always the daytime photo, darkened at night, never the night-lights picture
+cut("  const night = viewer.imageryLayers.addImageryProvider(", "  scene.globe.baseColor", "")
+sub("// Darken daytime imagery at night and fade in real city lights (NASA Black Marble)", "// Darken the daytime photo at night")
+# ---- a plane descending far away isn't arriving at a big airport just because it points at it (the statewide view checks every airport)
+sub("if (a.vs < -300 && off < 70) return true;", "if (a.vs < -300 && off < 70 && d < 45) return true;")
 # ---- names, text, files
 sub("location.origin}/tn/#", "location.origin}/#"); sub("APT.all ? 'TN' : APT.faa", "APT.all ? 'AL' : APT.faa")
 sub('/tn/airports.js?v=5', '/al/airports.js?v=1'); s = s.replace('tools/tn/build_tn.py', 'tools/al/build_al.py').replace('/tn/', '/al/')
