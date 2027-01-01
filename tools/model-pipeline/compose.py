@@ -106,6 +106,7 @@ def main():
     ap.add_argument('--maxtex', type=int, default=2048)
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--gear', default='')
+    ap.add_argument('--body', default='', help='parts that stay on the body even if their name looks like gear (doors drawn closed)')
     ap.add_argument('--nogear', action='store_true')
     ap.add_argument('--forward', default='-x')
     a = ap.parse_args()
@@ -157,7 +158,7 @@ def convert_parts(parts, a):
             rep, off = obj['texrep'], obj['texoff']
             for flags, mi, refs in obj['surfs']:
                 if (flags & 0xF) != 0 or len(refs) < 3: continue
-                key = (moff + (mi if mi < len(mats) else 0), tex, bool(not a.nogear and (GEAR.search(name) or (a.gear and re.search(a.gear, name, re.I)))))
+                key = (moff + (mi if mi < len(mats) else 0), tex, bool(not a.nogear and not (a.body and re.search(a.body, name, re.I)) and (GEAR.search(name) or (a.gear and re.search(a.gear, name, re.I)))))
                 g = groups.setdefault(key, {'pos': [], 'uv': [], 'crease': obj['crease']})
                 for k in range(1, len(refs) - 1):
                     for r in (refs[0], refs[k], refs[k + 1]):
