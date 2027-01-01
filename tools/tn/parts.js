@@ -325,7 +325,7 @@ function setApt(id, fly=true){
   APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KBNA); setHome();
   $('apt').textContent = APT.all ? 'TENNESSEE' : APT.id; $('apt').title = APT.name; try{ localStorage.setItem('tnApt', APT.id); }catch(e){}
   if (location.hash !== '#'+APT.id.toLowerCase() && !PEND_HEX) history.replaceState(null,'','#'+APT.id.toLowerCase());
-  document.title = `${APT.all ? 'All Tennessee' : APT.id + ' ' + APT.name} | Tennessee Approach`;
+  document.title = `${APT.all ? 'All Tennessee' : APT.id + ' ' + APT.name} | Volunteer Skies`;
   $('bTower').title = APT.twr ? 'View from the tower' : 'View from beside the runway'; $('bTower').hidden = !!APT.all;
   if (fly && selected) deselect();
   for (const [hex, a] of ac) if (!APT.all && distTo(a.lat, a.lon, APT) > CONFIG.RADIUS_NM*1.3) dropPlane(hex, a);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns the live MEM Approach page (index.html) into the statewide Tennessee Approach page (tn/index.html).
+"""Turns the live MEM Approach page (index.html) into the statewide Volunteer Skies page (tn/index.html).
 Every change is an exact-match replacement that fails loudly if the Memphis page has changed underneath it, so fixes made to
 MEM Approach can be carried over by running this again:  python3 tools/tn/port.py"""
 import re, pathlib
@@ -18,13 +18,13 @@ def cut(a, b, r, incl=False):            # replace from the first a up to (not i
     s = s[:i] + r + s[j:]
 
 # ---- page head, brand, text
-sub('<title>MEM Approach | Live Memphis flights in 3D</title>', '<title>Tennessee Approach | Live Tennessee flights in 3D</title>')
+sub('<title>MEM Approach | Live Memphis flights in 3D</title>', '<title>Volunteer Skies | Live Tennessee flights in 3D</title>')
 cut('<meta name="description"', '>', '<meta name="description" content="Live flights in 3D at all 74 paved public-use airports in Tennessee, with real runway lighting, beacons, windsocks and weather.">', True)
 sub('href="/manifest.webmanifest"', 'href="/tn/manifest.webmanifest"')
-sub('content="MEM Approach">', 'content="TN Approach">')
+sub('content="MEM Approach">', 'content="Volunteer Skies">')
 sub('src="loading-kmem.jpg"', 'src=""')
-sub('<div class="wm">MEM <span>APPROACH</span></div>', '<div class="wm">TENNESSEE <span>APPROACH</span></div>')
-sub('<div class="tag">Memphis Area Flights in 3D</div>', '<div class="tag">Every Paved Public Airport in 3D</div>')
+sub('<div class="wm">MEM <span>APPROACH</span></div>', '<div class="wm">VOLUNTEER <span>SKIES</span></div>')
+sub('<div class="tag">Memphis Area Flights in 3D</div>', '<div class="tag">Tennessee Flights in 3D</div>')
 sub("<!-- Memphis's three parallel runways, seen from final approach -->", '<!-- three parallel runways, seen from final approach -->')
 sub('<b id="ldName">KMEM</b>', '<b id="ldName">Tennessee</b>')
 cut('<select id="apt"', '</select>', '<button id="apt" aria-haspopup="dialog" aria-label="Choose an airport">KMEM</button>', True)
@@ -44,7 +44,7 @@ sub('<td>Tap for the raw METAR and TAF</td>', '<td>Tap for runways, lighting, fr
 sub('<tr><td>MEM: FAA status</td><td>Tap for ground stops and delays at Memphis</td></tr>', '<tr><td>FAA status</td><td>Tap for ground stops and delays at the airport</td></tr>')
 sub('<tr><td>Weather</td><td>', '<tr><td>Airport data</td><td>FAA NASR (24 Dec 2026) and Digital Obstacle File · windsock, beacon and PAPI spots: <a href="https://gateway.x-plane.com" target="_blank" rel="noopener">X-Plane Scenery Gateway</a> (GPL) and OpenStreetMap. Some beacon and windsock spots are estimates, marked in the weather box</td></tr>\n    <tr><td>Weather</td><td>')
 sub('Tap to switch between UTC and Memphis local time', 'Tap to switch between UTC and the airport’s local time')
-s = s.replace('MEM Approach', 'Tennessee Approach')
+s = s.replace('MEM Approach', 'Volunteer Skies')
 # own saved settings (both sites share one address); shared files live at the site root
 s = re.sub(r"'mem(Opts|OptsV|View|Clock|Apt|AptTip|Roads_v2_)'", r"'tn\1'", s)
 s = s.replace("fetch('stars.json')", "fetch('/stars.json')").replace("fetch('constellations.json')", "fetch('/constellations.json')").replace("fetch('heights-", "fetch('/heights-")

@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="TN Approach">
-<title>Tennessee Approach | Live Tennessee flights in 3D</title>
+<meta name="apple-mobile-web-app-title" content="Volunteer Skies">
+<title>Volunteer Skies | Live Tennessee flights in 3D</title>
 <meta name="description" content="Live flights in 3D at all 74 paved public-use airports in Tennessee, with real runway lighting, beacons, windsocks and weather.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Widgets/widgets.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -289,8 +289,8 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
       <path d="M0 -14 C2 -14 2.6 -11 2.6 -8 L2.6 -3 L14 3 L14 6 L2.6 3 L2.2 9 L6 12 L6 14 L0 12.6 L-6 14 L-6 12 L-2.2 9 L-2.6 3 L-14 6 L-14 3 L-2.6 -3 L-2.6 -8 C-2.6 -11 -2 -14 0 -14Z"/>
     </g>
   </svg>
-  <div class="wm">TENNESSEE <span>APPROACH</span></div>
-  <div class="tag">Every Paved Public Airport in 3D</div>
+  <div class="wm">VOLUNTEER <span>SKIES</span></div>
+  <div class="tag">Tennessee Flights in 3D</div>
 </div><div class="lt"><b id="ldName">Tennessee</b><span id="ldTxt">Loading live 3D view…</span></div><div class="bar" id="ldBar"></div></div>
 
 <div id="top">
@@ -309,7 +309,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   </select>
   <button id="bOpt" title="Display options" aria-expanded="false">Options</button>
   <button id="bList">Flights</button>
-  <button id="bHelp" title="How to use Tennessee Approach" aria-label="Help">?</button>
+  <button id="bHelp" title="How to use Volunteer Skies" aria-label="Help">?</button>
 </div>
 <div id="opts" hidden>
   <h4>DISPLAY OPTIONS</h4>
@@ -323,7 +323,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   <label>Approach paths (published glidepaths)<input type="checkbox" data-opt="app"></label>
   <label>Points of interest (Graceland, Neyland…)<input type="checkbox" data-opt="poi"></label>
   <label>Constellation lines and names, planets (at night)<input type="checkbox" data-opt="skylab"></label>
-  <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install Tennessee Approach as an app</button>
+  <button id="bInstall" hidden style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#f2c46b;color:#141414;font-weight:700;cursor:pointer">Install Volunteer Skies as an app</button>
   <button id="bAbout" type="button" style="margin-top:8px;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:#25252c;color:var(--ink);font-weight:700;cursor:pointer">About &amp; credits</button>
   <div id="iosInstall" hidden style="margin-top:8px;font-size:12px;color:var(--dim)">To install on iPhone or iPad: tap Share, then <b>Add to Home Screen</b>.</div>
 </div>
@@ -348,7 +348,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 
 <aside id="det" hidden aria-label="Flight details"></aside>
 <div id="help" hidden role="dialog" aria-modal="true" aria-labelledby="helpT"><div class="box">
-  <h3 id="helpT">How to use Tennessee Approach</h3>
+  <h3 id="helpT">How to use Volunteer Skies</h3>
   <div class="sub">Live flights at every paved public-use airport in Tennessee. Not for operational use.</div>
   <div class="tabs"><button id="hTouch">Phone / tablet</button><button id="hMouse">Computer</button></div>
   <div id="hT">
@@ -426,12 +426,12 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
     <tr><td>Stars</td><td><a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG database</a> (CC BY-SA 4.0) · constellation lines: <a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener">d3-celestial</a> (BSD)</td></tr>
     <tr><td>3D engine</td><td><a href="https://cesium.com/platform/cesiumjs/" target="_blank" rel="noopener">CesiumJS</a> (Apache 2.0) · 2D: MapLibre</td></tr>
   </table>
-  <div class="foot">Tennessee Approach is a hobby project. Not for operational use: don't use it for flight planning, navigation or air traffic decisions.</div>
+  <div class="foot">Volunteer Skies is a hobby project. Not for operational use: don't use it for flight planning, navigation or air traffic decisions.</div>
   <div class="row"><button id="helpOk">Got it</button></div>
 </div></div>
 <div id="meAsk" hidden role="dialog" aria-modal="true" aria-labelledby="meAskT"><div class="box">
   <h3 id="meAskT">See the airplanes from where you are</h3>
-  <p>Tennessee Approach will ask your browser for your location and put the 3D view at your spot. As you move, the view moves with you.</p>
+  <p>Volunteer Skies will ask your browser for your location and put the 3D view at your spot. As you move, the view moves with you.</p>
   <p>Your location stays on this device. It is never sent to us or saved, and it stops the moment you press Stop or close the page.</p>
   <p class="warn">Passengers only. Never use this while driving.</p>
   <div class="row"><button id="meNo">Cancel</button><button id="meYes">Use my location</button></div>
@@ -768,7 +768,7 @@ function toGlb(G,lv,emis={},zUp=false){
     mats.push(mat);
     prims.push({attributes:{POSITION:accs.length-3,NORMAL:accs.length-2},indices:accs.length-1,material:mats.length-1});
   }
-  const json={asset:{version:'2.0',generator:'Tennessee Approach'},scene:0,scenes:[{nodes:[0]}],nodes:[zUp?{mesh:0,rotation:[-Math.SQRT1_2,0,0,Math.SQRT1_2]}:{mesh:0}],meshes:[{primitives:prims}],materials:mats,accessors:accs,bufferViews:views,buffers:[{byteLength:off}]};
+  const json={asset:{version:'2.0',generator:'Volunteer Skies'},scene:0,scenes:[{nodes:[0]}],nodes:[zUp?{mesh:0,rotation:[-Math.SQRT1_2,0,0,Math.SQRT1_2]}:{mesh:0}],meshes:[{primitives:prims}],materials:mats,accessors:accs,bufferViews:views,buffers:[{byteLength:off}]};
   let js=new TextEncoder().encode(JSON.stringify(json)); const jp=(4-js.length%4)%4;
   const jsb=new Uint8Array(js.length+jp); jsb.set(js); jsb.fill(0x20,js.length);
   const total=12+8+jsb.length+8+off; const out=new Uint8Array(total); const dv=new DataView(out.buffer);
@@ -792,8 +792,8 @@ Cesium.Ion.defaultAccessToken = CONFIG.ION_TOKEN || '';
 const LOW_POWER = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
 // No 3D graphics on this device (WebGL off or unsupported): say so plainly instead of leaving a blank page
 { const t = document.createElement('canvas'); if (!(t.getContext('webgl2') || t.getContext('webgl'))){
-    document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:#121216;color:#eee;font:15px system-ui;padding:24px;text-align:center">Tennessee Approach needs 3D graphics (WebGL), which this browser or device has turned off. Try Chrome, Safari or Edge with hardware acceleration on.</div>');
-    throw new Error('Tennessee Approach: no WebGL on this device');   // stop here rather than fail inside Cesium
+    document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:#121216;color:#eee;font:15px system-ui;padding:24px;text-align:center">Volunteer Skies needs 3D graphics (WebGL), which this browser or device has turned off. Try Chrome, Safari or Edge with hardware acceleration on.</div>');
+    throw new Error('Volunteer Skies: no WebGL on this device');   // stop here rather than fail inside Cesium
 } }
 // a time limit for network requests (left off on older browsers that can't do it)
 const tmo = ms => (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
@@ -2403,7 +2403,7 @@ function renderDet(a, force){
   $('det2').onclick = () => { if (!V2D.on) enter2d(); };
   $('detS').onclick = async () => {
     const url = `${location.origin}/tn/#${APT.id.toLowerCase()}/${a.hex}`;
-    try{ if (navigator.share) await navigator.share({title:`${a.cs} on Tennessee Approach`, url}); else { await navigator.clipboard.writeText(url); $('detS').textContent = 'Copied!'; setTimeout(() => { const b = $('detS'); if (b) b.textContent = 'Share'; }, 1500); } }catch(e){}
+    try{ if (navigator.share) await navigator.share({title:`${a.cs} on Volunteer Skies`, url}); else { await navigator.clipboard.writeText(url); $('detS').textContent = 'Copied!'; setTimeout(() => { const b = $('detS'); if (b) b.textContent = 'Share'; }, 1500); } }catch(e){}
   };
   if (first && !PHOTOS.has(a.hex)) photoFor(a).then(() => { if (detFor === a) renderDet(a, true); });
 }
@@ -3745,7 +3745,7 @@ function setApt(id, fly=true){
   APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KBNA); setHome();
   $('apt').textContent = APT.all ? 'TENNESSEE' : APT.id; $('apt').title = APT.name; try{ localStorage.setItem('tnApt', APT.id); }catch(e){}
   if (location.hash !== '#'+APT.id.toLowerCase() && !PEND_HEX) history.replaceState(null,'','#'+APT.id.toLowerCase());
-  document.title = `${APT.all ? 'All Tennessee' : APT.id + ' ' + APT.name} | Tennessee Approach`;
+  document.title = `${APT.all ? 'All Tennessee' : APT.id + ' ' + APT.name} | Volunteer Skies`;
   $('bTower').title = APT.twr ? 'View from the tower' : 'View from beside the runway'; $('bTower').hidden = !!APT.all;
   if (fly && selected) deselect();
   for (const [hex, a] of ac) if (!APT.all && distTo(a.lat, a.lon, APT) > CONFIG.RADIUS_NM*1.3) dropPlane(hex, a);
