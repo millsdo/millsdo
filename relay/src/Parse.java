@@ -28,6 +28,8 @@ public class Parse {
   public static final Set<String> AREA = new HashSet<>(Arrays.asList("KMEM", "KOLV", "KNQA", "M01", "2M8", "KAWM", "KFYE"));
   // Volunteer Skies (/tn/): every paved public airport in the state. Its plans go out in their own, slower snapshot.
   public static final Set<String> TN = new HashSet<>(Arrays.asList("KGZS", "KPVE", "0M4", "KHZD", "KGHM", "2M8", "KCHA", "KCKV", "KRZR", "KJAU", "KFGU", "M04", "KCSV", "M02", "KDYR", "KLUG", "KUCY", "KFYE", "KFYM", "KUOS", "KGKT", "M01", "KTGC", "KGCY", "M29", "KRVN", "KPHT", "M93", "M53", "0M5", "1A7", "KMKL", "M15", "2A1", "KJWN", "0A4", "6A4", "KDKX", "3M7", "2M2", "M54", "8A3", "KAPT", "2A0", "1A3", "KMRC", "KTYS", "KMMI", "KMEM", "KNQA", "KMNV", "KMOR", "KMBT", "KXNX", "KBNA", "3A2", "0M3", "1M5", "0M2", "KSZY", "KRKW", "KSNH", "KSCX", "KSYI", "0A3", "KMQY", "M91", "KTRI", "KTHA", "KSRB", "KRNC", "0A9", "M08", "KBGF"));
+  // Bama Skies (bamaskies.com): the same for Alabama
+  public static final Set<String> AL = new HashSet<>(Arrays.asList("0J0", "KBFZ", "KANB", "26A", "0R1", "KAUO", "1R8", "KEKY", "0A8", "M22", "KBHM", "12J", "09A", "61A", "14J", "KPYP", "02A", "11A", "9A4", "KSEM", "KCMD", "KDYA", "KDHN", "KEDN", "3A7", "KGZH", "0J4", "04A", "07A", "33J", "KAIV", "7A0", "KJKA", "8A1", "KCQF", "5M0", "M38", "KHDL", "5R4", "KMDQ", "KHSV", "4A9", "4R3", "4R9", "M55", "7A3", "1A4", "KPRN", "KHAB", "KSCD", "KBFM", "KMOB", "KMVC", "KMGM", "06A", "3M8", "KGAD", "KMSL", "71J", "1M4", "1A9", "KDCU", "M95", "7A5", "20A", "5R1", "4A6", "KEET", "79J", "KPLR", "2R5", "7A6", "KASN", "KALX", "KTOI", "KTCL", "A08", "KJFX", "KEUF", "08A"));
   static boolean in(Set<String> set, Plan p) { return (p.dep != null && set.contains(p.dep)) || (p.dest != null && set.contains(p.dest)); }
   public final Set<String> unknownRoots = new TreeSet<>();   // capped (see accept) so odd messages can't grow it forever
   static final int MAX_TRACKS = 5000, MAX_PLANS = 20000, MAX_ROOTS = 40;
@@ -141,7 +143,7 @@ public class Parse {
     Element st = first(fl, "flightStatus"); String status = attr(st, "fltStatus");
     Plan old = plans.get(cs);
     if (status != null && status.toUpperCase(Locale.ROOT).contains("CANCEL")) { if (old != null && old.fromFixm) { old.dep = null; old.dest = null; } return; }
-    boolean ours = (dep != null && (AREA.contains(dep) || TN.contains(dep))) || (dest != null && (AREA.contains(dest) || TN.contains(dest)));
+    boolean ours = (dep != null && (AREA.contains(dep) || TN.contains(dep) || AL.contains(dep))) || (dest != null && (AREA.contains(dest) || TN.contains(dest) || AL.contains(dest)));
     if (!ours && (old == null || !old.fromFixm)) return;
     fixmKept++;
     Plan p = plans.computeIfAbsent(cs, k -> { Plan x = new Plan(); x.cs = k; return x; });
@@ -184,7 +186,7 @@ public class Parse {
     sb.append("],\"plans\":{");
     f = true;
     for (Plan p : plans.values()) {
-      if (!shareable(p.cs) || (p.fromFixm && !in(AREA, p))) continue;      // the rest of Tennessee goes in snapshotTn
+      if (!shareable(p.cs) || (p.fromFixm && !in(AREA, p))) continue;      // the rest of Tennessee goes in snapshotState
       if (!f) sb.append(','); f = false;
       sb.append(q(p.cs)).append(":{");
       kv(sb, "hex", p.hex, true); kv(sb, "type", p.type, false); kv(sb, "dep", p.dep, false); kv(sb, "dest", p.dest, false);
@@ -197,11 +199,11 @@ public class Parse {
     return sb.toString();
   }
 
-  // Filed plans for flights to or from any Tennessee airport (airline callsigns only, like everything we pass on)
-  public synchronized String snapshotTn(long now) {
+  // Filed plans for flights to or from any airport in one state (TN or AL) (airline callsigns only, like everything we pass on)
+  public synchronized String snapshotState(long now, Set<String> state) {
     StringBuilder sb = new StringBuilder(65536); sb.append("{\"t\":").append(now).append(",\"plans\":{"); boolean f = true;
     for (Plan p : plans.values()) {
-      if (!shareable(p.cs) || p.dep == null || p.dest == null || now - p.seen > 2 * 3600000L || !in(TN, p)) continue;
+      if (!shareable(p.cs) || p.dep == null || p.dest == null || now - p.seen > 2 * 3600000L || !in(state, p)) continue;
       if (!f) sb.append(','); f = false;
       sb.append(q(p.cs)).append(":{"); kv(sb, "dep", p.dep, true); kv(sb, "dest", p.dest, false); sb.append('}');
     }

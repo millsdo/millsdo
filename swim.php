@@ -11,8 +11,9 @@ if (!is_file(__DIR__ . '/swim-token.php')) { http_response_code(503); exit('not 
 require __DIR__ . '/swim-token.php';
 if (!defined('SWIM_TOKEN') || !is_string(SWIM_TOKEN) || SWIM_TOKEN === '') { http_response_code(503); exit('not configured'); }
 $dir = __DIR__ . '/data';
-$tn = ($_GET['area'] ?? '') === 'tn';                     // statewide filed plans (/tn/), sent every 20 s
-$file = $dir . ($tn ? '/swim-tn.json' : '/swim.json');
+$area = $_GET['area'] ?? '';
+$state = in_array($area, ['tn', 'al'], true);             // statewide filed plans (Volunteer Skies, Bama Skies), sent every 20 s
+$file = $dir . ($state ? "/swim-$area.json" : '/swim.json');
 if ($method === 'POST') {
   $tok = $_SERVER['HTTP_X_FEED_TOKEN'] ?? '';
   if (!is_string($tok) || !hash_equals(SWIM_TOKEN, $tok)) { http_response_code(403); exit('forbidden'); }
@@ -31,6 +32,6 @@ if ($method === 'POST') {
   echo 'ok'; exit;
 }
 header('Content-Type: application/json');
-if (!is_file($file) || time() - filemtime($file) > ($tn ? 120 : 60)) { http_response_code(503); if ($method !== 'HEAD') echo '{"stale":true}'; exit; }
+if (!is_file($file) || time() - filemtime($file) > ($state ? 120 : 60)) { http_response_code(503); if ($method !== 'HEAD') echo '{"stale":true}'; exit; }
 if ($method === 'HEAD') exit;
 readfile($file);

@@ -67,14 +67,15 @@ public class Relay {
             .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofString());
         if (r.statusCode() != 200) System.err.println("post " + r.statusCode() + " " + r.body());
       } catch (Exception e) { System.err.println("post failed: " + e); }
-      if (now - lastTn > 20000) {                 // statewide plans for memapproach.com/tn/, every 20 s
+      if (now - lastTn > 20000) {                 // statewide plans for Volunteer Skies and Bama Skies, every 20 s
         lastTn = now;
+        for (String area : new String[] {"tn", "al"})
         try {
-          HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(post + "?area=tn")).timeout(Duration.ofSeconds(10))
+          HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(post + "?area=" + area)).timeout(Duration.ofSeconds(10))
               .header("Content-Type", "application/json").header("X-Feed-Token", token)
-              .POST(HttpRequest.BodyPublishers.ofString(parse.snapshotTn(now), StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofString());
-          if (r.statusCode() != 200) System.err.println("post tn " + r.statusCode() + " " + r.body());
-        } catch (Exception e) { System.err.println("post tn failed: " + e); }
+              .POST(HttpRequest.BodyPublishers.ofString(parse.snapshotState(now, area.equals("tn") ? Parse.TN : Parse.AL), StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofString());
+          if (r.statusCode() != 200) System.err.println("post " + area + " " + r.statusCode() + " " + r.body());
+        } catch (Exception e) { System.err.println("post " + area + " failed: " + e); }
       }
       if (now - lastLog > 60000) {
         lastLog = now;

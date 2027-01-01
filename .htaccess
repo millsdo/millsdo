@@ -14,6 +14,19 @@ RewriteRule ^(tn/)?manifest\.webmanifest$ tn/volunteerskies.webmanifest [L]
 RewriteCond %{HTTP_HOST} ^volunteerskies\.com$ [NC]
 RewriteRule ^$ tn/index.html [L]
 
+# bamaskies.com: the same again for Alabama (al/)
+RewriteCond %{HTTP_HOST} ^www\.bamaskies\.com$ [NC]
+RewriteRule ^(.*)$ https://bamaskies.com/$1 [R=301,L]
+RewriteCond %{HTTP_HOST} ^bamaskies\.com$ [NC]
+RewriteCond %{THE_REQUEST} \s/+(al/?|al/index\.html|index\.html)[?\s]
+RewriteRule ^ https://bamaskies.com/ [R=301,L]
+RewriteCond %{HTTP_HOST} ^bamaskies\.com$ [NC]
+RewriteRule ^2m8/?$ https://memapproach.com/2m8 [R=302,L]
+RewriteCond %{HTTP_HOST} ^bamaskies\.com$ [NC]
+RewriteRule ^(al/)?manifest\.webmanifest$ al/bamaskies.webmanifest [L]
+RewriteCond %{HTTP_HOST} ^bamaskies\.com$ [NC]
+RewriteRule ^$ al/index.html [L]
+
 # the statewide map moved from memapproach.com/tn/ to its own domain
 RewriteCond %{HTTP_HOST} ^(www\.)?memapproach\.com$ [NC]
 RewriteCond %{THE_REQUEST} \s/+tn(/|/index\.html)?[?\s]
