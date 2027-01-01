@@ -3575,23 +3575,23 @@ async function loadRoads(ap){
     roads.push({pts, cum, len, v: mphTag(el.tags) || cls[0], gap: cls[1], oneway, hw: el.tags.highway});
   }
   // each road gets its normal number of cars plus spares (hidden) that live traffic can switch on when it's congested
-  // normal counts first, then share the spares out evenly so no road is left without any
+  // normal counts first, then share the spares out evenly
   const MAX = LOW_POWER ? 200 : 900, plan = [];
   // work out what every road wants first, then scale them all down together if that's over the cap (so the roads listed
   // first don't use up the whole budget)
   const want = [];
-  for (const rd of roads) for (const dir of rd.oneway ? [1] : [1,-1]) want.push([rd, dir, Math.max(1, Math.round(rd.len / rd.gap * (0.6 + Math.random()*0.8)))]);
+  for (const rd of roads) for (const dir of rd.oneway ? [1] : [1,-1]) want.push([rd, dir, rd.len / rd.gap * (0.6 + Math.random()*0.8)]);
   const tot = want.reduce((a, w) => a + w[2], 0), k = tot > MAX ? MAX / tot : 1;
   let baseN = 0;
-  for (const [rd, dir, w] of want){ const n = Math.max(1, Math.floor(w * k)); if (baseN + n <= MAX){ plan.push([rd, dir, n]); baseN += n; } }   // rounding down keeps the total under the cap
+  for (const [rd, dir, w] of want){ const n = w * k; plan.push([rd, dir, n]); baseN += n; }   // fractions of a car count: the map cuts highways into short pieces, and a whole car on each packed them
   const spare = baseN ? Math.min(2.5, (MAX*3.5 - baseN) / baseN) : 0;
   for (const rd of roads) rd.pool = [];
   for (const [rd, dir, n] of plan){
     {
       const pool = [];
-      for (let k = 0; k < n + Math.floor(n*spare); k++){
-        const c = {rd, dir, s:Math.random()*rd.len, v:rd.v*(0.85+Math.random()*0.3), i:0, on:k < n, paint:PAINT[(Math.random()*PAINT.length)|0],
-          p:cars.add({pixelSize:2.6, color:PAINT[0], scaleByDistance:CAR_SCALE, translucencyByDistance:CAR_FADE, show:k < n})};
+      for (let k = 0; k < Math.ceil(n*(1 + spare)); k++){
+        const c = {rd, dir, s:Math.random()*rd.len, v:rd.v*(0.85+Math.random()*0.3), i:0, on:false, paint:PAINT[(Math.random()*PAINT.length)|0],
+          p:cars.add({pixelSize:2.6, color:PAINT[0], scaleByDistance:CAR_SCALE, translucencyByDistance:CAR_FADE, show:false})};
         carList.push(c); pool.push(c);
       }
       rd.pool.push({n, cars:pool});
@@ -3680,7 +3680,7 @@ function carShare(){
 }
 function setRoadCars(rd, mult){
   const sh = carShare();
-  for (const d of rd.pool || []){ d.r ??= Math.random(); const want = Math.min(d.cars.length, Math.floor(d.n*mult*sh + d.r));   // d.r: short roads with one car keep it only some of the time
+  for (const d of rd.pool || []){ d.r ??= Math.random(); const want = Math.min(d.cars.length, Math.floor(d.n*mult*sh + d.r));   // d.r: a short piece of road has a car only some of the time
     d.cars.forEach((c, k) => { const on = k < want; if (c.on !== on){ c.on = on; c.p.show = on; } }); }
 }
 /* ===================== LIVE TRAFFIC (TomTom flow tiles through our relay) =====================
