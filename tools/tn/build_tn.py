@@ -149,6 +149,15 @@ for b in f['base']:
     if i=='PHT' or not any(o['lgt'] for o in rw): a['twyDark']=True
     if lg: a['lgtNote']=lg
     if b.get('OWNERSHIP_TYPE_CODE')=='PR': a['priv']=True
+    # plain-language facts for the Airport Info card, straight from the FAA airport record
+    cty=b['COUNTY_NAME'].title(); cty=re.sub(r'^Mc (\w)',lambda m:'Mc'+m[1].upper(),cty).replace('De Kalb','DeKalb')
+    inf={'cty':cty,'mi':int(float(b['DIST_CITY_TO_AIRPORT'])),'dir':b['DIRECTION_CODE'],'ac':round(float(b['ACREAGE']))}
+    for k,c in(('fuel','FUEL_TYPES'),('svc','OTHER_SERVICES')):
+        if b.get(c): inf[k]=b[c].split(',')
+    if b.get('AIRFRAME_REPAIR_SER_CODE') in('MAJOR','MINOR'): inf['fix']=True
+    if b.get('FAR_139_CARRIER_SER_CODE')=='S': inf['air']=True
+    if b['TWR_TYPE_CODE']!='NON-ATCT': inf['twr']=True
+    a['inf']=inf
     air.append(a)
     ids={}
     def nid(p): return ids.setdefault((round(p[0],6),round(p[1],6)),len(ids)+1)
@@ -168,6 +177,10 @@ for a in air:
         d=[v[0]-(r['a']['el']*.3048+a['gd']),v[-1]-(r['b']['el']*.3048+a['gd'])]
         if max(map(abs,d))>4: report.append(f"{a['id']} {r['a']['id']}: measured minus surveyed {d[0]:.1f}/{d[1]:.1f} m")
         r['h']=[round(x,1) for x in v]
+# ground under each windsock, measured on Google's 3D ground with nothing of ours in the way (ellipsoid meters)
+WH=json.load(open(SRC+'/ws_h.json'))
+for a in air:
+    if a['id'] in WH and len(WH[a['id']])==len(a['ws']): a['wsh']=WH[a['id']]
 air.sort(key=lambda a:a['name'])
 open(OUT+'/airports.js','w').write('// Every paved public-use airport in Tennessee. Built by tools/tn/build_tn.py from FAA NASR (effective 24 Dec 2026), the FAA Digital\n// Obstacle File, X-Plane Scenery Gateway (GPL), OpenStreetMap (ODbL) and aerial photos. Do not edit by hand.\nwindow.TN_AIRPORTS = [\n'+',\n'.join(json.dumps(a,separators=(',',':')) for a in air)+'\n];\n')
 from collections import Counter

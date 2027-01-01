@@ -49,7 +49,7 @@ s = s.replace('MEM Approach', 'Volunteer Skies')
 s = re.sub(r"'mem(Opts|OptsV|View|Clock|Apt|AptTip|Roads_v2_)'", r"'tn\1'", s)
 s = s.replace("fetch('stars.json')", "fetch('/stars.json')").replace("fetch('constellations.json')", "fetch('/constellations.json')").replace("fetch('heights-", "fetch('/heights-")
 n = len(re.findall(r"(?<![/\w])models/\$\{|(?<![/\w])models/'", s)); s = re.sub(r"(?<=[`'])models/", '/models/', s); print('model paths', n)
-sub('<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>', '<script src="/tn/airports.js?v=3"></script>\n<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>')
+sub('<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>', '<script src="/tn/airports.js?v=4"></script>\n<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>')
 
 # ---- airports, ground heights, feeds
 cut('const KMEM = {lat:35.042411', 'const REAL = ', PART['AIRPORTS'])
@@ -240,6 +240,23 @@ sub("function startTaxi(a, now){\n", PART['STAND'] + "function startTaxi(a, now)
 sub("  const n1 = nearestNode(g, 500); if (!n0 || !n1) return false;\n  const path = route(n0, n1); if (!path || path.length < 2) return false;\n",
     "  if (!n0) return false;\n  let st = null, path = null;\n  if (g.kind === 'gate') for (const x of standsFor(g, (a.scale || 1)*40)){ path = route(n0, x.node); if (path && path.length > 1){ st = x; break; } path = null; }\n  if (!path){ const n1 = nearestNode(g, 500); path = n1 && route(n0, n1); }\n  if (!path || path.length < 2) return false;\n  if (st && path.length > 2 && path[path.length-2] === st.far) path.pop();   // came in along that taxilane: turn off before its end\n")
 sub("  const pts = [p0, ...path, {lat:g.lat, lon:g.lon}];", "  const pts = [p0, ...path, ...(st ? st.end : [{lat:g.lat, lon:g.lon}])];")
+# ---- windsocks stand on their measured ground (wsh) and are never re-measured: the old live check could hit the sock's own lamp and lift it
+# a little more each time. Only the few estimated spots that get nudged off pavement are measured, once, with the lamp out of the way.
+sub("WS.flatMap(x => [x.pole, x.sock])", "WS.flatMap(x => [x.pole, x.sock, x.lamp])")
+sub("for (const ap of APT.all ? [] : [APT]) for (const [lat, lon] of wsSpots(ap)){", "for (const ap of APT.all ? [] : [APT]) for (const [k, [lat, lon]] of wsSpots(ap).entries()){")
+sub("len, lat, lon, g:groundAt(lat, lon), ph:", "len, lat, lon, g:!backupGround && ap.wsh ? ap.wsh[k] : groundAt(lat, lon), set:!!ap.wsh, ph:")
+sub("    w.lat = best[0]; w.lon = best[1]; w.g = groundAt(w.lat, w.lon);", "    w.lat = best[0]; w.lon = best[1]; w.g = groundAt(w.lat, w.lon); w.set = false;")
+sub("  const near = WS.filter(w => distTo(", "  if (backupGround || !tilesReady) return;\n  const near = WS.filter(w => !w.set && distTo(")
+sub("if (c && c.height != null && Math.abs(c.height - w.g) < 60){ w.g = c.height;", "if (c && c.height != null && Math.abs(c.height - groundAt(w.lat, w.lon)) < 15){ w.g = c.height; w.set = true;")
+# ---- Airport Info card: a button beside the airport name opens a plain-language card, styled like the plane card
+i = s.index('#det{position:fixed'); j = s.index('@media (max-width:820px){#det{display:none!important}}')
+s = s[:i] + s[i:j].replace('#det', ':is(#det,#ainf)') + s[j:]
+sub('@media (max-width:820px){#det{display:none!important}}', '@media (max-width:820px){#det{display:none!important}}\n' + PART['INFOCSS'].strip())
+sub('<button id="apt" aria-haspopup="dialog" aria-label="Choose an airport">KMEM</button>', '<button id="apt" aria-haspopup="dialog" aria-label="Choose an airport">KMEM</button>\n    <button id="bInfo" aria-expanded="false" aria-controls="ainf">Airport Info</button>')
+sub('<aside id="det" hidden aria-label="Flight details"></aside>', '<aside id="det" hidden aria-label="Flight details"></aside>\n<aside id="ainf" hidden aria-label="Airport information"></aside>')
+sub("    applyWeather(o, id);\n", "    applyWeather(o, id); WXS.cur = {id, o, stn:(/^(?:METAR |SPECI )?([A-Z0-9]{3,4}) /.exec(raw) || [])[1]}; infoDraw();\n")
+sub("  if (V2D.on) V2D.follow = true;\n  towerZoom = 1;\n", "  if (V2D.on) V2D.follow = true;\n  infoClose(); towerZoom = 1;\n")
+cut("/* ===================== COMPASS", "\n", PART['INFO'] + "/* ===================== COMPASS ===================== */")
 # ---- logo: Tennessee tri-star with a jet drawing the ring (tools/tn/logo.svg); own mask ids, as the load screen's copy gets hidden
 LOGO = (ROOT/'tools/tn/logo.svg').read_text().replace(' xmlns="http://www.w3.org/2000/svg"', ' aria-hidden="true"')
 def logo(i): return re.sub(r'(id="|url\(#)m\w+', lambda m: m[1] + i, LOGO)
