@@ -464,7 +464,7 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
   </div>
 </div>
 
-<script src="/tn/airports.js?v=1"></script>
+<script src="/tn/airports.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>
 <script>
 {
@@ -509,20 +509,25 @@ const LANDMARKS = [
 const REAL = !!(CONFIG.GOOGLE_KEY || CONFIG.ION_TOKEN); // true = real-world terrain heights
 // Ground height (ellipsoid meters) at a point, from the nearest airport's surveyed runway ends. GEOID is set per airport (setHome).
 function nearestApt(lat,lon){ let best=null, bd=1e9; const k = 60*Math.cos(lat*D2R); for (const p of NEAR.length ? NEAR : APT_LIST){ const d=Math.hypot((lat-p.lat)*60,(lon-p.lon)*k); if (d<bd){bd=d;best=p;} } return [best,bd]; }
+// runway surface at a fraction t along it: measured on the 3D ground (r.h, built by tools/tn), else straight between the surveyed ends
+function rwyFt(p, r, t){
+  if (!r.h) return r.a.el + (r.b.el - r.a.el)*t;
+  const x = t*(r.h.length - 1), i = Math.min(r.h.length - 2, Math.floor(x)); return (r.h[i] + (r.h[i+1] - r.h[i])*(x - i) - p.gd)/FT;
+}
 // field surface elevation near a point: along the closest runway's own slope
 function surfFt(p, lat, lon){
   let best = p.elevFt, bd = 1e9; const k = Math.cos(lat*D2R);
-  for (const {a, b} of p.rwys){ const dx = (b.lon-a.lon)*k, dy = b.lat-a.lat, px = (lon-a.lon)*k, py = lat-a.lat, L2 = dx*dx + dy*dy;
-    const t = Math.max(0, Math.min(1, (px*dx + py*dy)/L2)), d = Math.hypot(px - t*dx, py - t*dy); if (d < bd){ bd = d; best = a.el + (b.el - a.el)*t; } }
+  for (const r of p.rwys){ const {a, b} = r, dx = (b.lon-a.lon)*k, dy = b.lat-a.lat, px = (lon-a.lon)*k, py = lat-a.lat, L2 = dx*dx + dy*dy;
+    const t = Math.max(0, Math.min(1, (px*dx + py*dy)/L2)), d = Math.hypot(px - t*dx, py - t*dy); if (d < bd){ bd = d; best = rwyFt(p, r, t); } }
   return best;
 }
 // height samples from the 3D city must ignore our own weather and windsock objects (the gray cloud deck, cloud puffs),
 // or an overcast day puts the "ground" at the cloud base
-function sampleExcl(){ return [typeof WX !== 'undefined' && WX.deck, typeof WX !== 'undefined' && WX.clouds, ...(typeof WS !== 'undefined' ? WS.flatMap(x => [x.pole, x.sock]) : [])].filter(Boolean); }
+function sampleExcl(){ return [lights, cars, typeof WX !== 'undefined' && WX.deck, typeof WX !== 'undefined' && WX.clouds, ...(typeof WS !== 'undefined' ? WS.flatMap(x => [x.pole, x.sock]) : [])].filter(Boolean); }
 function groundAt(lat, lon = HOME.lon){
   if (!REAL) return 0;
   const [p,d] = nearestApt(lat,lon);
-  return (d < 3 ? surfFt(p, lat, lon) : p.elevFt)*FT + GEOID;
+  return (d < 3 ? surfFt(p, lat, lon) : p.elevFt)*FT + p.gd;
 }
 const altToH = ft => REAL ? ft*FT + GEOID : (ft - HOME.elevFt)*FT;
 // live positions around the picked airport (or the whole state), from two community networks
@@ -1007,9 +1012,9 @@ function buildRunways(){
 function runwayLights(ap, r){
   const A = toXY(r.a.lat,r.a.lon), B = toXY(r.b.lat,r.b.lon);
   const L = Math.hypot(B[0]-A[0],B[1]-A[1]), u = [(B[0]-A[0])/L,(B[1]-A[1])/L], n = [-u[1],u[0]];
-  const at = (s,lat) => { const t = Math.max(0, Math.min(1, s/L)); return [A[0]+u[0]*s+n[0]*lat, A[1]+u[1]*s+n[1]*lat, r.a.el+(r.b.el-r.a.el)*t]; };
-  const put = (s,lat,c,z) => { const p=at(s,lat); return light(p[0],p[1],p[2],c,z); };
-  const hi = r.lgt === 'HIGH', lo = r.lgt === 'LOW' || r.lgt === 'NSTD', hw = r.w/2 + 1;
+  const hw = r.w/2 + 1, at = (s,lat) => { const t = Math.max(0, Math.min(1, s/L)); return [A[0]+u[0]*s+n[0]*lat, A[1]+u[1]*s+n[1]*lat, rwyFt(ap, r, t) + (APT.gd === ap.gd ? 0 : (ap.gd - APT.gd)/FT)]; };
+  const put = (s,lat,c,z) => { const p=at(s,lat); const q = light(p[0],p[1],p[2],c,z); if (r.h && s >= -5 && s <= L+5 && Math.abs(lat) < hw + 8) q._snapped = true; return q; };   // on the runway: already at its measured height
+  const hi = r.lgt === 'HIGH', lo = r.lgt === 'LOW' || r.lgt === 'NSTD';
   const ta = r.a.dt || 0, tb = L - (r.b.dt || 0);                    // landing thresholds, meters from end a
   if (r.lgt){
     const z = hi ? 3.4 : lo ? 2.1 : 2.6, step = L/Math.round(L/61);  // every 200 ft; high-intensity runways show amber in the last 2,000 ft
@@ -1203,6 +1208,7 @@ const baked = (la, lo) => BAKED.get(bkKey(la, lo));
 async function snapLights(){
   if (!REAL || !CONFIG.GOOGLE_KEY || !tilesReady || snapping) return;
   snapping = true; const gen = GEN; await loadBaked();
+  for (const b of beacons) if (b.g == null) beaconGround(b);
   const all = [];
   for (let i = 0; i < lights.length; i++){ const p = lights.get(i); if (!p._ll || p._snapped || p._far) continue;
     const h = (APT.id === 'KMEM' && RWYH.length > 1000 && onRunwayKMEM(p._ll[0], p._ll[1])) ? rwyAt(p._ll[0], p._ll[1]) : baked(p._ll[0], p._ll[1]);
@@ -1220,7 +1226,6 @@ async function snapLights(){
   for (const pp of papis){ if (pp.pt._snapped){ pp.cart = pp.pt.position; pp.h = null; } }
   snapping = false;
   if (gen !== GEN) return snapLights();            // switched airports meanwhile: start on the new one
-  for (const b of beacons) if (b.g == null) beaconGround(b);
   snapPavement();
 }
 

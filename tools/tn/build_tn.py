@@ -155,6 +155,16 @@ for b in f['base']:
         if o['y']=='n': E.append({'type':'node','lat':o['p'][0],'lon':o['p'][1],'tags':t})
         else: E.append({'type':'way','tags':t,'nodes':[nid(p) for p in o['g']],'g':[round(v,6) for p in o['g'] for v in p]})
     json.dump({'elements':E},open(f'{OUT}/data/{ID}.json','w'),separators=(',',':'))
+# runway surface every ~75 m, measured on Google's 3D ground from the live page (ellipsoid meters); gaps filled, single spikes removed
+HT=json.load(open(SRC+'/heights.json'))
+for a in air:
+    for k,r in enumerate(a['rwys']):
+        v=HT[f"{a['id']}/{k}"]; g=[i for i,x in enumerate(v) if x is not None]
+        v=[x if x is not None else v[min(g,key=lambda j:abs(j-i))] for i,x in enumerate(v)]
+        v=[v[0]]+[sorted(v[i-1:i+2])[1] for i in range(1,len(v)-1)]+[v[-1]]
+        d=[v[0]-(r['a']['el']*.3048+a['gd']),v[-1]-(r['b']['el']*.3048+a['gd'])]
+        if max(map(abs,d))>4: report.append(f"{a['id']} {r['a']['id']}: measured minus surveyed {d[0]:.1f}/{d[1]:.1f} m")
+        r['h']=[round(x,1) for x in v]
 air.sort(key=lambda a:a['name'])
 open(OUT+'/airports.js','w').write('// Every paved public-use airport in Tennessee. Built by tools/tn/build_tn.py from FAA NASR (effective 24 Dec 2026), the FAA Digital\n// Obstacle File, X-Plane Scenery Gateway (GPL), OpenStreetMap (ODbL) and aerial photos. Do not edit by hand.\nwindow.TN_AIRPORTS = [\n'+',\n'.join(json.dumps(a,separators=(',',':')) for a in air)+'\n];\n')
 from collections import Counter
