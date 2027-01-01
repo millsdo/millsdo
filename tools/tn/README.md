@@ -9,3 +9,8 @@ Statewide version of MEM Approach: all 74 paved public-use airports in Tennessee
   - `src/xpos.json`: X-Plane Scenery Gateway rows (windsocks, beacons, PAPIs; GPL) and OpenStreetMap (ODbL)
   - `PHOTO` in `build_tn.py`: windsocks measured at the segmented circle on aerial photos
 - `wsSrc` and `bcn.src` in `airports.js` say how each position was found; `estimate` ones should be corrected when known.
+
+## volunteerskies.com
+Parked domain on the memapproach.com hosting (same `public_html`, feeds and relay). `.htaccess` makes `tn/index.html` its front
+page, sends `www` to the bare domain, and serves `tn/volunteerskies.webmanifest` as its app manifest. The Google Maps key must
+list `https://volunteerskies.com/*` or the 3D imagery is refused (403). Once it does, redirect memapproach.com/tn/ there.
