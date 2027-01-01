@@ -17,3 +17,4 @@ The FlightGear source folders themselves are not kept here; clone them again fro
 - split_props.py: cuts propellers out of a model into spinning nodes (`--png` draws the cut in red to check it). Hub positions are in SPIN in index.html.
 - stretch_aa5.py: stretches the AA-1 model to AA-5 (Traveler, Cheetah, Tiger) length and wingspan.
 - tint_glass.py: darkens the windows of a model that has no cabin inside (AA-1, AA-5).
+- straight_tail.py: turns the V-tail Bonanza into a straight-tail BE33/BE36 (longer cabin, third window, new fin and tailplane).
