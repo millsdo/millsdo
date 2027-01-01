@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="/tn/manifest.webmanifest">
 <meta name="theme-color" content="#121216">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/tn/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/tn/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -30,7 +30,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #top{position:fixed;top:12px;left:12px;right:12px;z-index:6;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
 #top>*{pointer-events:auto}
 #brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:.06em;text-shadow:0 1px 6px #000;margin-right:auto}
-#brand svg{width:34px;height:22px}
+#brand svg{width:34px;height:34px;flex:none}
 #apt{font-weight:800;font-size:18px;letter-spacing:.06em;background:transparent;border:0;padding:0 20px 0 0;min-height:auto;appearance:none;text-shadow:0 1px 6px #000;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 7px) 55%,calc(100% - 1px) 55%;background-size:6px 6px;background-repeat:no-repeat}
 #aptDlg{position:fixed;inset:0;z-index:40;background:rgba(8,9,12,.55);display:flex;justify-content:flex-start;align-items:flex-start;padding:56px 12px 12px}
 #aptDlg[hidden]{display:none}
@@ -116,7 +116,7 @@ body:has(#panel.hide) #compass{right:14px}
 #loader .logo{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;filter:drop-shadow(0 6px 24px rgba(0,0,0,.7));animation:ldfade 1.2s ease both}
 #loader .logo svg{width:min(34vw,170px);height:auto}
 #loader .logo .wm{font-weight:800;font-size:clamp(26px,6vw,46px);letter-spacing:.14em;line-height:1}
-#loader .logo .wm span{color:var(--amb)}
+#loader .logo .wm span{color:#ff5c68}
 #loader .logo .tag{font-size:clamp(10px,2.4vw,13px);letter-spacing:.32em;color:var(--dim);text-transform:uppercase}
 #loader .logo .glide{stroke-dasharray:6 7;animation:lddash 1.4s linear infinite}
 @keyframes ldfade{from{opacity:0;transform:translate(-50%,-46%)}to{opacity:1;transform:translate(-50%,-50%)}}
@@ -272,30 +272,14 @@ body.v2d #globe,body.v2d #bTower,body.v2d #light,body.v2d #cam,body.v2d #callout
 <div id="map2d"></div><div id="globe"></div>
 <div id="loader" aria-live="polite"><img id="ldImg" alt="" src="">
 <div class="logo">
-  <svg viewBox="0 0 200 200" aria-hidden="true">
-    <circle cx="100" cy="100" r="92" fill="rgba(14,15,19,.78)" stroke="#f2c46b" stroke-width="4"/>
-    <circle cx="100" cy="100" r="80" fill="none" stroke="rgba(242,196,107,.35)" stroke-width="1.5"/>
-    <!-- three parallel runways, seen from final approach -->
-    <g transform="translate(100 142)">
-      <path d="M-46 0 L-36 -46 L-28 -46 L-32 0Z" fill="#f1ede6" opacity=".55"/>
-      <path d="M-9 0 L-5 -50 L5 -50 L9 0Z" fill="#f1ede6"/>
-      <path d="M32 0 L28 -46 L36 -46 L46 0Z" fill="#f1ede6" opacity=".55"/>
-      <path d="M-2 -6 L2 -6 L1.6 -14 L-1.6 -14Z M-1.4 -20 L1.4 -20 L1.2 -27 L-1.2 -27Z M-1 -33 L1 -33 L.9 -39 L-.9 -39Z" fill="#16161a"/>
-      <g fill="#7be08a"><circle cx="-8" cy="1" r="1.8"/><circle cx="-3" cy="1" r="1.8"/><circle cx="3" cy="1" r="1.8"/><circle cx="8" cy="1" r="1.8"/></g>
-    </g>
-    <!-- glide path and a jet on short final -->
-    <path class="glide" d="M168 40 Q130 70 102 92" fill="none" stroke="#f2c46b" stroke-width="3" stroke-linecap="round"/>
-    <g transform="translate(146 58) rotate(232) scale(1.15)" fill="#f2c46b">
-      <path d="M0 -14 C2 -14 2.6 -11 2.6 -8 L2.6 -3 L14 3 L14 6 L2.6 3 L2.2 9 L6 12 L6 14 L0 12.6 L-6 14 L-6 12 L-2.2 9 L-2.6 3 L-14 6 L-14 3 L-2.6 -3 L-2.6 -8 C-2.6 -11 -2 -14 0 -14Z"/>
-    </g>
-  </svg>
+  <svg aria-hidden="true" viewBox="7 -3 206 206"><defs><mask id="lgA"><rect x="-10" y="-10" width="240" height="220" fill="#fff"/><path transform="translate(186.1 80.7) rotate(6) scale(.94)" d="M0 -30C1.9 -30 3.1 -26.5 3.1 -22.5L3.1 -10.5L26 6.5L26 11L3.1 4.2L2.5 17.5L9.6 23.2L9.6 26.6L0 24L-9.6 26.6L-9.6 23.2L-2.5 17.5L-3.1 4.2L-26 11L-26 6.5L-3.1 -10.5L-3.1 -22.5C-3.1 -26.5 -1.9 -30 0 -30Z" fill="#000" stroke="#000" stroke-width="9" stroke-linejoin="round"/></mask></defs><g mask="url(#lgA)"><circle cx="100" cy="100" r="69" fill="#002d65"/><path fill="#ffffff" d="M96.1 98.4 L87.7 79.5 L103.1 65.6 L82.4 67.8 L74.0 48.8 L69.7 69.1 L49.0 71.3 L67.0 81.7 L62.7 101.9 L78.1 88.1Z M99.6 99.6 L120.2 101.7 L124.5 122.0 L132.9 103.1 L153.6 105.2 L138.2 91.4 L146.6 72.4 L128.6 82.8 L113.2 68.9 L117.5 89.2Z M96.9 102.0 L84.7 118.8 L64.9 112.4 L77.1 129.2 L64.9 145.9 L84.7 139.5 L96.9 156.3 L96.9 135.6 L116.6 129.2 L96.9 122.7Z"/><path fill="#ffffff" d="M117.1 19.4 L112.9 18.5 L108.5 17.8 L104.1 17.3 L99.7 17.1 L95.3 17.2 L90.9 17.5 L86.6 18.0 L82.2 18.7 L77.9 19.7 L73.6 20.9 L69.4 22.4 L65.3 24.0 L61.3 25.9 L57.4 28.0 L53.6 30.3 L49.9 32.8 L46.4 35.5 L43.0 38.4 L39.7 41.5 L36.7 44.7 L33.8 48.1 L31.0 51.7 L28.5 55.4 L26.2 59.2 L24.1 63.1 L22.2 67.2 L20.5 71.4 L19.0 75.6 L17.7 79.9 L16.7 84.3 L16.0 88.8 L15.4 93.2 L15.1 97.7 L15.1 102.2 L15.2 106.8 L15.7 111.3 L16.3 115.7 L17.2 120.2 L18.3 124.6 L19.7 128.9 L21.3 133.1 L23.1 137.3 L25.2 141.3 L27.4 145.3 L29.9 149.1 L32.5 152.8 L35.4 156.3 L38.4 159.7 L41.7 163.0 L45.0 166.0 L48.6 168.9 L52.3 171.6 L56.1 174.0 L60.1 176.3 L64.2 178.4 L68.4 180.2 L72.7 181.8 L77.0 183.2 L81.5 184.4 L86.0 185.3 L90.5 186.0 L95.1 186.4 L99.7 186.6 L104.3 186.6 L108.9 186.3 L113.5 185.7 L118.0 184.9 L122.5 183.9 L127.0 182.6 L131.3 181.1 L135.6 179.4 L139.8 177.5 L143.9 175.3 L147.9 172.9 L151.7 170.3 L155.4 167.5 L158.9 164.5 L162.3 161.3 L165.5 157.9 L168.5 154.4 L171.4 150.7 L174.0 146.9 L176.4 142.9 L178.6 138.8 L180.6 134.6 L182.4 130.3 L184.0 125.9 L185.3 121.4 L186.3 116.8 L187.1 112.2 L175.3 110.6 L174.6 114.6 L173.8 118.5 L172.8 122.4 L171.5 126.3 L170.1 130.1 L168.4 133.8 L166.6 137.4 L164.5 140.9 L162.3 144.3 L159.9 147.6 L157.3 150.7 L154.6 153.7 L151.7 156.6 L148.7 159.3 L145.5 161.8 L142.2 164.2 L138.7 166.4 L135.2 168.4 L131.5 170.2 L127.7 171.9 L123.9 173.3 L120.0 174.5 L116.0 175.5 L112.0 176.3 L107.9 176.9 L103.8 177.2 L99.7 177.4 L95.6 177.3 L91.5 177.0 L87.4 176.5 L83.4 175.8 L79.3 174.9 L75.4 173.7 L71.5 172.4 L67.7 170.8 L63.9 169.0 L60.3 167.1 L56.7 164.9 L53.3 162.5 L50.0 160.0 L46.9 157.3 L43.9 154.5 L41.0 151.4 L38.3 148.3 L35.8 145.0 L33.4 141.5 L31.3 138.0 L29.3 134.3 L27.5 130.5 L26.0 126.6 L24.6 122.7 L23.4 118.6 L22.5 114.6 L21.8 110.4 L21.3 106.3 L21.0 102.1 L20.9 97.9 L21.1 93.7 L21.5 89.5 L22.1 85.3 L22.9 81.2 L24.0 77.1 L25.2 73.1 L26.7 69.1 L28.4 65.2 L30.3 61.5 L32.4 57.8 L34.7 54.2 L37.1 50.8 L39.8 47.5 L42.6 44.3 L45.6 41.3 L48.8 38.4 L52.1 35.7 L55.5 33.2 L59.1 30.9 L62.8 28.7 L66.6 26.8 L70.5 25.0 L74.5 23.5 L78.6 22.2 L82.7 21.1 L86.9 20.2 L91.2 19.5 L95.4 19.1 L99.7 18.9 L104.1 18.9 L108.4 19.1 L112.7 19.5 L117.0 20.2Z"/></g><path transform="translate(186.1 80.7) rotate(6) scale(.94)" d="M0 -30C1.9 -30 3.1 -26.5 3.1 -22.5L3.1 -10.5L26 6.5L26 11L3.1 4.2L2.5 17.5L9.6 23.2L9.6 26.6L0 24L-9.6 26.6L-9.6 23.2L-2.5 17.5L-3.1 4.2L-26 11L-26 6.5L-3.1 -10.5L-3.1 -22.5C-3.1 -26.5 -1.9 -30 0 -30Z" fill="#e0283a"/></svg>
   <div class="wm">VOLUNTEER <span>SKIES</span></div>
   <div class="tag">Tennessee Flights in 3D</div>
 </div><div class="lt"><b id="ldName">Tennessee</b><span id="ldTxt">Loading live 3D view…</span></div><div class="bar" id="ldBar"></div></div>
 
 <div id="top">
   <div id="brand">
-    <svg viewBox="0 0 34 22" aria-hidden="true"><path d="M2 20 L14 4 L17 8 L9 20Z" fill="#f1ede6"/><path d="M13 20 L22 7 L32 20Z" fill="#f1ede6" opacity=".55"/><circle cx="26" cy="5" r="4" fill="#f2c46b"/></svg>
+    <svg aria-hidden="true" viewBox="7 -3 206 206"><defs><mask id="lgB"><rect x="-10" y="-10" width="240" height="220" fill="#fff"/><path transform="translate(186.1 80.7) rotate(6) scale(.94)" d="M0 -30C1.9 -30 3.1 -26.5 3.1 -22.5L3.1 -10.5L26 6.5L26 11L3.1 4.2L2.5 17.5L9.6 23.2L9.6 26.6L0 24L-9.6 26.6L-9.6 23.2L-2.5 17.5L-3.1 4.2L-26 11L-26 6.5L-3.1 -10.5L-3.1 -22.5C-3.1 -26.5 -1.9 -30 0 -30Z" fill="#000" stroke="#000" stroke-width="9" stroke-linejoin="round"/></mask></defs><g mask="url(#lgB)"><circle cx="100" cy="100" r="69" fill="#002d65"/><path fill="#ffffff" d="M96.1 98.4 L87.7 79.5 L103.1 65.6 L82.4 67.8 L74.0 48.8 L69.7 69.1 L49.0 71.3 L67.0 81.7 L62.7 101.9 L78.1 88.1Z M99.6 99.6 L120.2 101.7 L124.5 122.0 L132.9 103.1 L153.6 105.2 L138.2 91.4 L146.6 72.4 L128.6 82.8 L113.2 68.9 L117.5 89.2Z M96.9 102.0 L84.7 118.8 L64.9 112.4 L77.1 129.2 L64.9 145.9 L84.7 139.5 L96.9 156.3 L96.9 135.6 L116.6 129.2 L96.9 122.7Z"/><path fill="#ffffff" d="M117.1 19.4 L112.9 18.5 L108.5 17.8 L104.1 17.3 L99.7 17.1 L95.3 17.2 L90.9 17.5 L86.6 18.0 L82.2 18.7 L77.9 19.7 L73.6 20.9 L69.4 22.4 L65.3 24.0 L61.3 25.9 L57.4 28.0 L53.6 30.3 L49.9 32.8 L46.4 35.5 L43.0 38.4 L39.7 41.5 L36.7 44.7 L33.8 48.1 L31.0 51.7 L28.5 55.4 L26.2 59.2 L24.1 63.1 L22.2 67.2 L20.5 71.4 L19.0 75.6 L17.7 79.9 L16.7 84.3 L16.0 88.8 L15.4 93.2 L15.1 97.7 L15.1 102.2 L15.2 106.8 L15.7 111.3 L16.3 115.7 L17.2 120.2 L18.3 124.6 L19.7 128.9 L21.3 133.1 L23.1 137.3 L25.2 141.3 L27.4 145.3 L29.9 149.1 L32.5 152.8 L35.4 156.3 L38.4 159.7 L41.7 163.0 L45.0 166.0 L48.6 168.9 L52.3 171.6 L56.1 174.0 L60.1 176.3 L64.2 178.4 L68.4 180.2 L72.7 181.8 L77.0 183.2 L81.5 184.4 L86.0 185.3 L90.5 186.0 L95.1 186.4 L99.7 186.6 L104.3 186.6 L108.9 186.3 L113.5 185.7 L118.0 184.9 L122.5 183.9 L127.0 182.6 L131.3 181.1 L135.6 179.4 L139.8 177.5 L143.9 175.3 L147.9 172.9 L151.7 170.3 L155.4 167.5 L158.9 164.5 L162.3 161.3 L165.5 157.9 L168.5 154.4 L171.4 150.7 L174.0 146.9 L176.4 142.9 L178.6 138.8 L180.6 134.6 L182.4 130.3 L184.0 125.9 L185.3 121.4 L186.3 116.8 L187.1 112.2 L175.3 110.6 L174.6 114.6 L173.8 118.5 L172.8 122.4 L171.5 126.3 L170.1 130.1 L168.4 133.8 L166.6 137.4 L164.5 140.9 L162.3 144.3 L159.9 147.6 L157.3 150.7 L154.6 153.7 L151.7 156.6 L148.7 159.3 L145.5 161.8 L142.2 164.2 L138.7 166.4 L135.2 168.4 L131.5 170.2 L127.7 171.9 L123.9 173.3 L120.0 174.5 L116.0 175.5 L112.0 176.3 L107.9 176.9 L103.8 177.2 L99.7 177.4 L95.6 177.3 L91.5 177.0 L87.4 176.5 L83.4 175.8 L79.3 174.9 L75.4 173.7 L71.5 172.4 L67.7 170.8 L63.9 169.0 L60.3 167.1 L56.7 164.9 L53.3 162.5 L50.0 160.0 L46.9 157.3 L43.9 154.5 L41.0 151.4 L38.3 148.3 L35.8 145.0 L33.4 141.5 L31.3 138.0 L29.3 134.3 L27.5 130.5 L26.0 126.6 L24.6 122.7 L23.4 118.6 L22.5 114.6 L21.8 110.4 L21.3 106.3 L21.0 102.1 L20.9 97.9 L21.1 93.7 L21.5 89.5 L22.1 85.3 L22.9 81.2 L24.0 77.1 L25.2 73.1 L26.7 69.1 L28.4 65.2 L30.3 61.5 L32.4 57.8 L34.7 54.2 L37.1 50.8 L39.8 47.5 L42.6 44.3 L45.6 41.3 L48.8 38.4 L52.1 35.7 L55.5 33.2 L59.1 30.9 L62.8 28.7 L66.6 26.8 L70.5 25.0 L74.5 23.5 L78.6 22.2 L82.7 21.1 L86.9 20.2 L91.2 19.5 L95.4 19.1 L99.7 18.9 L104.1 18.9 L108.4 19.1 L112.7 19.5 L117.0 20.2Z"/></g><path transform="translate(186.1 80.7) rotate(6) scale(.94)" d="M0 -30C1.9 -30 3.1 -26.5 3.1 -22.5L3.1 -10.5L26 6.5L26 11L3.1 4.2L2.5 17.5L9.6 23.2L9.6 26.6L0 24L-9.6 26.6L-9.6 23.2L-2.5 17.5L-3.1 4.2L-26 11L-26 6.5L-3.1 -10.5L-3.1 -22.5C-3.1 -26.5 -1.9 -30 0 -30Z" fill="#e0283a"/></svg>
     <button id="apt" aria-haspopup="dialog" aria-label="Choose an airport">KMEM</button>
   </div>
   <div class="seg"><button id="b2d">2D</button><button id="b3d" class="on">3D</button></div>

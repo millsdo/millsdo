@@ -230,6 +230,15 @@ cut("function setApt(id, fly=true){", "/* ===================== COMPASS", PART['
 # every remaining use of the old Memphis origin is the picked airport
 s = re.sub(r"(?<![\w.'#])KMEM(?=[\s.,);:?\]])(?!:)", 'HOME', s)
 s = s.replace('AIRPORTS.KMEM.rwys', 'AIRPORTS.KMEM.rwys')
+# ---- logo: Tennessee tri-star with a jet drawing the ring (tools/tn/logo.svg); own mask ids, as the load screen's copy gets hidden
+LOGO = (ROOT/'tools/tn/logo.svg').read_text().replace(' xmlns="http://www.w3.org/2000/svg"', ' aria-hidden="true"')
+def logo(i): return re.sub(r'(id="|url\(#)m\w+', lambda m: m[1] + i, LOGO)
+cut('<svg viewBox="0 0 200 200"', '</svg>', logo('lgA'), True)
+cut('<svg viewBox="0 0 34 22"', '</svg>', logo('lgB'), True)
+sub('#brand svg{width:34px;height:22px}', '#brand svg{width:34px;height:34px;flex:none}')
+sub('#loader .logo .wm span{color:var(--amb)}', '#loader .logo .wm span{color:#ff5c68}')
+sub('href="/apple-touch-icon.png"', 'href="/tn/apple-touch-icon.png"')
+sub('sizes="192x192" href="/icon-192.png"', 'sizes="192x192" href="/tn/icon-192.png"')
 (ROOT/'tn').mkdir(exist_ok=True)
 (ROOT/'tn/index.html').write_text(s)
 left = [(i+1, l.strip()[:170]) for i, l in enumerate(s.split('\n')) if re.search(r'Memphis|KMEM|FedEx|hub', l) and not l.strip().startswith('//')]
