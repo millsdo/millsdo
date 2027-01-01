@@ -26,8 +26,8 @@ for (const p of APT_LIST) for (const r of p.rwys) for (const [e, o] of [[r.a, r.
   const k = Math.cos(e.lat*Math.PI/180), L = Math.hypot((o.lat - e.lat)*111320, (o.lon - e.lon)*111320*k), f = (e.dt || 0)/L;
   e.tl = {id:e.id, gs:e.gs, lat:e.lat + (o.lat - e.lat)*f, lon:e.lon + (o.lon - e.lon)*f, el:e.el + (o.el - e.el)*f};
 }
-let APT = (() => { const h = location.hash.slice(1).split('/')[0].toUpperCase(); let s = null; try{ s = localStorage.getItem('tnApt'); }catch(e){}
-  const pick = x => x === 'ALL' ? AREA : x && (AIRPORTS[x] || AIRPORTS['K' + x] || APT_LIST.find(a => a.faa === x)); return pick(h) || pick(s) || AIRPORTS.KBNA; })();
+// always opens on the whole state; only a shared plane link (#kbna/a1b2c3) opens at its airport
+let APT = (() => { const m = location.hash.match(/^#(\w+)\/[0-9a-f]{6}$/i), x = m && m[1].toUpperCase(); return x && (AIRPORTS[x] || AIRPORTS['K' + x]) || AREA; })();
 // The picked airport is the origin for the light layout, distances and the flight feed. NEAR: airports close enough to matter to its traffic.
 const HOME = {}; let GEOID = -31, NEAR = [], NEAR_THR = [];
 function setHome(){
@@ -323,8 +323,8 @@ function divs2d(){
 function setApt(id, fly=true){
   if (fly && ME.on) meStop();
   APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KBNA); setHome();
-  $('apt').textContent = APT.all ? 'TENNESSEE' : APT.id; $('apt').title = APT.name; try{ localStorage.setItem('tnApt', APT.id); }catch(e){}
-  if (location.hash !== '#'+APT.id.toLowerCase() && !PEND_HEX) history.replaceState(null,'','#'+APT.id.toLowerCase());
+  $('apt').textContent = APT.all ? 'TENNESSEE' : APT.id; $('apt').title = APT.name;
+  if (location.hash && !PEND_HEX) history.replaceState(null, '', location.pathname + location.search);   // a refresh or bookmark goes back to the whole state
   document.title = `${APT.all ? 'All Tennessee' : APT.id + ' ' + APT.name} | Volunteer Skies`;
   $('bTower').title = APT.twr ? 'View from the tower' : 'View from beside the runway'; $('bTower').hidden = !!APT.all;
   if (fly && selected) deselect();
