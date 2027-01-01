@@ -19,6 +19,8 @@ KNOWN={'NQA':[[35.354804,-89.869663]],'M01':[[35.200587,-90.054624]],'2M8':[[35.
 FIX={'M93':{'08':(36.31259,-87.91909,370),'26':(36.31382,-87.90892,370)},'UOS':{'07':(35.20269814,-85.90433885,1950),'25':(35.20711257,-85.89316804,1953.3)},'0A4':{'04':(36.36000184,-82.31234993,1550),'22':(36.36671923,-82.30627857,1540)}}
 # beacons the map sources miss: FAA obstacle-file structure of beacon height nearest the ramp (min..max ft, distance from runway m)
 BCN_DOF={'2A0':(57,219),'XNX':(56,197),'DKX':(62,216),'RNC':(57,218),'M01':(59,636),'RVN':(73,191),'M91':(64,272),'MKL':(63,689),'TYS':(65,416),'BNA':(64,305)}
+# beacon positions corrected by Lee
+BCN_KNOWN={'1A3':(35.016015,-84.344733,50)}
 LIKELY={'MKL','TYS','BNA','M01'}
 by=lambda rows,k='ARPT_ID':{i:[r for r in rows if r[k]==i] for i in NAMES}
 RW,EN=by(f['rwy']),by(f['end']); GS={(g['ARPT_ID'],g['RWY_END_ID']):float(g['G_S_ANGLE']) for g in f['gs'] if g.get('G_S_ANGLE')}
@@ -104,6 +106,7 @@ for b in f['base']:
     if b.get('BCN_LENS_COLOR'):
         near=[o for o in DOF if D(la,lo,o[0],o[1])<3500 and o[2] in('NAVAID','TOWER','POLE')]
         if i=='MEM': bc={'lat':35.049635,'lon':-89.98159,'ft':337,'src':'tower'}
+        elif i in BCN_KNOWN: bc=dict(zip(('lat','lon','ft'),BCN_KNOWN[i]),src='known')
         elif P[i]['bcn']:
             q=P[i]['bcn'][0]; m=[o for o in near if D(*q[:2],*o[:2])<35 and 35<=o[3]<=100]; m.sort(key=lambda o:D(*q[:2],*o[:2]))
             bc={'lat':q[0],'lon':q[1],'ft':m[0][3] if m else 50,'src':'mapped+FAA' if m else 'mapped'}
