@@ -60,6 +60,22 @@ function surfFt(p, lat, lon){
     const t = Math.max(0, Math.min(1, (px*dx + py*dy)/L2)), d = Math.hypot(px - t*dx, py - t*dy); if (d < bd){ bd = d; best = rwyFt(p, r, t); } }
   return best;
 }
+//@@STAND
+// Where a plane of this length parks at a gate: straight in from the nearest taxilane, nose about 5 m from the gate point. Lanes on the far
+// side of a narrow pier are ruled out because the way in would pass other gates. Returns the choices, best first.
+function standsFor(g, len){
+  const K = 111320*Math.cos(g.lat*D2R), c = [];
+  const oth = TG.gates.filter(o => o !== g && o.kind === 'gate' && mDist(o, g) > 1 && mDist(o, g) < 300).map(o => [(o.lon-g.lon)*K, (o.lat-g.lat)*111320]);
+  for (const [u, vs] of TG.adj){ if (TG.rwy.has(u)) continue; const p = TG.pos.get(u), ax = (p.lon-g.lon)*K, ay = (p.lat-g.lat)*111320; if (ax*ax + ay*ay > 700*700) continue;
+    for (const [v] of vs){ if (TG.rwy.has(v)) continue; const q = TG.pos.get(v), dx = (q.lon-g.lon)*K - ax, dy = (q.lat-g.lat)*111320 - ay, L = dx*dx + dy*dy;
+      const t = L ? Math.max(0, Math.min(1, -(ax*dx + ay*dy)/L)) : 0, x = ax + t*dx, y = ay + t*dy, d = Math.hypot(x, y); if (t > 0.5 || d > 350 || d < 1) continue;
+      const ux = x/d, uy = y/d, off = Math.min(len/2 + 5, d*0.9); let clr = 99;
+      for (const [ox, oy] of oth){ const s = ox*ux + oy*uy; if (s > 8 && s < d) clr = Math.min(clr, Math.abs(ox*uy - oy*ux)); }   // other gates beside the way in
+      c.push({d:d + (clr < 14 ? 1000 : 0), ux, uy, r:d, off, node:u, far:q}); } }
+  const at = (b, m) => ({lat:g.lat + b.uy*m/111320, lon:g.lon + b.ux*m/K}), out = [], seen = new Set();
+  for (const b of c.sort((a, b) => a.d - b.d)){ if (seen.has(b.node)) continue; seen.add(b.node); out.push({node:b.node, far:b.far, end:[at(b, b.r), at(b, b.off)]}); if (out.length > 7) break; }
+  return out;
+}
 //@@PAVE
 const PAVED = new Map();
 fetch('/tn/data/pave.json?v=1').then(r => r.ok ? r.json() : null).then(j => { if (!j) return;

@@ -235,6 +235,11 @@ s = s.replace('AIRPORTS.KMEM.rwys', 'AIRPORTS.KMEM.rwys')
 sub("function paveHeight(lat, lon){\n  if (!PAVE.size) return null;\n", PART['PAVE'] + "function paveHeight(lat, lon){\n  if (!PAVE.size) return pavedAt(lat, lon);\n")
 sub("  if (paving || PAVE.size ||", "  if (APT.id !== 'KMEM') return;                   // the rest come from data/pave.json\n  if (paving || PAVE.size ||")
 sub("    else all.push(p); }", "    else { const g = pavedAt(p._ll[0], p._ll[1]); if (g != null) p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], g + 0.6); all.push(p); } }")
+# ---- gates: the mapped gate points are on the terminal wall, so an estimated arrival stops short of it, nose in, instead of inside the building
+sub("function startTaxi(a, now){\n", PART['STAND'] + "function startTaxi(a, now){\n")
+sub("  const n1 = nearestNode(g, 500); if (!n0 || !n1) return false;\n  const path = route(n0, n1); if (!path || path.length < 2) return false;\n",
+    "  if (!n0) return false;\n  let st = null, path = null;\n  if (g.kind === 'gate') for (const x of standsFor(g, (a.scale || 1)*40)){ path = route(n0, x.node); if (path && path.length > 1){ st = x; break; } path = null; }\n  if (!path){ const n1 = nearestNode(g, 500); path = n1 && route(n0, n1); }\n  if (!path || path.length < 2) return false;\n  if (st && path.length > 2 && path[path.length-2] === st.far) path.pop();   // came in along that taxilane: turn off before its end\n")
+sub("  const pts = [p0, ...path, {lat:g.lat, lon:g.lon}];", "  const pts = [p0, ...path, ...(st ? st.end : [{lat:g.lat, lon:g.lon}])];")
 # ---- logo: Tennessee tri-star with a jet drawing the ring (tools/tn/logo.svg); own mask ids, as the load screen's copy gets hidden
 LOGO = (ROOT/'tools/tn/logo.svg').read_text().replace(' xmlns="http://www.w3.org/2000/svg"', ' aria-hidden="true"')
 def logo(i): return re.sub(r'(id="|url\(#)m\w+', lambda m: m[1] + i, LOGO)
