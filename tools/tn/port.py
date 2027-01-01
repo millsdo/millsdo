@@ -49,7 +49,7 @@ s = s.replace('MEM Approach', 'Volunteer Skies')
 s = re.sub(r"'mem(Opts|OptsV|View|Clock|Apt|AptTip|Roads_v2_)'", r"'tn\1'", s)
 s = s.replace("fetch('stars.json')", "fetch('/stars.json')").replace("fetch('constellations.json')", "fetch('/constellations.json')").replace("fetch('heights-", "fetch('/heights-")
 n = len(re.findall(r"(?<![/\w])models/\$\{|(?<![/\w])models/'", s)); s = re.sub(r"(?<=[`'])models/", '/models/', s); print('model paths', n)
-sub('<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>', '<script src="/tn/airports.js?v=5"></script>\n<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>')
+sub('<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>', '<script src="/tn/airports.js?v=6"></script>\n<script src="https://cdn.jsdelivr.net/npm/cesium@1.123.0/Build/Cesium/Cesium.js"></script>')
 
 # ---- airports, ground heights, feeds
 cut('const KMEM = {lat:35.042411', 'const REAL = ', PART['AIRPORTS'])

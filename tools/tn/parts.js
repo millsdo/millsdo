@@ -221,7 +221,7 @@ function runwayLights(ap, r){
     if (nb && end.e.vt === 'P'){
       const ang = nb === 4 ? [gs+0.5, gs+1/6, gs-1/6, gs-0.5] : [gs+0.25, gs-0.25];   // the box nearest the runway needs the steepest view to turn white
       for (let k=0; k<nb; k++) box(dist, lat0 + (k - (nb-1)/2)*9, ang[k]);
-    } else if (nb) for (let k=0; k<nb/2; k++){ box(dist, lat0 + k*5, gs-0.25); box(dist + 210, lat0 + k*5, gs+0.25); }
+    } else if (nb) for (let k=0; k<nb/2; k++){ const w = lat0 + (k - (nb/2-1)/2)*4; box(dist, w, gs-0.25); box(end.e.vf || dist + 91, w, gs+0.25); }
   }
 }
 // Rotating beacon: white then green, 24 flashes a minute (FAA standard for a lighted civil airport), at its surveyed height where known

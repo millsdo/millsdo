@@ -27,6 +27,9 @@ BCN_DOF={'DYA':(60,241),'DCU':(58,242),'TCL':(59,238)}
 # beacon positions corrected by Lee
 BCN_KNOWN={}
 LIKELY={'DYA','DCU','TCL'}
+# VASI near and far boxes measured on aerial photos: meters from the runway end, and out from the centerline. X-Plane gives the midpoint
+# between the two bars, so where the photo doesn't show them they go 300 ft apart around that.
+VASI={('5M0','36'):(154,245,28),('JFX','09'):(122,335,33),('JFX','27'):(183,396,33)}
 by=lambda rows,k='ARPT_ID':{i:[r for r in rows if r[k]==i] for i in NAMES}
 RW,EN=by(f['rwy']),by(f['end']); GS={(g['ARPT_ID'],g['RWY_END_ID']):float(g['G_S_ANGLE']) for g in f['gs'] if g.get('G_S_ANGLE')}
 AW={a[5]:a[1] for a in f['awos'] if a[5]}
@@ -72,6 +75,11 @@ for b in f['base']:
                 p=(float(s[1]),float(s[2])); d=D(*S,*p); a=math.radians(brg(S,p)-h); al=d*math.cos(a)-q.get('dt',0); lt=d*math.sin(a)
                 if 60<al<750 and o['w']/2+4<abs(lt)<80:
                     q['pd']=round(al); q['pl']=round(abs(lt)); break
+        for q in(o['a'],o['b']):
+            if not q.get('papi') or q['vt']=='P': continue
+            m=next((v for (j,n),v in VASI.items() if j==i and n.lstrip('0')==q['id']),None)
+            if m: q['pd'],q['vf'],q['pl']=round(m[0]-q.get('dt',0)),round(m[1]-q.get('dt',0)),m[2]
+            elif 'pd' in q: q['pd'],q['vf']=max(10,q['pd']-46),max(10,q['pd']-46)+91
         rw.append(o)
     rw.sort(key=lambda o:-o['len']); R=rw[0]; A,B=(R['a']['lat'],R['a']['lon']),(R['b']['lat'],R['b']['lon']); h=brg(A,B); L=D(*A,*B)
     def dist_r(p):
