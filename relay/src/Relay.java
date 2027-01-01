@@ -56,7 +56,7 @@ public class Relay {
     }
 
     HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-    long lastLog = 0;
+    long lastLog = 0, lastTn = 0;
     while (true) {
       Thread.sleep(2000);
       String json; long now = System.currentTimeMillis();
@@ -67,6 +67,15 @@ public class Relay {
             .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofString());
         if (r.statusCode() != 200) System.err.println("post " + r.statusCode() + " " + r.body());
       } catch (Exception e) { System.err.println("post failed: " + e); }
+      if (now - lastTn > 20000) {                 // statewide plans for memapproach.com/tn/, every 20 s
+        lastTn = now;
+        try {
+          HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(post + "?area=tn")).timeout(Duration.ofSeconds(10))
+              .header("Content-Type", "application/json").header("X-Feed-Token", token)
+              .POST(HttpRequest.BodyPublishers.ofString(parse.snapshotTn(now), StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofString());
+          if (r.statusCode() != 200) System.err.println("post tn " + r.statusCode() + " " + r.body());
+        } catch (Exception e) { System.err.println("post tn failed: " + e); }
+      }
       if (now - lastLog > 60000) {
         lastLog = now;
         synchronized (parse) { System.out.println("messages " + parse.messages + ", reports " + parse.reports + ", tracks " + parse.tracks.size() + ", plans " + parse.plans.size() + ", SFDPS messages " + parse.fixmMessages + " (kept " + parse.fixmKept + "), MB in: STDDS " + Math.round(parse.bytesStdds / 1e4) / 100.0 + " SFDPS " + Math.round(parse.bytesFixm / 1e4) / 100.0 + (parse.unknownRoots.isEmpty() ? "" : ", other message types " + parse.unknownRoots)); }

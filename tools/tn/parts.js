@@ -77,6 +77,18 @@ function nearTnField(s){
 }
 function atcGround(a){ const p = a.near; return p.twr ? `${p.name} Ground / Tower` : `${p.name} CTAF${p.freq.CTAF ? ' ' + p.freq.CTAF : ''} (no control tower)`; }
 function atcAir(a){ const p = a.near; if (a.altFt < 15000 && a.ndist < 40 && p.apch) return /Center$/.test(p.apch) ? p.apch : p.apch + ' Approach (TRACON)'; return p.ctr + ' Center'; }
+//@@PLANS
+// Filed FAA flight plans for the whole state, from our relay (every 20 s); until that feed is up, whatever the Memphis one has
+async function tnPlans(){
+  if (document.hidden) return;
+  for (const u of ['/api/swim?area=tn', '/api/swim']) try{
+    const r = await fetch(u, {cache:'no-store', signal:tmo(10000)}); if (!r.ok) continue;
+    const j = await r.json(); if (!j.plans) continue;
+    for (const [cs, p] of Object.entries(j.plans)) if (p.dep && p.dest) setPlanRoute(cs, p.dep, p.dest);
+    renderList(); return;
+  }catch(e){}
+}
+setInterval(tnPlans, 20000); setTimeout(tnPlans, 1500);
 //@@PROJ
 const M_LAT = 111320;
 const toXY = (lat,lon) => [(lon-HOME.lon)*HOME.mLon, (lat-HOME.lat)*M_LAT];
@@ -270,6 +282,19 @@ const APT_ENTS = APT_LIST.map(p => viewer.entities.add({id:'apt:' + p.id, show:f
   point:{pixelSize:p.big ? 8 : 5, color:C('#f2c46b'), outlineColor:Cesium.Color.BLACK, outlineWidth:1, disableDepthTestDistance:Number.POSITIVE_INFINITY},
   label:{text:p.id, font:`700 ${p.big ? 14 : 11}px "JetBrains Mono", monospace`, fillColor:C('#f1ede6'), outlineColor:Cesium.Color.BLACK, outlineWidth:3, style:Cesium.LabelStyle.FILL_AND_OUTLINE,
     pixelOffset:new Cesium.Cartesian2(0, -13), disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
+// Tennessee state line (US Census), on the statewide view only: drawn in 3D here and as a layer on the 2D map
+const BORDER = {rings:null, ents:[]};
+fetch('/tn/data/border.json?v=1').then(r => r.ok ? r.json() : null).then(j => { if (!j) return; BORDER.rings = j;
+  for (const r of j){ const p = []; for (let i = 0; i < r.length; i += 2) p.push(r[i], r[i+1], 900);
+    const c = C('#f2c46b'); BORDER.ents.push(viewer.entities.add({show:!!APT.all, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:3, arcType:Cesium.ArcType.NONE, material:c, depthFailMaterial:c}})); }
+  border2d(); }).catch(() => {});
+function border2d(){
+  const map = V2D.map; if (!map || !BORDER.rings || !map.getSource('rt')) return;
+  if (!map.getSource('tn')){ const lines = BORDER.rings.map(r => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i], r[i+1]]); return o; });
+    map.addSource('tn', {type:'geojson', data:{type:'Feature', geometry:{type:'MultiLineString', coordinates:lines}}});
+    map.addLayer({id:'tn', type:'line', source:'tn', paint:{'line-color':'#f2c46b', 'line-width':2.5, 'line-opacity':0.9}}, 'rt'); }
+  map.setLayoutProperty('tn', 'visibility', APT.all ? 'visible' : 'none');
+}
 function setApt(id, fly=true){
   if (fly && ME.on) meStop();
   APT = id === 'ALL' ? AREA : (AIRPORTS[id] || AIRPORTS.KBNA); setHome();
@@ -280,7 +305,8 @@ function setApt(id, fly=true){
   if (fly && selected) deselect();
   for (const [hex, a] of ac) if (!APT.all && distTo(a.lat, a.lon, APT) > CONFIG.RADIUS_NM*1.3) dropPlane(hex, a);
   clearAirport(); buildRunways(); buildGP(); buildWindsocks(); loadOsm();
-  for (const e of APT_ENTS) e.show = !!APT.all;
+  for (const e of [...APT_ENTS, ...BORDER.ents]) e.show = !!APT.all;
+  border2d();
   WX.key = ''; renderNas(); renderList(); updateWx(); windsockWind(); loadRoads(APT); updateDaylight();
   if (fly){ setTimeout(poll, 50); setTimeout(windsockGround, 4000, true); }
   if (innerWidth < 820 && fly) $('panel').classList.remove('hide');

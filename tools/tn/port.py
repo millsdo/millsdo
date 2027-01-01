@@ -125,6 +125,20 @@ sub(" if (key === 'fdx') renderHub();", ""); sub("tog('fFdx','fdx'); ", "")
 # ---- routes
 cut("const APT_CITY = {", "};", "const APT_CITY = Object.fromEntries(APT_LIST.map(p => [p.id, p.city]));", True)
 sub("filter(x => x !== 'KMEM')", "filter(x => x !== APT.id)")
+# Only trust filed plans, or a looked-up route that fits where the plane is really flying. The free route list is often stale, so anything
+# else is shown as unknown instead of guessed.
+sub("return r ? {icao:r.txt.replace(/ → /g,'-'), cities:'', tag:'UNVERIFIED'} : null;", "return null;")
+sub("  if (!here) return {icao:r.icao, cities:r.cities, tag:'UNVERIFIED'};", "  if (!here) return null;")
+sub("    if (!r.dp) return {icao:r.icao, cities:r.cities, tag:'UNVERIFIED'};", "    if (!r.dp) return unknown;")
+sub("    return {icao:r.icao, cities:r.cities, tag: dist > 6 ? 'LIKELY' : 'UNVERIFIED'};", "    return dist > 15 ? {icao:r.icao, cities:r.cities, tag:'LIKELY'} : unknown;")
+cut("    if (!r.dp || !(dist > 25 && posBrg", "  }\n", "    return unknown;\n")
+sub("  return {icao:r.icao, cities:r.cities, tag: dist > 25 ? 'LIKELY' : 'UNVERIFIED'};", "  return r.op && dist > 25 ? {icao:r.icao, cities:r.cities, tag:'LIKELY'} : unknown;")
+sub("const lv = a.livery || {}, r = routes.get(a.cs) || {}, lg = legFor(a);", "const lv = a.livery || {}, lg = legFor(a), r = lg && lg.tag !== 'ROUTE UNKNOWN' && routes.get(a.cs) || {};")
+sub("    const r = selected && routes.get(selected.cs);\n", "    const lg2 = selected && legFor(selected), r = lg2 && lg2.tag !== 'ROUTE UNKNOWN' && routes.get(selected.cs);\n")
+# which airport a plane belongs to: its filed plan decides; a looked-up route never does
+sub("  if (r && ap.iata && new RegExp('\\\\b'+ap.iata+'\\\\b').test(r.txt)) return true;   // route database can be stale: otherwise judge by position\n", "  if (r && r.filed && !(a.ground && d < 1.5)){ const [o, e] = r.icao.split('-'); return o === ap.id || e === ap.id; }   // otherwise judge by position\n")
+sub("${location.origin}/#${APT", "${location.origin}/tn/#${APT")
+sub("let pollT = 0, polling = false;", PART['PLANS'].strip() + "\nlet pollT = 0, polling = false;")
 # ---- FAA status
 cut("  // Memphis Intl only, whichever airport is picked\n", "  const box = $('nas');", "")
 sub("  const box = $('nas');\n", "  const box = $('nas'), F = APT.all ? 'TN' : APT.faa, mineOf = x => APT.all ? TN_FAA.has(x.a.toUpperCase()) : x.a.toUpperCase() === F;\n")
@@ -166,6 +180,8 @@ sub("You're about ${Math.round(nm*1.151)} miles from Memphis", "You're about ${M
 # 2D map: airport names open that airport
 sub("ae.className = 'apl'; ae.textContent = p.id;", "ae.className = 'apl'; ae.textContent = p.id; ae.title = p.name; ae.onclick = e => { e.stopPropagation(); setApt(p.id); };")
 sub("#map2d.zlo .rw{display:none}", ".apl{pointer-events:auto!important;cursor:pointer}#map2d.zlo .rw{display:none}")
+sub("    // runway end numbers and airport names\n", "    border2d();\n    // runway end numbers and airport names\n")
+sub("<tr><td>Map data</td><td>", "<tr><td>State line</td><td>US Census Bureau</td></tr>\n    <tr><td>Map data</td><td>")
 # ---- clock
 cut("const LOCAL_FMT = new Intl", "\n", "const LOCAL_FMTS = Object.fromEntries([['C','America/Chicago'],['E','America/New_York']].map(([k, timeZone]) => [k, new Intl.DateTimeFormat('en-US', {timeZone, hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZoneName:'short'})]));", False)
 sub("LOCAL_FMT.formatToParts(d)", "LOCAL_FMTS[APT.tz || 'C'].formatToParts(d)")

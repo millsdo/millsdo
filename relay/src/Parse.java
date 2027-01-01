@@ -26,6 +26,9 @@ public class Parse {
   public long messages, reports, fixmMessages, fixmFlights, fixmKept, bytesStdds, bytesFixm;
   // Airports the site shows: SFDPS (Memphis Center flight plans) entries are kept only when one end is one of these
   public static final Set<String> AREA = new HashSet<>(Arrays.asList("KMEM", "KOLV", "KNQA", "M01", "2M8", "KAWM", "KFYE"));
+  // Tennessee Approach (/tn/): every paved public airport in the state. Its plans go out in their own, slower snapshot.
+  public static final Set<String> TN = new HashSet<>(Arrays.asList("KGZS", "KPVE", "0M4", "KHZD", "KGHM", "2M8", "KCHA", "KCKV", "KRZR", "KJAU", "KFGU", "M04", "KCSV", "M02", "KDYR", "KLUG", "KUCY", "KFYE", "KFYM", "KUOS", "KGKT", "M01", "KTGC", "KGCY", "M29", "KRVN", "KPHT", "M93", "M53", "0M5", "1A7", "KMKL", "M15", "2A1", "KJWN", "0A4", "6A4", "KDKX", "3M7", "2M2", "M54", "8A3", "KAPT", "2A0", "1A3", "KMRC", "KTYS", "KMMI", "KMEM", "KNQA", "KMNV", "KMOR", "KMBT", "KXNX", "KBNA", "3A2", "0M3", "1M5", "0M2", "KSZY", "KRKW", "KSNH", "KSCX", "KSYI", "0A3", "KMQY", "M91", "KTRI", "KTHA", "KSRB", "KRNC", "0A9", "M08", "KBGF"));
+  static boolean in(Set<String> set, Plan p) { return (p.dep != null && set.contains(p.dep)) || (p.dest != null && set.contains(p.dest)); }
   public final Set<String> unknownRoots = new TreeSet<>();   // capped (see accept) so odd messages can't grow it forever
   static final int MAX_TRACKS = 5000, MAX_PLANS = 20000, MAX_ROOTS = 40;
 
@@ -138,7 +141,7 @@ public class Parse {
     Element st = first(fl, "flightStatus"); String status = attr(st, "fltStatus");
     Plan old = plans.get(cs);
     if (status != null && status.toUpperCase(Locale.ROOT).contains("CANCEL")) { if (old != null && old.fromFixm) { old.dep = null; old.dest = null; } return; }
-    boolean ours = (dep != null && AREA.contains(dep)) || (dest != null && AREA.contains(dest));
+    boolean ours = (dep != null && (AREA.contains(dep) || TN.contains(dep))) || (dest != null && (AREA.contains(dest) || TN.contains(dest)));
     if (!ours && (old == null || !old.fromFixm)) return;
     fixmKept++;
     Plan p = plans.computeIfAbsent(cs, k -> { Plan x = new Plan(); x.cs = k; return x; });
@@ -181,7 +184,7 @@ public class Parse {
     sb.append("],\"plans\":{");
     f = true;
     for (Plan p : plans.values()) {
-      if (!shareable(p.cs)) continue;
+      if (!shareable(p.cs) || (p.fromFixm && !in(AREA, p))) continue;      // the rest of Tennessee goes in snapshotTn
       if (!f) sb.append(','); f = false;
       sb.append(q(p.cs)).append(":{");
       kv(sb, "hex", p.hex, true); kv(sb, "type", p.type, false); kv(sb, "dep", p.dep, false); kv(sb, "dest", p.dest, false);
@@ -192,6 +195,17 @@ public class Parse {
       .append(",\"fixm\":").append(fixmMessages).append(",\"fixmKept\":").append(fixmKept)
       .append(",\"mbStdds\":").append(Math.round(bytesStdds / 1e4) / 100.0).append(",\"mbFixm\":").append(Math.round(bytesFixm / 1e4) / 100.0).append("}}");
     return sb.toString();
+  }
+
+  // Filed plans for flights to or from any Tennessee airport (airline callsigns only, like everything we pass on)
+  public synchronized String snapshotTn(long now) {
+    StringBuilder sb = new StringBuilder(65536); sb.append("{\"t\":").append(now).append(",\"plans\":{"); boolean f = true;
+    for (Plan p : plans.values()) {
+      if (!shareable(p.cs) || p.dep == null || p.dest == null || now - p.seen > 2 * 3600000L || !in(TN, p)) continue;
+      if (!f) sb.append(','); f = false;
+      sb.append(q(p.cs)).append(":{"); kv(sb, "dep", p.dep, true); kv(sb, "dest", p.dest, false); sb.append('}');
+    }
+    return sb.append("}}").toString();
   }
 
   // ---------- helpers ----------
