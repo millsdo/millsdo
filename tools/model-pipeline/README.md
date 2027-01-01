@@ -15,3 +15,5 @@ Scripts used to turn FlightGear aircraft (GPL, cloned from github.com/FGMEMBERS)
 The FlightGear source folders themselves are not kept here; clone them again from FGMEMBERS when needed.
 - split_rotor.py: splits the EC130's main rotor and tail fan into spinning nodes.
 - split_props.py: cuts propellers out of a model into spinning nodes (`--png` draws the cut in red to check it). Hub positions are in SPIN in index.html.
+- stretch_aa5.py: stretches the AA-1 model to AA-5 (Traveler, Cheetah, Tiger) length and wingspan.
+- tint_glass.py: darkens the windows of a model that has no cabin inside (AA-1, AA-5).
