@@ -527,8 +527,26 @@ function surfFt(p, lat, lon){
 // height samples from the 3D city must ignore our own weather and windsock objects (the gray cloud deck, cloud puffs),
 // or an overcast day puts the "ground" at the cloud base
 function sampleExcl(){ return [lights, cars, typeof WX !== 'undefined' && WX.deck, typeof WX !== 'undefined' && WX.clouds, ...(typeof WS !== 'undefined' ? WS.flatMap(x => [x.pole, x.sock]) : [])].filter(Boolean); }
+// When Google's 3D scenery can't load, the plain photo map is the ground. It gets its shape from the airports' surveyed
+// elevations, blended smoothly between fields, and everything else (lights, cars, planes) uses the same heights.
+let backupGround = false;
+function blendGround(lat, lon){
+  const k = 60*Math.cos(lat*D2R); let sw = 0, sh = 0;
+  for (const p of APT_LIST){ const d2 = ((lat-p.lat)*60)**2 + ((lon-p.lon)*k)**2, w = 1/(d2 + 0.01)**2; sw += w; sh += w*((d2 < 9 ? surfFt(p, lat, lon) : p.elevFt)*FT + p.gd); }
+  return sh/sw;
+}
+function useBackupGround(){
+  backupGround = true; loadStep('tiles');
+  const N = 32, ts = new Cesium.GeographicTilingScheme();
+  scene.terrainProvider = new Cesium.CustomHeightmapTerrainProvider({width:N, height:N, tilingScheme:ts, callback:(x, y, level) => {
+    const r = ts.tileXYToRectangle(x, y, level), out = new Float32Array(N*N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) out[j*N + i] = blendGround((r.north - (r.north - r.south)*j/(N-1))/D2R, (r.west + (r.east - r.west)*i/(N-1))/D2R);
+    return out; }});
+  for (const rd of roads){ for (const p of rd.pts) p.h = blendGround(p.lat, p.lon); rd.cart = null; }
+}
 function groundAt(lat, lon = HOME.lon){
   if (!REAL) return 0;
+  if (backupGround) return blendGround(lat, lon);
   const [p,d] = nearestApt(lat,lon);
   return (d < 3 ? surfFt(p, lat, lon) : p.elevFt)*FT + p.gd;
 }
@@ -833,7 +851,7 @@ if (CONFIG.GOOGLE_KEY){
     // Google's 3D city is photographed in daylight: shade it to the real sun position (dusk, night)
     ts.customShader = tileShade;
     setTimeout(() => { tilesReady = true; snapLights(); }, 6000);
-  }).catch(e => console.warn('Google 3D tiles unavailable', e));
+  }).catch(e => { console.warn('Google 3D tiles unavailable', e); useBackupGround(); });
 } else if (CONFIG.ION_TOKEN){
   scene.setTerrain(Cesium.Terrain.fromWorldTerrain());
   Cesium.createOsmBuildingsAsync().then(ts => scene.primitives.add(ts)).catch(e => console.warn('OSM buildings unavailable', e));
@@ -1654,10 +1672,10 @@ const GEAR_DOWN = new Cesium.Cartesian3(1,1,1), GEAR_UP = new Cesium.Cartesian3(
 const TAG_ARR = Cesium.Color.fromCssColorString('#ffc93c'), TAG_DEP = Cesium.Color.fromCssColorString('#4dff88'),
       TAG_GND = Cesium.Color.fromCssColorString('#8fd8ff'), TAG_OTHER = Cesium.Color.fromCssColorString('#ffffff');
 // Display options, saved per browser
-const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:true, cars:true, wx:false, lights:true, app:true, poi:true, skylab:false},
+const OPT = Object.assign({trail:false, tags:true, toasts:true, vehicles:false, cars:true, wx:false, lights:true, app:false, poi:false, skylab:false},
   (() => { try{ return JSON.parse(localStorage.getItem('tnOpts') || '{}'); }catch(e){ return {}; } })());
-// v2: weather effects now start off, including for visitors whose earlier settings were saved with them on
-try{ if (localStorage.getItem('tnOptsV') !== '2'){ OPT.wx = false; localStorage.setItem('tnOptsV', '2'); } }catch(e){}
+// v2: weather effects start off; v3: approach paths, airport vehicles and points of interest too. Applied once to settings saved before then
+try{ const v = localStorage.getItem('tnOptsV'); if (v !== '3'){ if (v !== '2') OPT.wx = false; OPT.app = OPT.vehicles = OPT.poi = false; localStorage.setItem('tnOpts', JSON.stringify(OPT)); localStorage.setItem('tnOptsV', '3'); } }catch(e){}
 function tagColor(a){
   if (a.ground || a.sim) return TAG_GND;
   const p = a.phase || '';
@@ -3537,7 +3555,8 @@ async function loadRoads(ap){
 }
 async function snapRoads(){ // seat road vertices on the real 3D ground once tiles are up
   if (!REAL || !CONFIG.GOOGLE_KEY) return;
-  for (let w = 0; w < 40 && !tilesReady; w++) await new Promise(r => setTimeout(r, 1000));
+  for (let w = 0; w < 40 && !tilesReady && !backupGround; w++) await new Promise(r => setTimeout(r, 1000));
+  if (backupGround) return;
   await loadBaked();
   const mine = roadsFor, verts = [];
   for (const rd of roads) for (const p of rd.pts){ const h = baked(p.lat, p.lon); if (h != null && Math.abs(h - p.h) < 40) p.h = h; else if (!BAKED.size || APT.id !== 'KMEM') verts.push(p); }

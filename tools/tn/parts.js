@@ -61,8 +61,26 @@ function surfFt(p, lat, lon){
   return best;
 }
 //@@GROUNDAT
+// When Google's 3D scenery can't load, the plain photo map is the ground. It gets its shape from the airports' surveyed
+// elevations, blended smoothly between fields, and everything else (lights, cars, planes) uses the same heights.
+let backupGround = false;
+function blendGround(lat, lon){
+  const k = 60*Math.cos(lat*D2R); let sw = 0, sh = 0;
+  for (const p of APT_LIST){ const d2 = ((lat-p.lat)*60)**2 + ((lon-p.lon)*k)**2, w = 1/(d2 + 0.01)**2; sw += w; sh += w*((d2 < 9 ? surfFt(p, lat, lon) : p.elevFt)*FT + p.gd); }
+  return sh/sw;
+}
+function useBackupGround(){
+  backupGround = true; loadStep('tiles');
+  const N = 32, ts = new Cesium.GeographicTilingScheme();
+  scene.terrainProvider = new Cesium.CustomHeightmapTerrainProvider({width:N, height:N, tilingScheme:ts, callback:(x, y, level) => {
+    const r = ts.tileXYToRectangle(x, y, level), out = new Float32Array(N*N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) out[j*N + i] = blendGround((r.north - (r.north - r.south)*j/(N-1))/D2R, (r.west + (r.east - r.west)*i/(N-1))/D2R);
+    return out; }});
+  for (const rd of roads){ for (const p of rd.pts) p.h = blendGround(p.lat, p.lon); rd.cart = null; }
+}
 function groundAt(lat, lon = HOME.lon){
   if (!REAL) return 0;
+  if (backupGround) return blendGround(lat, lon);
   const [p,d] = nearestApt(lat,lon);
   return (d < 3 ? surfFt(p, lat, lon) : p.elevFt)*FT + p.gd;
 }
