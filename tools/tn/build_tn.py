@@ -20,7 +20,7 @@ FIX={'M93':{'08':(36.31259,-87.91909,370),'26':(36.31382,-87.90892,370)},'UOS':{
 # beacons the map sources miss: FAA obstacle-file structure of beacon height nearest the ramp (min..max ft, distance from runway m)
 BCN_DOF={'2A0':(57,219),'XNX':(56,197),'DKX':(62,216),'RNC':(57,218),'M01':(59,636),'RVN':(73,191),'M91':(64,272),'MKL':(63,689),'TYS':(65,416),'BNA':(64,305)}
 # beacon positions corrected by Lee
-BCN_KNOWN={'1A3':(35.016015,-84.344733,50)}
+BCN_KNOWN={'1A3':(35.016015,-84.344733,29)}
 LIKELY={'MKL','TYS','BNA','M01'}
 by=lambda rows,k='ARPT_ID':{i:[r for r in rows if r[k]==i] for i in NAMES}
 RW,EN=by(f['rwy']),by(f['end']); GS={(g['ARPT_ID'],g['RWY_END_ID']):float(g['G_S_ANGLE']) for g in f['gs'] if g.get('G_S_ANGLE')}
