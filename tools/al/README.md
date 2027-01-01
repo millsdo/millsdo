@@ -10,3 +10,5 @@ Alabama version of Volunteer Skies: all 80 paved public-use airports in the stat
 - bamaskies.com is a parked domain on the memapproach.com hosting; `.htaccess` makes `al/index.html` its front page.
   The Google Maps key must list `https://bamaskies.com/*`. Once it does, redirect memapproach.com/al/ there.
 - Filed FAA plans: relay posts `?area=al` to `swim.php`.
+
+Aubie Tracker: shows only flights with an AUB callsign (Auburn University's flight school), statewide. It is added by tools/al/port.py, opens at bamaskies.com/aubie (or /#aubie), and uses tools/al/paw.svg, an original paw drawing.

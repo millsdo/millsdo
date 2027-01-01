@@ -72,6 +72,48 @@ sub("// Darken daytime imagery at night and fade in real city lights (NASA Black
 # ---- a plane descending far away isn't arriving at a big airport just because it points at it (the statewide view checks every airport)
 sub("if (a.vs < -300 && off < 70) return true;", "if (a.vs < -300 && off < 70 && d < 45) return true;")
 sub(' · night lights: NASA Black Marble', '')
+# ---- Aubie Tracker: every flight with an AUB callsign (Auburn University's flight school), statewide. Opens at bamaskies.com/#aubie
+PAW = (ROOT/'tools/al/paw.svg').read_text().strip().replace(' xmlns="http://www.w3.org/2000/svg"', ' aria-hidden="true"')
+sub("#count{padding:7px 12px;", """#bAub{display:flex;align-items:center;gap:7px} #bAub svg{width:22px;height:22px;flex:none} #bAub i{font-style:normal}
+#aub{display:none} body.aub{--amb:#ff8a47}
+body.aub #aub{display:flex;align-items:center;gap:11px;padding:10px 12px;background:linear-gradient(100deg,#0c2340,#17386a);border-bottom:2px solid #f26a21;border-radius:13px 13px 0 0}
+#aub svg{width:44px;height:44px;flex:none} #aub b{display:block;font-size:16px;letter-spacing:.02em;white-space:nowrap} #aub small{display:block;color:#cdd6e4;font-size:12px}
+#aub div{flex:1} #aubX{min-height:34px;padding:4px 10px;background:rgba(255,255,255,.1)}
+body.aub #nas{display:none}
+@media (max-width:820px){ body.aub #aub{padding:5px 10px;border-radius:0} #aub svg{width:28px;height:28px} #aub b{font-size:13px} #aub small{font-size:11px} #aubX{min-height:28px;font-size:12px} body.aub #panel.hide #aub{display:none} #top>#bAub{gap:5px;padding:6px 8px} #bAub svg{width:16px;height:16px} #bAub i{display:none} body.aub #panel{max-height:40vh} }
+#count{padding:7px 12px;""")
+sub('  <button id="bTower" title="View from the tower">Tower</button>', '  <button id="bAub" aria-pressed="false" title="Show only Auburn University flights (AUB callsigns)">' + PAW + '<span>Aubie<i> Tracker</i></span></button>\n  <button id="bTower" title="View from the tower">Tower</button>')
+sub('aria-label="Show or hide the flight list"></button>\n', 'aria-label="Show or hide the flight list"></button>\n  <div id="aub">' + PAW + '<div><b>AUBIE TRACKER</b><small id="aubN"></small></div><button id="aubX" aria-label="Close the tracker and show all flights" title="Show all flights">✕</button></div>\n')
+sub("let selected = null, camMode = 'orbit', filters", "const isAub = a => /^AUB\\d/.test(a.cs), AUB = {on:/^#aubie$/i.test(location.hash), busy:false};   // Auburn University flight school\nlet selected = null, camMode = 'orbit', filters")
+sub("  if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return false;\n  const [p, d] = nearestApt", "  if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return false;\n  if (/^AUB\\d/i.test(String(s.flight || '').trim())) return true;      // Auburn flights count wherever they are\n  const [p, d] = nearestApt")
+sub("  AMX:L('#ffffff'", "  AUB:L('#ffffff','#ffffff','#e35205','#0c2340','Auburn University'),\n  AMX:L('#ffffff'")
+sub("&& !routes.has(a.cs)) routeQueue.add(a.cs);", "&& !isAub(a) && !routes.has(a.cs)) routeQueue.add(a.cs);")
+sub("${APT.all ? 'Tennessee' : APT.id} flights`; }", "${AUB.on ? 'Auburn' : APT.all ? 'Tennessee' : APT.id} flights`; }")
+sub(".filter(x=>x.mem && !isVehicle(x)).length}", ".filter(x=>(AUB.on ? isAub(x) : x.mem) && !isVehicle(x)).length}")
+sub("  if (!filters.all && !a.mem) return false;", "  if (AUB.on ? !isAub(a) : !filters.all && !a.mem) return false;")
+sub("a.entity.show = filters.all || a.mem || a === selected; }", "a.entity.show = a === selected || (AUB.on ? isAub(a) : filters.all || !!a.mem); }")
+sub("${APT.all ? a.mem+' · ' : ''}", "${APT.all ? (a.mem || (a.near ? 'near ' + a.near.id : '')) + ' · ' : ''}")
+sub("li.textContent = ac.size ? `No", "li.textContent = AUB.on ? (ac.size ? 'No Auburn flights right now. Any flight with an AUB callsign shows up here as soon as it does.' : 'Waiting for live data…') : ac.size ? `No")
+sub("  $('count').textContent = filters.all ?", "  aubCount();\n  $('count').textContent = AUB.on ? `${rows.length} Auburn flight${rows.length === 1 ? '' : 's'} (AUB callsigns) in and around Alabama` : filters.all ?")
+sub("    if (!a.disp || (isVehicle(a) && !OPT.vehicles)) continue;\n    seen.add", "    if (!a.disp || (isVehicle(a) && !OPT.vehicles) || (AUB.on && a !== selected && !isAub(a))) continue;\n    seen.add")
+sub("  if (APT.all || r.apt === APT.id) setTimeout(() => toast", "  if (AUB.on ? isAub(a) : APT.all || r.apt === APT.id) setTimeout(() => toast")
+sub("$('bOver').onclick = overview;", """$('bOver').onclick = overview;
+function aubCount(){ if (!AUB.on) return; const f = [...ac.values()].filter(isAub), g = f.filter(a => a.ground).length;
+  $('aubN').textContent = f.length ? `${f.length - g} flying · ${g} on the ground` : 'No AUB flights right now'; }
+function aubUi(){ document.body.classList.toggle('aub', AUB.on); $('bAub').classList.toggle('on', AUB.on); $('bAub').setAttribute('aria-pressed', AUB.on); }
+function aubSet(on){                             // the tracker always covers the whole state; picking an airport leaves it
+  if (ME.on) meStop();
+  AUB.on = on; aubUi(); $('q').value = ''; for (const [b, k] of [['fArr', 'arr'], ['fDep', 'dep']]){ filters[k] = false; $(b).classList.remove('on'); }
+  AUB.busy = true; try{ setApt('ALL'); }finally{ AUB.busy = false; }
+  $('panel').classList.remove('hide'); listLabel();
+}
+$('bAub').onclick = () => aubSet(!AUB.on); $('aubX').onclick = () => aubSet(false); aubUi();""")
+sub("const n = [...ac.values()].filter(a => a.mem && !isVehicle(a)).length; $('bList')", "const n = [...ac.values()].filter(a => (AUB.on ? isAub(a) : a.mem) && !isVehicle(a)).length; $('bList')")
+sub("<span>${n} ${APT.all ? 'TENNESSEE' : APT.id} FLIGHTS</span>", "<span>${n} ${AUB.on ? 'AUBURN' : APT.all ? 'TENNESSEE' : APT.id} FLIGHTS</span>")
+sub("  if (fly && ME.on) meStop();\n", "  if (fly && ME.on) meStop();\n  if (fly && AUB.on && !AUB.busy){ AUB.on = false; aubUi(); }\n")
+sub("history.replaceState(null, '', location.pathname + location.search);   // a refresh", "history.replaceState(null, '', location.pathname + location.search);\n  if (AUB.on) history.replaceState(null, '', location.pathname + location.search + '#aubie');   // a refresh")
+sub("  document.title = `${APT.all ?", "  document.title = AUB.on ? 'Aubie Tracker | Volunteer Skies' : `${APT.all ?")
+sub("addEventListener('hashchange', () => { const h = location.hash.slice(1).split('/')[0].toUpperCase(); if (", "addEventListener('hashchange', () => { const h = location.hash.slice(1).split('/')[0].toUpperCase(); if (h === 'AUBIE'){ if (!AUB.on) aubSet(true); } else if (")
 # ---- names, text, files
 sub("location.origin}/tn/#", "location.origin}/#"); sub("APT.all ? 'TN' : APT.faa", "APT.all ? 'AL' : APT.faa")
 sub('/tn/airports.js?v=6', '/al/airports.js?v=2'); s = s.replace('tools/tn/build_tn.py', 'tools/al/build_al.py').replace('/tn/', '/al/')
