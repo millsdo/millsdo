@@ -60,6 +60,25 @@ function surfFt(p, lat, lon){
     const t = Math.max(0, Math.min(1, (px*dx + py*dy)/L2)), d = Math.hypot(px - t*dx, py - t*dy); if (d < bd){ bd = d; best = rwyFt(p, r, t); } }
   return best;
 }
+//@@PAVE
+const PAVED = new Map();
+fetch('/tn/data/pave.json?v=1').then(r => r.ok ? r.json() : null).then(j => { if (!j) return;
+  for (const v of Object.values(j)) for (let i = 0; i < v.length; i += 3){ const la = v[i]/1e5, lo = v[i+1]/1e5, k = paveKey(la, lo); if (!PAVED.has(k)) PAVED.set(k, []); PAVED.get(k).push([la, lo, v[i+2]/10]); }
+}).catch(() => {});
+// On a runway: the runway's own measured surface. Elsewhere: the measured points around the spot, nearest ones counting most.
+function pavedAt(lat, lon){
+  if (backupGround) return groundAt(lat, lon);
+  const [p, d] = nearestApt(lat, lon); if (!p || d > 4) return null;
+  const K = 111320*Math.cos(lat*D2R);
+  for (const r of p.rwys){ if (!r.h) continue;
+    const dx = (r.b.lon-r.a.lon)*K, dy = (r.b.lat-r.a.lat)*111320, L = Math.hypot(dx, dy), px = (lon-r.a.lon)*K, py = (lat-r.a.lat)*111320, s = (px*dx + py*dy)/L;
+    if (s > -20 && s < L + 20 && Math.abs(px*dy - py*dx)/L < r.w/2 + 6) return rwyFt(p, r, Math.max(0, Math.min(1, s/L)))*FT + p.gd; }
+  const ki = Math.round(lat*400), kj = Math.round(lon*400); let sw = 0, sh = 0;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [la, lo, h] of PAVED.get((ki+i) + ',' + (kj+j)) || []){
+    const D = ((la-lat)*111320)**2 + ((lo-lon)*K)**2; if (D > 220*220) continue;
+    const w = 1/(D + 36)**2; sw += w; sh += w*h; }
+  return sw ? sh/sw : null;
+}
 //@@GROUNDAT
 // When Google's 3D scenery can't load, the plain photo map is the ground. It gets its shape from the airports' surveyed
 // elevations, blended smoothly between fields, and everything else (lights, cars, planes) uses the same heights.
@@ -380,7 +399,7 @@ function setApt(id, fly=true){
   addEventListener('keydown', e => { if (e.key === 'Escape' && !dlg.hidden){ close(); e.stopImmediatePropagation(); } }, true);
 }
 addEventListener('hashchange', () => { const h = location.hash.slice(1).split('/')[0].toUpperCase(); if (h !== APT.id && (h === 'ALL' || AIRPORTS[h])) setApt(h); });
-Object.assign(window.MEMV, {setApt, AIRPORTS, lights, beacons, papis, flashers, reils, GP, WXS, TG, apt:() => APT, snap:() => ({gen:GEN, n:lights.length, snapped:[...Array(lights.length).keys()].filter(i => lights.get(i)._snapped).length, pave:PAVE.size})});
+Object.assign(window.MEMV, {setApt, paveHeight, AIRPORTS, lights, beacons, papis, flashers, reils, GP, WXS, TG, apt:() => APT, snap:() => ({gen:GEN, n:lights.length, snapped:[...Array(lights.length).keys()].filter(i => lights.get(i)._snapped).length, pave:PAVE.size})});
 setApt(APT.id, false); showLoader(APT); preloadModels();
 
 

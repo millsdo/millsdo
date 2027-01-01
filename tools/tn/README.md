@@ -14,3 +14,7 @@ Statewide version of MEM Approach: all 74 paved public-use airports in Tennessee
 Parked domain on the memapproach.com hosting (same `public_html`, feeds and relay). `.htaccess` makes `tn/index.html` its front
 page, sends `www` to the bare domain, and serves `tn/volunteerskies.webmanifest` as its app manifest. The Google Maps key must
 list `https://volunteerskies.com/*` or the 3D imagery is refused (403). memapproach.com/tn/ redirects there.
+
+## Pavement heights
+`data/pave.json` holds the measured ground height at every taxiway point and gate (all airports but Memphis, which has its own tables), so
+planes on the ground sit on the pavement at once. Raw measurements are in `src/pave_raw.json`; `pave.py` filters and writes the file.

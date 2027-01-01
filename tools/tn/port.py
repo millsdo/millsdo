@@ -230,6 +230,11 @@ cut("function setApt(id, fly=true){", "/* ===================== COMPASS", PART['
 # every remaining use of the old Memphis origin is the picked airport
 s = re.sub(r"(?<![\w.'#])KMEM(?=[\s.,);:?\]])(?!:)", 'HOME', s)
 s = s.replace('AIRPORTS.KMEM.rwys', 'AIRPORTS.KMEM.rwys')
+# ---- pavement heights: measured ahead of time at every taxiway and gate (data/pave.json, built by tools/tn/pave.py), so taxiing and
+# parked planes sit on the pavement right away. Memphis keeps its own denser tables while it is the open airport.
+sub("function paveHeight(lat, lon){\n  if (!PAVE.size) return null;\n", PART['PAVE'] + "function paveHeight(lat, lon){\n  if (!PAVE.size) return pavedAt(lat, lon);\n")
+sub("  if (paving || PAVE.size ||", "  if (APT.id !== 'KMEM') return;                   // the rest come from data/pave.json\n  if (paving || PAVE.size ||")
+sub("    else all.push(p); }", "    else { const g = pavedAt(p._ll[0], p._ll[1]); if (g != null) p.position = Cesium.Cartesian3.fromDegrees(p._ll[1], p._ll[0], g + 0.6); all.push(p); } }")
 # ---- logo: Tennessee tri-star with a jet drawing the ring (tools/tn/logo.svg); own mask ids, as the load screen's copy gets hidden
 LOGO = (ROOT/'tools/tn/logo.svg').read_text().replace(' xmlns="http://www.w3.org/2000/svg"', ' aria-hidden="true"')
 def logo(i): return re.sub(r'(id="|url\(#)m\w+', lambda m: m[1] + i, LOGO)
