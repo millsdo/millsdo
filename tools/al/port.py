@@ -71,6 +71,7 @@ cut("  const night = viewer.imageryLayers.addImageryProvider(", "  scene.globe.b
 sub("// Darken daytime imagery at night and fade in real city lights (NASA Black Marble)", "// Darken the daytime photo at night")
 # ---- a plane descending far away isn't arriving at a big airport just because it points at it (the statewide view checks every airport)
 sub("if (a.vs < -300 && off < 70) return true;", "if (a.vs < -300 && off < 70 && d < 45) return true;")
+sub(' · night lights: NASA Black Marble', '')
 # ---- names, text, files
 sub("location.origin}/tn/#", "location.origin}/#"); sub("APT.all ? 'TN' : APT.faa", "APT.all ? 'AL' : APT.faa")
 sub('/tn/airports.js?v=5', '/al/airports.js?v=1'); s = s.replace('tools/tn/build_tn.py', 'tools/al/build_al.py').replace('/tn/', '/al/')
