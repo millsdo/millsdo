@@ -77,6 +77,9 @@ function nearTnField(s){
 }
 function atcGround(a){ const p = a.near; return p.twr ? `${p.name} Ground / Tower` : `${p.name} CTAF${p.freq.CTAF ? ' ' + p.freq.CTAF : ''} (no control tower)`; }
 function atcAir(a){ const p = a.near; if (a.altFt < 15000 && a.ndist < 40 && p.apch) return /Center$/.test(p.apch) ? p.apch : p.apch + ' Approach (TRACON)'; return p.ctr + ' Center'; }
+//@@FIT
+// How many degrees of longitude the window must span to show all of Tennessee (90.31 W to 81.65 W) clear of the flight list, and where to center it
+function stateFit(){ const pn = $('panel'), f = innerWidth >= 820 && !pn.classList.contains('hide') ? Math.min(0.45, (pn.offsetWidth + 20)/innerWidth) : 0, deg = 8.66*1.1/(1 - f); return {deg, lon:-85.98 + deg*f/2}; }
 //@@PLANS
 // Filed FAA flight plans for the whole state, from our relay (every 20 s); until that feed is up, whatever the Memphis one has
 async function tnPlans(){
@@ -219,8 +222,8 @@ function buildGP(){
   }
 }
 //@@OVERVIEW
-  if (APT.all){ const tall = innerWidth < innerHeight, h = tall ? 1050000 : 620000;   // the whole state, tilted a little
-    return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(tall ? -86.1 : -85.2, 35.75 - h/111320*Math.tan(30*D2R), h), orientation:{heading:0, pitch:-60*D2R, roll:0}, duration:1.8}); }
+  if (APT.all){ const v = stateFit(), wide = innerWidth >= innerHeight ? 1 : innerWidth/innerHeight;     // the whole state beside the flight list, tilted a little
+    const h = v.deg*90.3e3/(1.155*wide)*Math.sin(60*D2R); return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(v.lon, 35.75 - h/111320*Math.tan(30*D2R), h), orientation:{heading:0, pitch:-60*D2R, roll:0}, duration:1.8}); }
   if (APT.big){ const k = /^K(MEM|BNA)$/.test(APT.id) ? 1 : 0.55;
     return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(HOME.lon+0.02*k, HOME.lat-0.30*k, groundAt(HOME.lat, HOME.lon)+24000*k), orientation:{heading:-4*D2R,pitch:-38*D2R,roll:0}, duration:1.8}); }
 //@@WXSRC

@@ -2761,8 +2761,8 @@ function overview(){
   if (ME.on) return;   // My view keeps the camera at the viewer's spot
   if (V2D.on){ if (selected) deselect(); const v = view2d(); V2D.follow = false; V2D.map.flyTo({center:v.c, zoom:v.z, duration:1000}); return; }
   deselect(); cam.frustum.fov = Cesium.Math.PI_OVER_THREE;
-  if (APT.all){ const tall = innerWidth < innerHeight, h = tall ? 1050000 : 620000;   // the whole state, tilted a little
-    return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(tall ? -86.1 : -85.2, 35.75 - h/111320*Math.tan(30*D2R), h), orientation:{heading:0, pitch:-60*D2R, roll:0}, duration:1.8}); }
+  if (APT.all){ const v = stateFit(), wide = innerWidth >= innerHeight ? 1 : innerWidth/innerHeight;     // the whole state beside the flight list, tilted a little
+    const h = v.deg*90.3e3/(1.155*wide)*Math.sin(60*D2R); return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(v.lon, 35.75 - h/111320*Math.tan(30*D2R), h), orientation:{heading:0, pitch:-60*D2R, roll:0}, duration:1.8}); }
   if (APT.big){ const k = /^K(MEM|BNA)$/.test(APT.id) ? 1 : 0.55;
     return cam.flyTo({destination:Cesium.Cartesian3.fromDegrees(HOME.lon+0.02*k, HOME.lat-0.30*k, groundAt(HOME.lat, HOME.lon)+24000*k), orientation:{heading:-4*D2R,pitch:-38*D2R,roll:0}, duration:1.8}); }
   const m = rwyMid(APT);
@@ -2819,7 +2819,9 @@ function loadLib(){
     const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js'; sc.onload = ok; sc.onerror = bad; document.head.append(sc);
   });
 }
-function view2d(){ return APT.all ? {c:[-86.1, 35.75], z:innerWidth < 820 ? 5.6 : 7} : {c:[APT.lon, APT.lat], z:APT.big ? 13.1 : 14.3}; }
+// How many degrees of longitude the window must span to show all of Tennessee (90.31 W to 81.65 W) clear of the flight list, and where to center it
+function stateFit(){ const pn = $('panel'), f = innerWidth >= 820 && !pn.classList.contains('hide') ? Math.min(0.45, (pn.offsetWidth + 20)/innerWidth) : 0, deg = 8.66*1.1/(1 - f); return {deg, lon:-85.98 + deg*f/2}; }
+function view2d(){ return APT.all ? (() => { const v = stateFit(); return {c:[v.lon, 35.75], z:Math.log2(innerWidth*360/(512*v.deg))}; })() : {c:[APT.lon, APT.lat], z:APT.big ? 13.1 : 14.3}; }
 async function ensureMap(){
   if (V2D.map) return V2D.map;
   await loadLib();

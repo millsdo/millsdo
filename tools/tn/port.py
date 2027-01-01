@@ -138,6 +138,7 @@ sub("    const r = selected && routes.get(selected.cs);\n", "    const lg2 = sel
 # which airport a plane belongs to: its filed plan decides; a looked-up route never does
 sub("  if (r && ap.iata && new RegExp('\\\\b'+ap.iata+'\\\\b').test(r.txt)) return true;   // route database can be stale: otherwise judge by position\n", "  if (r && r.filed && !(a.ground && d < 1.5)){ const [o, e] = r.icao.split('-'); return o === ap.id || e === ap.id; }   // otherwise judge by position\n")
 sub("${location.origin}/#${APT", "${location.origin}/tn/#${APT")
+sub("function view2d(){", PART['FIT'].strip() + "\nfunction view2d(){")
 sub("let pollT = 0, polling = false;", PART['PLANS'].strip() + "\nlet pollT = 0, polling = false;")
 # ---- FAA status
 cut("  // Memphis Intl only, whichever airport is picked\n", "  const box = $('nas');", "")
@@ -171,7 +172,7 @@ cut("  if (APT.all) return cam.flyTo(", "  const m = rwyMid(APT);\n  cam.flyTo",
 sub("const c = APT.all ? {lat:35.20, lon:-89.95} : APT.big ? KMEM : rwyMid(APT);", "const c = APT.big ? HOME : rwyMid(APT);")
 sub("    if (ME.on || selected || towerLook || loaderShown", "    if (APT.all || ME.on || selected || towerLook || loaderShown")
 sub("APT.all ? 60000 : APT.big ? 9000 : 3800", "APT.big ? 9000 : 3800")
-sub("{c:[-89.82, 35.16], z:9.6}", "{c:[-86.1, 35.75], z:innerWidth < 820 ? 5.6 : 7}"); 
+sub("{c:[-89.82, 35.16], z:9.6}", "(() => { const v = stateFit(); return {c:[v.lon, 35.75], z:Math.log2(innerWidth*360/(512*v.deg))}; })()"); 
 sub("const c = ap.all ? {lat:35.20, lon:-89.95} : ap.big ? KMEM : rwyMid(ap);", "const c = ap.all ? {lat:35.8, lon:-86.1} : ap.big ? ap : rwyMid(ap);")
 sub("ap.all ? 0.22 : ap.big", "ap.all ? 2.2 : ap.big")
 sub("$('ldImg').src = (ap.id === 'KMEM' && !ap.all) ? 'loading-kmem.jpg' : overheadUrl(ap); $('ldName').textContent = ap.all ? 'Memphis area' : ap.id;", "$('ldImg').src = ap.id === 'KMEM' ? '/loading-kmem.jpg' : overheadUrl(ap); $('ldName').textContent = ap.all ? 'Tennessee' : ap.id;")
