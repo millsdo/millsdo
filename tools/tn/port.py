@@ -224,7 +224,14 @@ sub("  if (a) select(a);\n}, Cesium.ScreenSpaceEventType.LEFT_CLICK", "  if (a) 
 # ---- roads
 sub("const key = ap.all ? 'KMEM' : ap.id; if (roadsFor === key) return; roadsFor = key;\n  cars.removeAll(); carList = []; roads = [];", "const key = ap.id; if (roadsFor === key) return; roadsFor = key;\n  cars.removeAll(); carList = []; roads = [];\n  if (ap.all){ loadStep('roads'); return; }")
 sub("r = key === 'KMEM' ? 0.07 : 0.035;", "r = ap.big ? 0.07 : 0.035;")
-sub("Math.abs(h - p.h) < 40) p.h = h;", "Math.abs(h - p.h) < 40) p.h = h;")
+# these airports have hills around them: measure the real ground under every road (Memphis comes pre-measured), and keep a road's cars
+# hidden until it is done, so they never float at the airport's elevation
+sub("    const pts = g.map(p => ({lat:p.lat, lon:p.lon, h:groundAt(p.lat,p.lon)}));", """    const pts = [];
+    g.forEach((p, i) => { const q = g[i-1], n = q && ap.id !== 'KMEM' ? Math.ceil(mDist(q, p)/120) : 1;     // long straight stretches follow the hills too
+      for (let k = q ? 1 : n; k <= n; k++){ const f = k/n, lat = q ? q.lat + (p.lat - q.lat)*f : p.lat, lon = q ? q.lon + (p.lon - q.lon)*f : p.lon; pts.push({lat, lon, h:groundAt(lat, lon)}); } });""")
+cut("async function snapRoads(){", "const carTmp = ", PART['SNAPROADS'])
+sub("    if (!c.on) continue;\n    const rd = c.rd;", "    if (!c.on || !c.rd.ok) continue;\n    const rd = c.rd;")
+sub("c.on = on; c.p.show = on; }", "c.on = on; c.p.show = on && !!rd.ok; }")
 # ---- switching airports
 cut("function setApt(id, fly=true){", "/* ===================== COMPASS", PART['SETAPT'])
 # every remaining use of the old Memphis origin is the picked airport

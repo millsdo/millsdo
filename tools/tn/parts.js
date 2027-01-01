@@ -111,7 +111,7 @@ function useBackupGround(){
     const r = ts.tileXYToRectangle(x, y, level), out = new Float32Array(N*N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) out[j*N + i] = blendGround((r.north - (r.north - r.south)*j/(N-1))/D2R, (r.west + (r.east - r.west)*i/(N-1))/D2R);
     return out; }});
-  for (const rd of roads){ for (const p of rd.pts) p.h = blendGround(p.lat, p.lon); rd.cart = null; }
+  for (const rd of roads){ for (const p of rd.pts) p.h = blendGround(p.lat, p.lon); roadOk(rd); }
   for (const w of WS){ w.g = groundAt(w.lat, w.lon); wsPlace(w); }
 }
 function groundAt(lat, lon = HOME.lon){
@@ -333,6 +333,47 @@ async function windsockWind(){
   try{ await wxAll(); const raw = await getMetar(ap.id); let o = raw && parseMetar(raw);
     if (!o || o.wspd == null){ const n = wxNear(WXS.map, ap, x => parseMetar(x.raw).wspd != null); o = n && parseMetar(n.raw); }   // station without a wind reading: next nearest
     if (o) WS_WIND[ap.id] = {dir:o.wdir === 'VRB' ? null : +o.wdir, spd:o.wspd, gst:o.wgst || 0}; }catch(e){}
+}
+//@@SNAPROADS
+function roadOk(rd){ rd.cart = null; rd.ok = true; for (const d of rd.pool || []) for (const c of d.cars) c.p.show = c.on; }
+// Ground heights measured under one road: fill the gaps, then take the lower edge so a tree or a bridge over the road doesn't lift
+// it (no road climbs more than about 12%)
+function roadHeights(rd, H){
+  const n = H.length, at = rd.cum, good = []; for (let i = 0; i < n; i++) if (Number.isFinite(H[i])) good.push(i);
+  if (!good.length) return null;
+  const h = H.map((v, i) => { if (Number.isFinite(v)) return v; const b = good.find(k => k > i), a = good.findLast(k => k < i);
+    return a == null ? H[b] : b == null ? H[a] : H[a] + (H[b] - H[a])*(at[i] - at[a])/Math.max(1, at[b] - at[a]); });
+  for (let i = 1; i < n; i++) h[i] = Math.min(h[i], h[i-1] + 0.5 + 0.12*(at[i] - at[i-1]));
+  for (let i = n - 2; i >= 0; i--) h[i] = Math.min(h[i], h[i+1] + 0.5 + 0.12*(at[i+1] - at[i]));
+  return h;
+}
+async function snapRoads(){ // seat the roads on the real 3D ground once tiles are up, nearest to the airport first
+  const mine = roadsFor, all = roads, ok = rds => { for (const rd of rds) roadOk(rd); };
+  if (!REAL || !CONFIG.GOOGLE_KEY) return ok(all);
+  for (let w = 0; w < 40 && !tilesReady && !backupGround; w++) await new Promise(r => setTimeout(r, 1000));
+  if (roadsFor !== mine) return;
+  if (backupGround){ for (const rd of all) for (const p of rd.pts) p.h = blendGround(p.lat, p.lon); return ok(all); }
+  if (mine === 'KMEM'){ await loadBaked(); if (roadsFor !== mine) return;
+    for (const rd of all) for (const p of rd.pts){ const h = baked(p.lat, p.lon); if (h != null && Math.abs(h - p.h) < 40) p.h = h; }
+    return ok(all); }
+  // measured on an earlier visit: use those right away
+  const ck = 'tnRoadH_v1_' + mine, nv = all.reduce((a, rd) => a + rd.pts.length, 0), sig = nv + ':' + Math.round(all.reduce((a, rd) => a + rd.len, 0));
+  try{ const c = JSON.parse(localStorage.getItem(ck) || 'null');
+    if (c && c.sig === sig && c.h.length === nv){ let k = 0; for (const rd of all){ const v = c.h.slice(k, k += rd.pts.length); if (v[0] == null) continue; rd.pts.forEach((p, i) => { p.h = v[i]/10; }); roadOk(rd); } }
+  }catch(e){}
+  const near = rd => Math.min(mDist(rd.pts[0], APT), mDist(rd.pts[rd.pts.length >> 1], APT), mDist(rd.pts[rd.pts.length-1], APT));
+  const todo = all.filter(rd => !rd.ok).map(rd => [near(rd), rd]).sort((a, b) => a[0] - b[0]).map(x => x[1]); if (!todo.length) return;
+  for (let i = 0; i < todo.length;){
+    const batch = []; let n = 0; while (i < todo.length && (!n || n + todo[i].pts.length <= 120)){ n += todo[i].pts.length; batch.push(todo[i++]); }
+    // background work only: wait until the view on screen has finished loading, so road measurements never compete with the 3D scene
+    await viewIdle(); if (roadsFor !== mine || backupGround) return;
+    try{ const P = batch.flatMap(rd => rd.pts), res = await scene.sampleHeightMostDetailed(P.map(p => Cesium.Cartographic.fromDegrees(p.lon, p.lat)), sampleExcl());
+      if (roadsFor !== mine || backupGround) return;
+      let k = 0; for (const rd of batch){ const H = rd.pts.map(p => { const c = res[k++]; return c && Number.isFinite(c.height) && Math.abs(c.height - p.h) < 500 ? c.height : NaN; });
+        const h = roadHeights(rd, H); if (h){ rd.pts.forEach((p, j) => { p.h = h[j]; }); roadOk(rd); } }
+    }catch(e){ await new Promise(r => setTimeout(r, 1000)); }
+  }
+  try{ localStorage.setItem(ck, JSON.stringify({sig, h:all.flatMap(rd => rd.pts.map(p => rd.ok ? Math.round(p.h*10) : null))})); }catch(e){}
 }
 //@@SETAPT
 function dropPlane(hex, a){ endTaxi(a); viewer.entities.remove(a.entity); if (a.lt) for (const k in a.lt) acPts.remove(a.lt[k]); ac.delete(hex); }

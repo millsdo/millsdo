@@ -117,7 +117,7 @@ sub("addEventListener('hashchange', () => { const h = location.hash.slice(1).spl
 # ---- names, text, files
 sub("location.origin}/tn/#", "location.origin}/#"); sub("APT.all ? 'TN' : APT.faa", "APT.all ? 'AL' : APT.faa")
 sub('/tn/airports.js?v=6', '/al/airports.js?v=2'); s = s.replace('tools/tn/build_tn.py', 'tools/al/build_al.py').replace('/tn/', '/al/')
-s = re.sub(r"'tn(Opts|OptsV|View|Clock|AptTip|Roads_v2_|div)?'", lambda m: "'al" + (m[1] or '') + "'", s)
+s = re.sub(r"'tn(Opts|OptsV|View|Clock|AptTip|Roads_v2_|RoadH_v1_|div)?'", lambda m: "'al" + (m[1] or '') + "'", s)
 s = s.replace('TN_AIRPORTS', 'AL_AIRPORTS').replace('TN_FAA', 'AL_FAA').replace('nearTnField', 'nearField').replace('tnPlans', 'statePlans')
 s = s.replace('>VOLUNTEER <span>', '>BAMA <span>').replace('Volunteer Skies', 'Bama Skies').replace('TENNESSEE', 'ALABAMA').replace('Tennessee', 'Alabama')
 s = re.sub(r'\b74\b(?= (paved|airports))', str(N), s)
