@@ -384,17 +384,23 @@ const APT_ENTS = APT_LIST.map(p => viewer.entities.add({id:'apt:' + p.id, show:f
     pixelOffset:new Cesium.Cartesian2(0, -13), disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
 // Tennessee state line (US Census), on the statewide view only: drawn in 3D here and as a layer on the 2D map
 const BORDER = {rings:null, ents:[]};
+// The outline and the airport dots belong to the picture from high up. Close in, looking across the ground, they hang in the sky, so
+// they go away below about 50 km (with a gap between off and on, so they don't flicker at the edge)
+let MARKS = false;
+function stateMarks(){ const on = !!APT.all && cam.positionCartographic.height > (MARKS ? 45000 : 55000);
+  if (on !== MARKS){ MARKS = on; for (const e of [...APT_ENTS, ...BORDER.ents]) e.show = on; } }
+scene.preRender.addEventListener(stateMarks);
 fetch('/tn/data/border.json?v=1').then(r => r.ok ? r.json() : null).then(j => { if (!j) return; BORDER.rings = j;
   for (const r of j){ const p = []; for (let i = 0; i < r.length; i += 2) p.push(r[i], r[i+1], 900);
-    const c = C('#f2c46b'); BORDER.ents.push(viewer.entities.add({show:!!APT.all, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:3, arcType:Cesium.ArcType.NONE, material:c, depthFailMaterial:c}})); }
+    const c = C('#f2c46b'); BORDER.ents.push(viewer.entities.add({show:MARKS, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:3, arcType:Cesium.ArcType.NONE, material:c, depthFailMaterial:c}})); }
   border2d(); }).catch(() => {});
 // the three Grand Divisions (West, Middle, East), along the county lines set in state law: dashed, so they read as lighter than the state line
 const DIVS = {lines:null, names:[['WEST TENNESSEE',-89.15,34.72],['MIDDLE TENNESSEE',-86.9,34.72],['EAST TENNESSEE',-83.5,34.86]]};
 fetch('/tn/data/divisions.json?v=1').then(r => r.ok ? r.json() : null).then(j => { if (!j) return; DIVS.lines = j;
   const c = C('#f1ede6').withAlpha(0.75), dash = new Cesium.PolylineDashMaterialProperty({color:c, gapColor:Cesium.Color.TRANSPARENT, dashLength:14});
   for (const r of j){ const p = []; for (let i = 0; i < r.length; i += 2) p.push(r[i], r[i+1], 900);
-    BORDER.ents.push(viewer.entities.add({show:!!APT.all, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:2, arcType:Cesium.ArcType.NONE, material:dash, depthFailMaterial:dash}})); }
-  for (const [t, lon, lat] of DIVS.names) BORDER.ents.push(viewer.entities.add({show:!!APT.all, position:Cesium.Cartesian3.fromDegrees(lon, lat, 900),
+    BORDER.ents.push(viewer.entities.add({show:MARKS, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:2, arcType:Cesium.ArcType.NONE, material:dash, depthFailMaterial:dash}})); }
+  for (const [t, lon, lat] of DIVS.names) BORDER.ents.push(viewer.entities.add({show:MARKS, position:Cesium.Cartesian3.fromDegrees(lon, lat, 900),
     label:{text:t, font:`800 ${innerWidth < 820 ? 10 : 15}px "JetBrains Mono", monospace`, fillColor:C('#f2c46b').withAlpha(0.8), outlineColor:Cesium.Color.BLACK, outlineWidth:4, style:Cesium.LabelStyle.FILL_AND_OUTLINE, disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
   border2d(); }).catch(() => {});
 function border2d(){
@@ -425,7 +431,7 @@ function setApt(id, fly=true){
   if (fly && selected) deselect();
   for (const [hex, a] of ac) if (!APT.all && distTo(a.lat, a.lon, APT) > CONFIG.RADIUS_NM*1.3) dropPlane(hex, a);
   clearAirport(); buildRunways(); buildGP(); buildWindsocks(); loadOsm();
-  for (const e of [...APT_ENTS, ...BORDER.ents]) e.show = !!APT.all;
+  stateMarks();
   border2d();
   infoDraw(); WX.key = ''; renderNas(); renderList(); updateWx(); windsockWind(); loadRoads(APT); updateDaylight();
   if (fly){ setTimeout(poll, 50); setTimeout(windsockGround, 4000, true); }

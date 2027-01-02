@@ -3846,9 +3846,15 @@ const APT_ENTS = APT_LIST.map(p => viewer.entities.add({id:'apt:' + p.id, show:f
     pixelOffset:new Cesium.Cartesian2(0, -13), disableDepthTestDistance:Number.POSITIVE_INFINITY}}));
 // Alabama state line (US Census), on the statewide view only: drawn in 3D here and as a layer on the 2D map
 const BORDER = {rings:null, ents:[]};
+// The outline and the airport dots belong to the picture from high up. Close in, looking across the ground, they hang in the sky, so
+// they go away below about 50 km (with a gap between off and on, so they don't flicker at the edge)
+let MARKS = false;
+function stateMarks(){ const on = !!APT.all && cam.positionCartographic.height > (MARKS ? 45000 : 55000);
+  if (on !== MARKS){ MARKS = on; for (const e of [...APT_ENTS, ...BORDER.ents]) e.show = on; } }
+scene.preRender.addEventListener(stateMarks);
 fetch('/al/data/border.json?v=1').then(r => r.ok ? r.json() : null).then(j => { if (!j) return; BORDER.rings = j;
   for (const r of j){ const p = []; for (let i = 0; i < r.length; i += 2) p.push(r[i], r[i+1], 900);
-    const c = C('#f2c46b'); BORDER.ents.push(viewer.entities.add({show:!!APT.all, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:3, arcType:Cesium.ArcType.NONE, material:c, depthFailMaterial:c}})); }
+    const c = C('#f2c46b'); BORDER.ents.push(viewer.entities.add({show:MARKS, polyline:{positions:Cesium.Cartesian3.fromDegreesArrayHeights(p), width:3, arcType:Cesium.ArcType.NONE, material:c, depthFailMaterial:c}})); }
   border2d(); }).catch(() => {});
 const DIVS = {lines:null, names:[]};
 function border2d(){
@@ -3881,7 +3887,7 @@ function setApt(id, fly=true){
   if (fly && selected) deselect();
   for (const [hex, a] of ac) if (!APT.all && distTo(a.lat, a.lon, APT) > CONFIG.RADIUS_NM*1.3) dropPlane(hex, a);
   clearAirport(); buildRunways(); buildGP(); buildWindsocks(); loadOsm();
-  for (const e of [...APT_ENTS, ...BORDER.ents]) e.show = !!APT.all;
+  stateMarks();
   border2d();
   infoDraw(); WX.key = ''; renderNas(); renderList(); updateWx(); windsockWind(); loadRoads(APT); updateDaylight();
   if (fly){ setTimeout(poll, 50); setTimeout(windsockGround, 4000, true); }
