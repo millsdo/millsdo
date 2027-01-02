@@ -371,6 +371,7 @@ const FLEET = [
   {re:/^B712/,                 len:38, by:{DAL:'b712_dal'}, def:'b712_dal'},
   // General aviation singles (FlightGear models)
   {re:/^(C15\d|C17\d)/,                               len:8.2, by:{}, def:'c172'},
+  {re:/^M[4-7]T?$/,                                    len:7.2, by:{}, def:'c172'},   // Maule M-4 to M-7: no free model, the similar Cessna 172 stands in at Maule size
   {re:/^(C18|C20|C21|P210)/,                           len:8.5, by:{}, def:'c182'},
   {re:/^(PA32|P32|PA34|PA46|P46|BE5|BE55|BE58)/,       len:8.4, by:{}, def:'pa32'},
   {re:/^(P28|PA28|PA44|M20)/,  len:7.2, by:{}, def:'pa28'},
@@ -386,7 +387,7 @@ const FLEET = [
   // Embraer 170/175 regional jets: Envoy flies as American Eagle, Mesa as United Express
   {re:/^E17|^E75|^E70/,        len:31, by:{ENY:'e175_aal', AAL:'e175_aal', ASH:'e175_ual', UAL:'e175_ual', DAL:'e175_dal'}, def:'e175_blank'}
 ];
-const TYPE_SCALE = {BE35:1.03, BE36:1.06, BE33:1.04, DA62:1.08, RV3:0.92, RV4:0.94, RV10:1.19, RV12:0.97, RV14:1.04,
+const TYPE_SCALE = {M4:0.89, M5:0.89, M6:0.89, M7:0.89, M7T:0.89, BE35:1.03, BE36:1.06, BE33:1.04, DA62:1.08, RV3:0.92, RV4:0.94, RV10:1.19, RV12:0.97, RV14:1.04,
   B741:0.93, B742:0.93, B743:0.93, B744:0.93, B74R:0.93, B74D:0.93, B74S:0.74, E140:0.955, E135:0.884, E35L:0.884, E190:1.012, E195:1.08, E290:1.01, E295:1.09,
   GLF4:0.92, GLF6:1.04, GA5C:0.93, GA7C:1.15, GA8C:1.1, GLEX:1.04, GL7T:1.16,
   C680:0.88, C68A:0.87, C700:1.02, C560:1.03, C56X:1.1, C501:0.92, C500:0.92, C525:0.9, C25B:1.08, C25C:1.13, C25M:0.9, C510:0.86,
